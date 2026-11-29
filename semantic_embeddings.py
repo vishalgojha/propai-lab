@@ -230,6 +230,19 @@ class BudgetExhausted(RuntimeError):
     pass
 
 
+class InputTooLong(ValueError):
+    pass
+
+
+SARVAM_MAX_INPUT_TOKENS = 8192
+
+
+def estimated_input_tokens(text: str) -> int:
+    """Mirror of the provider's pre-tokenisation estimate (about 1.25 tokens per word), kept deliberately high:
+    the larger of word-based and byte/6 so long scripts without spaces are caught too."""
+    return max(int(len(text.split()) * 1.25) + 1, len(text.encode("utf-8")) // 6)
+
+
 def reserve_budget(client: Any, texts: list[str], input_type: str) -> tuple[int | None, int]:
     """Atomic durable reservation against the authorization-scoped ceiling, BEFORE any provider call.
     Fails closed: no grant id, RPC error, or ceiling reached all raise BudgetExhausted."""
@@ -246,21 +259,40 @@ def reserve_budget(client: Any, texts: list[str], input_type: str) -> tuple[int 
     return int(reservation), tokens
 
 
-def settle_budget(client: Any, reservation: int | None, actual_tokens: int | None) -> None:
-    """Return unused reservation once the provider reports actual usage. Never raises; an unsettled reservation
-    simply stays counted (conservative)."""
-    if reservation is None or actual_tokens is None:
+def valid_usage(value: Any) -> bool:
+    """A usable usage report is a finite, non-negative whole number that is not a bool. Missing is not zero."""
+    if isinstance(value, bool) or value is None:
+        return False
+    if isinstance(value, float):
+        return math.isfinite(value) and value >= 0 and value == int(value)
+    return isinstance(value, int) and value >= 0
+
+
+def settle_budget(client: Any, reservation: int | None, actual_tokens: Any) -> None:
+    """Refund only on a valid usage report. Missing/invalid usage keeps the full reservation. Usage above the reserved
+    bound halts the grant in the database; raise so callers stop instead of silently continuing."""
+    if reservation is None:
+        return
+    grant = os.getenv("SEMANTIC_BUDGET_GRANT", "").strip()
+    if not valid_usage(actual_tokens):
+        log.error("embedding usage missing or invalid; reservation stays fully counted")
         return
     try:
-        _rpc_data(client, "settle_embedding_budget", {"p_reservation": reservation, "p_actual_tokens": int(actual_tokens)})
+        outcome = _rpc_data(client, "settle_embedding_budget", {"p_grant": grant, "p_reservation": reservation, "p_actual_tokens": int(actual_tokens)})
     except Exception:
         log.warning("embedding budget settle failed; reservation stays counted")
+        return
+    if outcome == "halted":
+        raise BudgetExhausted("semantic_budget_halted_usage_exceeded_bound")
 
 
 def budgeted_embed(storage_client: Any, client: "EmbeddingClient", texts: list[str], *, input_type: str) -> list[list[float]]:
     """Every provider call goes through here. Sarvam calls reserve budget first (fail closed) and settle afterwards."""
     if not is_sarvam(getattr(client.config, "base_url", "")):
         return client.embed(texts, input_type=input_type)
+    for text in texts:
+        if estimated_input_tokens(text) > SARVAM_MAX_INPUT_TOKENS:
+            raise InputTooLong("sarvam_input_too_long")  # never truncate silently; no reservation, no call
     reservation, _tokens = reserve_budget(storage_client, texts, input_type)
     try:
         vectors = client.embed(texts, input_type=input_type)
@@ -591,6 +623,11 @@ class SemanticIndexWorker:
             return 0
         try:
             vectors = budgeted_embed(self.storage.client, self.client, [item[2] for item in prepared], input_type="search_document")
+        except InputTooLong as exc:
+            for job, *_ in prepared:
+                self._fail(job, exc)
+            self.last_run_stats = {"attempted": attempted, "succeeded": 0, "failed": len(prepared)}
+            return 0
         except BudgetExhausted as exc:
             # Not a job failure: hand the jobs back untouched (attempts not consumed) and stop for an hour.
             self._provider_paused_until = time.time() + 3600

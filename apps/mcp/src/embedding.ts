@@ -42,13 +42,26 @@ export async function reserveEmbeddingBudget(tokens: number): Promise<number | n
   return Number(data);
 }
 
-export async function settleEmbeddingBudget(reservation: number, actualTokens: unknown): Promise<void> {
-  if (typeof actualTokens !== "number" || !Number.isFinite(actualTokens) || actualTokens < 0) return; // missing/invalid usage: stays counted
-  const { error } = await supabase.rpc("settle_embedding_budget", { p_reservation: reservation, p_actual_tokens: Math.floor(actualTokens) });
-  if (error) console.warn("[mcp/embedding] budget settle failed; reservation stays counted");
+export const validUsage = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 0;
+
+/** Refund only on a valid usage report; missing/invalid keeps the full reservation. Returns false if the grant halted. */
+export async function settleEmbeddingBudget(reservation: number, actualTokens: unknown): Promise<boolean> {
+  const grant = (process.env.SEMANTIC_BUDGET_GRANT || "").trim();
+  if (!validUsage(actualTokens)) {
+    console.error("[mcp/embedding] usage missing or invalid; reservation stays fully counted");
+    return true;
+  }
+  const { data, error } = await supabase.rpc("settle_embedding_budget", { p_grant: grant, p_reservation: reservation, p_actual_tokens: actualTokens });
+  if (error) { console.warn("[mcp/embedding] budget settle failed; reservation stays counted"); return true; }
+  return data !== "halted";
 }
 
 async function generateSarvamEmbedding(input: string, inputType: "search_query" | "search_document", apiKey: string): Promise<number[] | null> {
+  if (Math.max(Math.floor(input.split(/\s+/).filter(Boolean).length * 1.25) + 1, Math.floor(Buffer.byteLength(input, "utf8") / 6)) > 8192) {
+    console.warn("[mcp/embedding] input too long for Sarvam; not truncating, not calling");
+    return null;
+  }
   const reservation = await reserveEmbeddingBudget(tokenUpperBound(input, inputType));
   if (reservation === null) {
     console.warn("[mcp/embedding] Sarvam budget not available; skipping call");
@@ -69,7 +82,8 @@ async function generateSarvamEmbedding(input: string, inputType: "search_query" 
     });
     if (!response.ok) return null; // outcome unknown: reservation stays counted
     const data = await response.json() as { data?: Array<{ embedding?: number[] }>; usage?: { total_tokens?: number; prompt_tokens?: number } };
-    await settleEmbeddingBudget(reservation, data.usage?.total_tokens ?? data.usage?.prompt_tokens);
+    const settled = await settleEmbeddingBudget(reservation, data.usage?.total_tokens ?? data.usage?.prompt_tokens);
+    if (!settled) return null; // grant halted: usage exceeded the bound, stop until reconciled
     return padVector(data.data?.[0]?.embedding || [], EMBED_DIMENSIONS);
   } catch {
     return null; // timeout/network: reservation stays counted

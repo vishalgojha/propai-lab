@@ -57,7 +57,7 @@ def test_success_reserves_then_settles(monkeypatch):
     c.embed = ok
     assert se.budgeted_embed(rpc, c, ["x"], input_type="search_query") == [[1.0] * 1024]
     assert [n for n, _ in rpc.calls] == ["reserve_embedding_budget", "settle_embedding_budget"]
-    assert rpc.calls[1][1] == {"p_reservation": 7, "p_actual_tokens": 11}
+    assert rpc.calls[1][1] == {"p_grant": "g", "p_reservation": 7, "p_actual_tokens": 11}
 
 
 def test_provider_failure_leaves_reservation_counted(monkeypatch):
@@ -75,3 +75,37 @@ def test_scope_requires_tenant_allowlist(monkeypatch):
     w.client = sarvam_client()
     with pytest.raises(RuntimeError, match="sarvam_scope_not_configured"):
         w._scope()
+
+
+def test_invalid_usage_never_calls_settle(monkeypatch):
+    monkeypatch.setenv("SEMANTIC_BUDGET_GRANT", "g")
+    for bad in (None, -1, float("nan"), float("inf"), 1.5, True, "5"):
+        rpc = Rpc(7)
+        se.settle_budget(rpc, 7, bad)
+        assert rpc.calls == [], bad
+    rpc = Rpc(7); se.settle_budget(rpc, 7, 0)  # zero is valid, distinct from missing
+    assert rpc.calls[0][1]["p_actual_tokens"] == 0
+
+
+def test_halted_settle_stops_the_caller(monkeypatch):
+    monkeypatch.setenv("SEMANTIC_BUDGET_GRANT", "g")
+    class Halt(Rpc):
+        def rpc(self, name, params):
+            self.calls.append((name, params))
+            return SimpleNamespace(execute=lambda: SimpleNamespace(data=7 if name.startswith("reserve") else "halted"))
+    c = sarvam_client()
+    def ok(texts, *, input_type): c.last_usage_tokens = 10**6; return [[1.0] * 1024]
+    c.embed = ok
+    with pytest.raises(se.BudgetExhausted):
+        se.budgeted_embed(Halt(7), c, ["x"], input_type="search_query")
+
+
+def test_overlong_input_is_rejected_before_reservation(monkeypatch):
+    monkeypatch.setenv("SEMANTIC_BUDGET_GRANT", "g")
+    rpc = Rpc(7)
+    with pytest.raises(se.InputTooLong):
+        se.budgeted_embed(rpc, sarvam_client(), ["word " * 7000], input_type="search_document")
+    with pytest.raises(se.InputTooLong):
+        se.budgeted_embed(rpc, sarvam_client(), ["\u0905" * 60000], input_type="search_document")
+    assert rpc.calls == []
+    assert se.token_upper_bound(["x"], "search_document") == len((se.SARVAM_DOCUMENT_PREFIX + "x").encode()) + 4  # prefix overhead counted

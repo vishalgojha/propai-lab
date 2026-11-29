@@ -3,7 +3,7 @@ import test from "node:test";
 
 process.env.SUPABASE_URL ||= "http://localhost:54321";
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= "test";
-const { padVector, tokenUpperBound, isSarvam, semanticSearch } = await import("./embedding.ts");
+const { padVector, tokenUpperBound, isSarvam, semanticSearch, validUsage } = await import("./embedding.ts");
 
 test("padVector normalises and zero-pads, rejects bad input", () => {
   assert.deepEqual(padVector([3, 4], 4), [0.6, 0.8, 0, 0]);
@@ -26,4 +26,10 @@ test("provider detection", () => {
 
 test("semanticSearch without tenant never reaches the provider or the all-tenant RPC form", async () => {
   assert.deepEqual(await semanticSearch({ query: "x", entityTypes: ["raw_message"], tenantId: null }), []);
+});
+
+test("usage validation: missing is not zero, bad values rejected", () => {
+  for (const bad of [undefined, null, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "5", true]) assert.equal(validUsage(bad), false);
+  assert.equal(validUsage(0), true);
+  assert.equal(validUsage(33), true);
 });
