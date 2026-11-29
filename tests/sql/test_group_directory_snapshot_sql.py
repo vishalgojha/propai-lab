@@ -203,3 +203,31 @@ def test_unchanged_members_do_not_fire_update_trigger(dsn):
     cur.execute("drop trigger t_hit on group_members")
     assert first >= 3 and second == first   # unchanged rows: zero extra trigger work (live trigger does contact lookups per row)
     con.close()
+
+
+def _chunk(uri, seq, groups):
+    return _rpc(uri, "select public.apply_group_chunk(%s::uuid,'b1',%s::bigint,'i',%s::jsonb)", (T, seq, json.dumps(groups)))
+
+
+def _fin(uri, seq, jids):
+    return _rpc(uri, "select public.finalize_group_snapshot(%s::uuid,'b1',%s::bigint,%s::jsonb)", (T, seq, json.dumps(jids)))
+
+
+def test_interleaved_chunks_newer_partial_never_pruned_or_overwritten(dsn):
+    base = NOW_NS() + 58 * 10**9
+    old, new = base + 1, base + 2
+    assert _fin(dsn, old - 10, ["seed@g.us"])["status"] in {"applied", "stale"}
+    # old snapshot: chunk1 applied, then new snapshot: chunk1 (partial, no finalize yet), then old chunks continue + finalize
+    _chunk(dsn, old, [grp("i1@g.us", "o1", "o2"), grp("i2@g.us", "o1")])
+    _chunk(dsn, new, [grp("i1@g.us", "n1"), grp("i3@g.us", "n1", "n2")])         # newer, partial (i2 not yet sent)
+    _chunk(dsn, old, [grp("i4@g.us", "o9")])                                      # older chunk arrives late
+    r_old = _fin(dsn, old, ["i1@g.us", "i2@g.us", "i4@g.us"])                      # older snapshot finalizes before newer
+    assert r_old["status"] == "applied"
+    jids = {r[0] for r in rows(dsn, "select conversation_jid from whatsapp_conversations where conversation_jid like 'i%@g.us'")}
+    assert "i3@g.us" in jids                                                       # newer row survives older prune
+    assert {r[0] for r in rows(dsn, "select member_jid from group_members where group_id='i1@g.us'")} == {"n1"}   # newer members not overwritten
+    _chunk(dsn, new, [grp("i2@g.us", "n1")])
+    assert _fin(dsn, new, ["i1@g.us", "i2@g.us", "i3@g.us"])["status"] == "applied"
+    jids = {r[0] for r in rows(dsn, "select conversation_jid from whatsapp_conversations where conversation_jid like 'i%@g.us'")}
+    assert jids == {"i1@g.us", "i2@g.us", "i3@g.us"}                               # i4 (old-only) pruned by newer final
+    assert _fin(dsn, old, ["i4@g.us"])["status"] == "stale"                        # replayed old finalize is a no-op
