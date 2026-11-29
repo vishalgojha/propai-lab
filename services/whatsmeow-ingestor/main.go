@@ -1425,11 +1425,15 @@ func (sm *SessionManager) syncGroups(s *BrokerSession) bool {
 			"is_ephemeral": group.IsEphemeral, "disappearing_timer": group.DisappearingTimer,
 		})
 	}
-	fireWebhook(map[string]interface{}{
+	delivered, size, took := fireWebhookResult(map[string]interface{}{
 		"event": "GROUPS_REFRESHED", "instance": instanceName, "groups": directory,
 		"data": map[string]interface{}{"broker_id": s.brokerID},
-	})
-	return true
+	}, 60*time.Second)
+	log.Printf("[broker %s] group directory delivery: groups=%d payload_bytes=%d took_ms=%d delivered=%v",
+		s.brokerID, len(directory), size, took.Milliseconds(), delivered)
+	// A failed or timed-out delivery must not count as a completed sync: the
+	// caller retries, instead of leaving an empty or partial directory.
+	return delivered
 }
 
 func hydrateMissingGroupNames(client *whatsmeow.Client, groups []*types.GroupInfo) int {
