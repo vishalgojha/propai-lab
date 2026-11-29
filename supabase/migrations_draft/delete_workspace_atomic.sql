@@ -5,6 +5,41 @@
 -- table with a foreign key to organizations (organization_members, raw_messages, ...) takes, so a new member or
 -- new ingested row blocks until this transaction ends and then fails because the organization is gone.
 -- Registry tables WITHOUT such a foreign key are locked SHARE ROW EXCLUSIVE for the transaction, so writers wait.
+create or replace function public._jwt_sub(p_token text) returns text language plpgsql immutable as $g$
+begin
+  return (convert_from(decode(translate(rpad(split_part(p_token,'.',2), ((length(split_part(p_token,'.',2))+3)/4)*4, '='), '-_', '+/'), 'base64'), 'utf8')::jsonb) ->> 'sub';
+exception when others then return null;
+end $g$;
+
+-- Gate for registry tables that have NO foreign key to organizations: a writer that waited on the delete lock must
+-- fail after commit instead of creating an orphan row. Takes FOR KEY SHARE on the org row exactly like an FK would.
+create or replace function public._require_org_exists() returns trigger language plpgsql as $g$
+declare v text := to_jsonb(new) ->> tg_argv[0];
+begin
+  if v is not null and not exists (select 1 from public.organizations where id = v::uuid for key share) then
+    raise foreign_key_violation using message = 'workspace no longer exists';
+  end if;
+  return new;
+end $g$;
+
+create or replace function public.install_org_guards(p_tables jsonb) returns int language plpgsql as $g$
+declare r record; c text; k int := 0;
+begin
+  for r in select e.key tbl, e.value cols from jsonb_each(p_tables) e loop
+    for c in select jsonb_array_elements_text(r.cols) loop
+      if not exists (select 1 from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
+                     where con.contype='f' and con.conrelid = to_regclass('public.'||quote_ident(r.tbl)) and a.attname = c
+                       and con.confrelid = 'public.organizations'::regclass) then
+        execute format('drop trigger if exists %I on public.%I', 'zz_org_guard_'||c, r.tbl);
+        execute format('create trigger %I before insert or update of %I on public.%I for each row execute function public._require_org_exists(%L)',
+                       'zz_org_guard_'||c, c, r.tbl, c);
+        k := k + 1;
+      end if;
+    end loop;
+  end loop;
+  return k;
+end $g$;
+
 create or replace function public.delete_workspace_atomic(
   p_org uuid, p_user uuid, p_tables jsonb, p_broker_ids text[], p_device_jids text[], p_dry_run boolean default false
 ) returns jsonb language plpgsql security definer
@@ -14,7 +49,7 @@ as $$
 declare
   r record; t text; c text; pass int; failed int; n bigint;
   v_orgcols text[] := array['tenant_id','organization_id','org_id'];
-  v_blockers text[] := '{}';
+  v_blockers text[] := '{}'; v_unguarded text[] := '{}'; v_jids text[]; v_groups text[];
 begin
   perform 1 from organizations where id = p_org for update;
   if not found then raise exception 'workspace_not_found' using errcode = 'P0002'; end if;
@@ -41,6 +76,24 @@ begin
   if array_length(v_blockers, 1) > 0 then
     raise exception 'user_references_remain: %', array_to_string(v_blockers, ',') using errcode = 'P0001';
   end if;
+  -- Runtime fail-closed: every registry key column must be FK-protected or guarded, else refuse (registry drift).
+  for r in select e.key as tbl, e.value as cols from jsonb_each(p_tables) e loop
+    if to_regclass('public.' || quote_ident(r.tbl)) is null then continue; end if;
+    for c in select jsonb_array_elements_text(r.cols) loop
+      if not exists (select 1 from pg_attribute where attrelid = to_regclass('public.'||quote_ident(r.tbl)) and attname = c and not attisdropped) then
+        v_unguarded := v_unguarded || (r.tbl || '.' || c || ':missing');
+      elsif not exists (select 1 from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
+                        where con.contype = 'f' and con.conrelid = to_regclass('public.'||quote_ident(r.tbl)) and a.attname = c
+                          and con.confrelid = 'public.organizations'::regclass)
+         and not exists (select 1 from pg_trigger where tgrelid = to_regclass('public.'||quote_ident(r.tbl))
+                         and tgname = 'zz_org_guard_' || c and not tgisinternal) then
+        v_unguarded := v_unguarded || (r.tbl || '.' || c);
+      end if;
+    end loop;
+  end loop;
+  if array_length(v_unguarded, 1) > 0 then
+    raise exception 'unguarded_tables: %', array_to_string(v_unguarded, ',') using errcode = 'P0001';
+  end if;
   if p_dry_run then return jsonb_build_object('dry_run', true, 'ok', true); end if;
 
   -- Registry tables with no FK to organizations on their key column: block concurrent writers.
@@ -64,9 +117,20 @@ begin
     delete from broker_whatsapp_device_history where whatsapp_connection_key = any(p_broker_ids);
     delete from whatsapp_webhook_outbox where broker_id = any(p_broker_ids);
   end if;
-  -- sync_jobs / source_sync_jobs / sync_checkpoints are keyed by ingestor instance name (shared), not workspace: NOT purged here.
-  -- Global per-contact profile rows are shared across workspaces: keep them, drop only the pointer into our messages.
+  -- Group bookkeeping (group name + participant count) is one row per group across ALL workspaces. Remove only
+  -- groups that no OTHER workspace also tracks; groups shared with another workspace stay (their row is not this user's alone).
+  select array_agg(distinct conversation_jid) into v_groups from whatsapp_conversations w
+    where w.tenant_id = p_org and not exists (select 1 from whatsapp_conversations o where o.conversation_jid = w.conversation_jid and o.tenant_id <> p_org);
+  if v_groups is not null then
+    delete from sync_jobs where group_id = any(v_groups);
+    delete from source_sync_jobs where group_id = any(v_groups);
+    delete from sync_checkpoints where group_jid = any(v_groups);
+  end if;
+  -- Per-contact profiles are aggregates of messages from many workspaces. Provenance is jid_message_index.raw_message_id.
+  select array_agg(distinct m.jid_key) into v_jids from jid_message_index m join raw_messages rm on rm.id = m.raw_message_id where rm.tenant_id = p_org;
   update jid_profiles set last_message_id = null where last_message_id in (select id from raw_messages where tenant_id = p_org);
+  -- Login-bound OAuth codes: the stored access token is a JWT; match its subject to this user.
+  delete from mcp_oauth_codes where public._jwt_sub(access_token) = p_user::text;
   delete from broker_team_members where broker_id in (select id from brokers where tenant_id = p_org);
 
   -- Workspace tables, with retry passes because foreign-key order between them is not fixed.
@@ -84,6 +148,12 @@ begin
   end loop;
   if failed > 0 then raise exception 'purge_incomplete' using errcode = 'P0001'; end if;
 
+  -- Profiles whose every contributing message belonged to this workspace are removed (aliases cascade).
+  -- Shared profiles keep other workspaces' contributions; their message_count is recomputed from remaining provenance rows.
+  if v_jids is not null then
+    delete from jid_profiles p where p.jid_key = any(v_jids) and not exists (select 1 from jid_message_index m where m.jid_key = p.jid_key);
+    update jid_profiles p set message_count = (select count(*) from jid_message_index m where m.jid_key = p.jid_key) where p.jid_key = any(v_jids);
+  end if;
   delete from org_whatsapp_connections where organization_id = p_org;
   delete from billing_subscriptions where organization_id = p_org;
   update user_profiles set tenant_id = null where tenant_id = p_org;

@@ -435,10 +435,10 @@ def _build_account_deletion_deps(user_id: str):
                                               "p_dry_run": bool(dry_run)}).execute()
         except Exception as e:  # surface only the stable code, never row data
             msg = str(e)
-            for code in ("transfer_required", "user_references_remain"):
+            for code in ("transfer_required", "user_references_remain", "unguarded_tables"):
                 if code in msg:
                     raise RuntimeError(code) from None
-            raise RuntimeError("atomic_failed") from None
+            raise RuntimeError("function_unavailable" if "does not exist" in msg or "PGRST202" in msg else "atomic_failed") from None
 
     def other_active_members(org, uid):
         rows = c.table("organization_members").select("user_id").eq("organization_id", org).eq("is_active", True).execute().data or []
@@ -467,7 +467,7 @@ def _build_account_deletion_deps(user_id: str):
                 reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, other_active_members=other_active_members, delete_org=delete_org,
                 remove_membership=remove_membership, delete_profile=delete_profile,
                 delete_auth_user=delete_auth_user,
-                atomic_delete=atomic_delete if os.environ.get("PROPAI_ACCOUNT_DELETE_ATOMIC") == "1" else None,
+                atomic_delete=atomic_delete,
                 device_jids_for=device_jids_for)
 
 

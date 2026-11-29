@@ -24,7 +24,8 @@ class Rec:
             purge_table=purge, delete_org=lambda o: ev.append(("delete_org", o)),
             remove_membership=lambda o, u: ev.append(("remove_membership", o, u)),
             delete_profile=lambda u: ev.append(("delete_profile", u)),
-            delete_auth_user=lambda u: ev.append(("delete_auth", u)))
+            delete_auth_user=lambda u: ev.append(("delete_auth", u)),
+            atomic_delete=lambda org, b, j, dry: (None if dry else ev.append(("purge", "atomic", org))))
 
 
 SOLO = [{"organization_id": "o1", "role_id": 1}]
@@ -55,9 +56,9 @@ def test_happy_path_order_and_scope():
     rec = run_account_deletion(r.deps(mem, mbo, conns={"o1": [{"id": 5, "broker_id": "b1"}]},
                                       sub={"razorpay_subscription_id": "sub_1", "status": "active"}), "DELETE")
     k = kinds(r)
-    assert k.index("cancel") < k.index("reset") < k.index("purge") < k.index("delete_org") < k.index("remove_membership") < k.index("delete_profile") < k.index("delete_auth")
-    assert all(e[-1] in {"o1", "b1"} for e in r.events if e[0] in {"purge", "delete_org"})   # other org never purged
-    assert ("remove_membership", "o2", "u1") in r.events and ("delete_org", "o2") not in r.events
+    assert k.index("cancel") < k.index("reset") < k.index("purge") < k.index("remove_membership") < k.index("delete_profile") < k.index("delete_auth")
+    assert all(e[-1] == "o1" for e in r.events if e[0] == "purge")   # other org never purged
+    assert ("remove_membership", "o2", "u1") in r.events
     assert rec["account_deleted"] and rec["whatsapp"][0]["remote_unlink_confirmed"] is True
 
 
@@ -82,24 +83,10 @@ def test_remote_unlink_unconfirmed_is_reported_not_hidden():
     assert rec["whatsapp"][0]["remote_unlink_confirmed"] is False
 
 
-def test_purge_failure_keeps_login_and_org():
-    r = Rec()
-    first = next(iter(t for t in TABLES if t not in EXCLUDED))
-    with pytest.raises(DeletionError) as e:
-        run_account_deletion(r.deps(SOLO, SOLO_MEMBERS, purge_fail=lambda t, org: t == first), "DELETE")
-    assert e.value.code == "purge_incomplete" and first in e.value.receipt["failed"]
-    assert "delete_org" not in kinds(r) and "delete_auth" not in kinds(r)
 
 
-def test_purge_retries_fk_order_then_succeeds():
-    r = Rec(); seen = {"n": 0}
-    def fail_once(t, org):
-        if t == "raw_messages":
-            seen["n"] += 1
-            return seen["n"] == 1
-        return False
-    run_account_deletion(r.deps(SOLO, SOLO_MEMBERS, purge_fail=fail_once), "DELETE")
-    assert ("purge", "raw_messages", "o1") in r.events and "delete_auth" in kinds(r)
+
+
 
 
 def test_fresh_auth():
@@ -132,33 +119,13 @@ def test_registry_matches_live_schema_snapshot():
     assert {"raw_messages", "commercial_rent_requirements", "team_members", "org_whatsapp_phone_directory"} <= set(TABLES)
 
 
-def test_profiles_detached_before_org_delete():
-    r = Rec()
-    d = r.deps(SOLO, SOLO_MEMBERS)
-    d.detach_profiles = lambda o: r.events.append(("detach", o))
-    run_account_deletion(d, "DELETE")
-    k = kinds(r)
-    assert k.index("detach") < k.index("delete_org")
 
 
-def test_member_joining_mid_deletion_stops_before_org_delete():
-    r = Rec()
-    d = r.deps(SOLO, SOLO_MEMBERS)
-    d.other_active_members = lambda org, uid: 1
-    with pytest.raises(DeletionError) as e:
-        run_account_deletion(d, "DELETE")
-    assert e.value.status == 409 and "delete_org" not in kinds(r) and "delete_auth" not in kinds(r)
 
 
-def test_second_sweep_runs_before_org_delete_and_failure_there_keeps_login():
-    r = Rec()
-    calls = {}
-    def fail_second(t, org):
-        calls[t] = calls.get(t, 0) + 1
-        return t == "raw_messages" and calls[t] >= 2
-    with pytest.raises(DeletionError) as e:
-        run_account_deletion(r.deps(SOLO, SOLO_MEMBERS, purge_fail=fail_second), "DELETE")
-    assert e.value.code == "purge_incomplete" and "delete_org" not in kinds(r) and "delete_auth" not in kinds(r)
+
+
+
 
 
 def test_atomic_path_dry_run_before_billing_and_reset_then_single_atomic_call():
@@ -190,3 +157,17 @@ def test_atomic_real_failure_keeps_login():
     with pytest.raises(DeletionError) as e:
         run_account_deletion(d, "DELETE")
     assert e.value.code == "purge_incomplete" and "delete_auth" not in kinds(r) and "delete_profile" not in kinds(r)
+
+
+def test_missing_atomic_function_refuses_and_never_falls_back():
+    r = Rec(); d = r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]},
+                          sub={"razorpay_subscription_id": "sub_1", "status": "active"})
+    d.atomic_delete = None
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == "deletion_unavailable" and r.events == []
+    def nofn(org, b, j, dry): raise RuntimeError("function_unavailable")
+    d.atomic_delete = nofn
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == "deletion_unavailable" and r.events == []

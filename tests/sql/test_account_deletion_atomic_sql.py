@@ -51,7 +51,10 @@ def dsn(tmp_path_factory):
       create table sync_jobs(id serial primary key, group_id text);
       create table source_sync_jobs(id serial primary key, group_id text);
       create table sync_checkpoints(id serial primary key, group_jid text);
-      create table jid_profiles(id serial primary key, jid_key text, last_message_id uuid);
+      create table jid_profiles(id serial primary key, jid_key text unique, last_message_id uuid, message_count int default 0);
+      create table jid_aliases(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade);
+      create table mcp_oauth_codes(code text primary key, access_token text);
+      alter table whatsapp_conversations add column conversation_jid text;
       create table broker_team_members(id serial primary key, broker_id uuid);
       create table consent_like(id serial primary key, tenant_id uuid, confirmed_by uuid references auth.users(id));
       insert into auth.users values ('%s');
@@ -62,7 +65,9 @@ def dsn(tmp_path_factory):
             if t in ad.TABLES and col in ad.TABLES[t]:
                 cur.execute(f'alter table "{t}" add foreign key ("{col}") references organizations(id) on delete {ACT[rest.split(":")[1]]}')
     cur.execute("alter table jid_profiles add foreign key (last_message_id) references raw_messages(id)")
+    cur.execute("create table jid_message_index(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, raw_message_id uuid references raw_messages(id) on delete cascade)")
     cur.execute((ROOT / "supabase/migrations_draft/delete_workspace_atomic.sql").read_text())
+    cur.execute("select public.install_org_guards(%s::jsonb)", (json.dumps(ad.TABLES),))
     for o, dev, b in ((O1, DEV1, B1), (O2, DEV2, B2)):
         cur.execute("insert into organizations values (%s)", (o,))
         for t, cols in ad.TABLES.items():
@@ -75,6 +80,7 @@ def dsn(tmp_path_factory):
         cur.execute("insert into broker_whatsapp_devices values (%s,%s)", (b, dev))
         cur.execute("insert into broker_whatsapp_device_history(whatsapp_connection_key,device_jid) values (%s,%s)", (b, dev))
         cur.execute("insert into whatsapp_webhook_outbox(broker_id) values (%s)", (b,))
+        cur.execute("insert into whatsapp_conversations(id,tenant_id,conversation_jid) values (%s,%s,%s)", (rid("wc", o), o, "g-own-" + o[:4])) if False else None
         cur.execute("insert into user_profiles values (%s,%s,%s)", (rid("u", o), USER if o == O1 else OTHER, o))
     yield uri
     c.close()
@@ -161,7 +167,47 @@ def test_barrier_blocks_new_member_new_message_and_no_fk_writer_until_commit(dsn
     [t.start() for t in ts]; [t.join() for t in ts]
     assert all("LockNotAvailable" in v for v in res.values()), res       # all blocked while the delete transaction is open
     a.commit()
-    # after commit: FK writers fail (org gone). The no-FK table accepts a stale-org row, which is the documented residual.
-    for k in ("member", "message"):
+    # after commit: FK writers AND guarded no-FK tables fail (org gone): no orphan rows.
+    for k in ("member", "message", "no_fk_table"):
         attempt(k, *cases[k])
         assert "ForeignKeyViolation" in res[k], res
+
+
+def test_unguarded_no_fk_table_fails_closed_at_runtime_and_drift_detected(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("drop trigger zz_org_guard_tenant_id on commercial_rent_requirements")
+    with pytest.raises(psycopg2.Error) as e:
+        call(cur, dry=True)
+    assert "unguarded_tables" in str(e.value) and "commercial_rent_requirements" in str(e.value)
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1
+    # registry drift: a column that no longer exists in the live table also refuses
+    cur.execute("select public.install_org_guards(%s::jsonb)", (json.dumps(ad.TABLES),))
+    t = next(iter(ad.TABLES)); bad = {**ad.TABLES, t: ad.TABLES[t] + ["ghost_col"]}
+    with pytest.raises(psycopg2.Error) as e:
+        cur.execute("select public.delete_workspace_atomic(%s,%s,%s::jsonb,%s,%s,true)", (O1, USER, json.dumps(bad), [B1], [DEV1]))
+    assert "unguarded_tables" in str(e.value) and "ghost_col:missing" in str(e.value)
+
+
+def test_group_bookkeeping_jid_profiles_and_oauth_codes(dsn):
+    import base64
+    def jwt(sub): return "h." + base64.urlsafe_b64encode(json.dumps({"sub": sub}).encode()).decode().rstrip("=") + ".s"
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("insert into whatsapp_conversations(id,tenant_id,conversation_jid) values (%s,%s,'g-own'),(%s,%s,'g-shared'),(%s,%s,'g-shared')",
+                (rid("w1"), O1, rid("w2"), O1, rid("w3"), O2))
+    for tbl, col in (("sync_jobs", "group_id"), ("source_sync_jobs", "group_id"), ("sync_checkpoints", "group_jid")):
+        cur.execute(f"insert into {tbl}({col}) values ('g-own'),('g-shared'),('g-orphan-unowned')")
+    cur.execute("insert into jid_profiles(jid_key,message_count) values ('only-mine',1),('shared',2)")
+    cur.execute("insert into jid_aliases(jid_key) values ('only-mine')")
+    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('only-mine',%s),('shared',%s),('shared',%s)",
+                (rid("raw_messages", O1), rid("raw_messages", O1), rid("raw_messages", O2)))
+    cur.execute("insert into mcp_oauth_codes values ('c1',%s),('c2',%s),('c3','garbage')", (jwt(USER), jwt(OTHER)))
+    call(cur)
+    for tbl in ("sync_jobs", "source_sync_jobs"):
+        assert n(cur, f"select count(*) from {tbl} where group_id='g-own'") == 0
+        assert n(cur, f"select count(*) from {tbl} where group_id in ('g-shared','g-orphan-unowned')") == 2
+    assert n(cur, "select count(*) from sync_checkpoints where group_jid='g-own'") == 0
+    assert n(cur, "select count(*) from jid_profiles where jid_key='only-mine'") == 0
+    assert n(cur, "select count(*) from jid_aliases where jid_key='only-mine'") == 0
+    assert n(cur, "select message_count from jid_profiles where jid_key='shared'") == 1
+    assert n(cur, "select count(*) from mcp_oauth_codes where code='c1'") == 0
+    assert n(cur, "select count(*) from mcp_oauth_codes where code in ('c2','c3')") == 2

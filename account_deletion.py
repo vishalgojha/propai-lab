@@ -88,6 +88,8 @@ def _atomic_call(d: "Deps", org: str, bids: list, jids: list, dry: bool, receipt
         if "transfer_required" in m:
             raise DeletionError(409, "transfer_required",
                                 "Someone is a member of this workspace. Transfer ownership first. Nothing was deleted.", receipt)
+        if "unguarded_tables" in m or "function" in m.lower():
+            raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now. Nothing was deleted.", receipt)
         if "user_references_remain" in m:
             raise DeletionError(409, "blocked_by_shared_records",
                                 "Your account is linked to records in other workspaces that must be handled first. Nothing was deleted.", receipt)
@@ -110,6 +112,8 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
     receipt: dict = {"workspaces_deleted": [], "memberships_removed": [], "whatsapp": [], "billing": [], "failed": []}
 
     atomic = d.atomic_delete
+    if not atomic:  # never downgrade to a non-atomic purge
+        raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now. Nothing was deleted.")
     if atomic:
         # 0. Dry run of every database check BEFORE anything irreversible (billing cancel, WhatsApp reset).
         for org in owned:
@@ -142,43 +146,6 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
             bids = [c["broker_id"] for c in d.connections_by_org.get(org, []) if c.get("broker_id")]
             _atomic_call(d, org, bids, jids_by_org.get(org, []), False, receipt)
             receipt["workspaces_deleted"].append(org)
-    for org in ([] if atomic else owned):
-        pending = [(t, col) for t, cols in TABLES.items() if t not in EXCLUDED for col in cols]
-        for _ in range(PURGE_PASSES):
-            still = []
-            for table, col in pending:
-                try:
-                    d.purge_table(table, col, org)
-                except Exception:
-                    still.append((table, col))
-            if len(still) == len(pending) and still:
-                pending = still
-                break
-            pending = still
-            if not pending:
-                break
-        if pending:
-            receipt["failed"] = [t for t, _ in pending]
-            raise DeletionError(500, "purge_incomplete",
-                                "Some workspace data could not be deleted. Your login was kept; retry.", receipt)
-        _recheck_members(d, org, receipt)
-        for conn in d.connections_by_org.get(org, []):
-            for table in BROKER_TABLES:
-                d.purge_table(table, "broker_id", conn["broker_id"])
-        for table in ("org_whatsapp_connections", "billing_subscriptions"):
-            d.purge_table(table, "organization_id", org)
-        # Second sweep: rows written by in-flight ingestion between the first sweep and now.
-        for table, col in [(t, c) for t, cols in TABLES.items() if t not in EXCLUDED for c in cols]:
-            try:
-                d.purge_table(table, col, org)
-            except Exception:
-                receipt["failed"] = [table]
-                raise DeletionError(500, "purge_incomplete",
-                                    "Some workspace data could not be deleted. Your login was kept; retry.", receipt)
-        _recheck_members(d, org, receipt)
-        d.detach_profiles(org)  # profiles.tenant_id is a NO ACTION FK: it would block the org delete
-        d.delete_org(org)
-        receipt["workspaces_deleted"].append(org)
     # 4. Membership in workspaces owned by others: only the caller's own row.
     for org in others:
         d.remove_membership(org, d.user_id)
