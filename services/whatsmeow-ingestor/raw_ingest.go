@@ -425,7 +425,11 @@ func fireWebhookResult(payload map[string]interface{}, timeout time.Duration) (o
 	} else if token := strings.TrimSpace(os.Getenv("SUPABASE_SERVICE_KEY")); token != "" {
 		req.Header.Set("X-PropAI-Internal-Token", token)
 	}
-	resp, err := httpClient.Do(req)
+	// The shared client caps every call at 10s; the caller's context owns the
+	// deadline here so a large group directory can take longer.
+	longClient := *httpClient
+	longClient.Timeout = 0
+	resp, err := longClient.Do(req)
 	if err != nil {
 		log.Printf("webhook POST failed: %v", err)
 		return false, len(encoded), time.Since(started)

@@ -33,3 +33,24 @@ func TestFireWebhookResultReportsFailures(t *testing.T) {
 		}
 	}
 }
+
+type slowRT struct{ d time.Duration }
+
+func (s slowRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	select {
+	case <-time.After(s.d):
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Header: http.Header{}}, nil
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	}
+}
+
+func TestFireWebhookResultNotCappedBySharedClientTimeout(t *testing.T) {
+	prev := httpClient
+	defer func() { httpClient = prev }()
+	httpClient = &http.Client{Timeout: 20 * time.Millisecond, Transport: slowRT{d: 150 * time.Millisecond}}
+	ok, _, _ := fireWebhookResult(map[string]interface{}{"a": 1}, 2*time.Second)
+	if !ok {
+		t.Fatal("delivery capped by shared client timeout")
+	}
+}
