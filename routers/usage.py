@@ -86,7 +86,13 @@ async def admin_broker_usage(user: dict = Depends(require_user)):
             orgs.extend(page)
             if len(page) < 500:
                 break
-        storage._attach_admin_owner_details(orgs)
+        try:
+            storage._attach_admin_owner_details(orgs)
+        except Exception:
+            # Owner contact enrichment must not hide otherwise available usage.
+            logger.exception("Admin usage owner email enrichment failed")
+            for org in orgs:
+                org.setdefault("owner_email", None)
         # Usage needs only setup facts, not the global admin helper's embedded
         # organizations relation (which can be ambiguous with multiple FKs).
         connections = []
