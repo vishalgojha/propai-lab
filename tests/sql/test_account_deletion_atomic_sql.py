@@ -384,3 +384,163 @@ def test_guard_rejects_every_uuid_spelling_of_a_deleted_org(dsn):
         with pytest.raises(psycopg2.errors.ForeignKeyViolation):
             cur.execute("insert into spell_guard(tenant_id) values (%s)", (form,))
     cur.execute("insert into spell_guard(tenant_id) values ('not-a-uuid')")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# End to end through the REAL route (routers.auth_org.delete_account) and the REAL dependency builder, against the
+# scratch Postgres with the real delete_workspace_atomic function. Only the network edges are fakes: the Supabase
+# auth admin API (in memory), Razorpay and the ingestor (recorded). No production system is contacted.
+class _Res:
+    def __init__(self, data): self.data = data
+
+
+class _Q:
+    def __init__(self, cx, tbl): self.cx, self.t, self.f, self.op, self.val, self.cols, self.lim = cx, tbl, [], "select", None, "*", None
+    def select(self, cols="*"): self.cols = cols; return self
+    def eq(self, c, v): self.f.append((c, "=", v)); return self
+    def in_(self, c, vs): self.f.append((c, "in", list(vs))); return self
+    def limit(self, n_): self.lim = n_; return self
+    def update(self, d): self.op, self.val = "update", d; return self
+    def delete(self): self.op = "delete"; return self
+    def _where(self):
+        parts, args = [], []
+        for c, o, v in self.f:
+            if o == "=": parts.append(f'"{c}" = %s'); args.append(v)
+            else: parts.append(f'"{c}" = any(%s)'); args.append(v)
+        return (" where " + " and ".join(parts)) if parts else "", args
+    def execute(self):
+        w, a = self._where(); cur = self.cx.cursor()
+        if self.op == "select":
+            cols = self.cols if self.cols != "*" else "*"
+            cur.execute(f'select {cols} from "{self.t}"{w}' + (f" limit {self.lim}" if self.lim else ""), a)
+            names = [d[0] for d in cur.description]
+            return _Res([dict(zip(names, (str(x) if isinstance(x, uuid.UUID) else x for x in r))) for r in cur.fetchall()])
+        if self.op == "update":
+            sets = ", ".join(f'"{k}" = %s' for k in self.val)
+            cur.execute(f'update "{self.t}" set {sets}{w}', list(self.val.values()) + a); return _Res([])
+        cur.execute(f'delete from "{self.t}"{w}', a); return _Res([])
+
+
+class _Rpc:
+    def __init__(self, cx, name, params): self.cx, self.name, self.p = cx, name, params
+    def execute(self):
+        assert self.name == "delete_workspace_atomic"
+        cur = self.cx.cursor()
+        cur.execute("select public.delete_workspace_atomic(%s,%s,%s::jsonb,%s,%s,%s)",
+                    (self.p["p_org"], self.p["p_user"], json.dumps(self.p["p_tables"]), self.p["p_broker_ids"], self.p["p_device_jids"], self.p["p_dry_run"]))
+        return _Res(cur.fetchone()[0])
+
+
+class _Resp:
+    def __init__(self, code, js=None): self.status_code, self._js = code, js or {}
+    def json(self): return self._js
+
+
+class _Admin:
+    """In-memory Supabase auth admin API. fail_delete makes the final login delete fail once."""
+    def __init__(self, cx): self.cx, self.meta, self.events, self.fail_delete = cx, {}, [], False
+    def put(self, url, json=None, timeout=None):
+        uid = url.rsplit("/", 1)[-1]; self.meta[uid] = json["app_metadata"]; self.events.append("barrier"); return _Resp(200)
+    def get(self, url, timeout=None):
+        uid = url.rsplit("/", 1)[-1]
+        cur = self.cx.cursor(); cur.execute("select count(*) from auth.users where id=%s", (uid,))
+        if cur.fetchone()[0] == 0: return _Resp(404)
+        return _Resp(200, {"app_metadata": self.meta.get(uid, {})})
+    def delete(self, url, timeout=None):
+        uid = url.rsplit("/", 1)[-1]
+        if self.fail_delete: self.fail_delete = False; self.events.append("auth_delete_failed"); return _Resp(500)
+        self.cx.cursor().execute("delete from auth.users where id=%s", (uid,)); self.events.append("auth_deleted"); return _Resp(200)
+
+
+def _e2e_app(monkeypatch, dsn):
+    import time as _t
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    import routers.auth_org as ao, routers.common as common, routers.billing as billing
+    cx = psycopg2.connect(dsn); cx.autocommit = True; cur = cx.cursor()
+    cur.execute("alter table organization_members add column if not exists role_id text")
+    cur.execute("alter table billing_subscriptions add column if not exists razorpay_subscription_id text, add column if not exists status text")
+    cur.execute("insert into organization_members(organization_id,user_id,role_id) values (%s,%s,'owner'),(%s,%s,'owner')", (O1, USER, O2, OTHER))
+    cur.execute("update billing_subscriptions set razorpay_subscription_id='sub_o1', status='active' where organization_id=%s", (O1,))
+    cur.execute("update billing_subscriptions set razorpay_subscription_id='sub_o2', status='active' where organization_id=%s", (O2,))
+    admin = _Admin(cx)
+    client = type("C", (), {})()
+    client.table = lambda t: _Q(cx, t)
+    client.rpc = lambda name, params: _Rpc(cx, name, params)
+    client._http, client._base_url = admin, "http://auth.invalid"
+    storage = type("S", (), {})()
+    storage.client = client
+    storage.get_system_role = lambda name: {"id": "owner"}
+    storage.list_org_whatsapp_connections = lambda oid: [dict(id=r[0], broker_id=r[1]) for r in (cx.cursor().__enter__().execute or (lambda *a: None), None)[1:] ] if False else _conns(cx, oid)
+    monkeypatch.setattr(ao, "storage", storage)
+    net = {"cancel": [], "reset": []}
+    def post(url, **kw):
+        if "razorpay" in url: net["cancel"].append(url.split("/")[-2]); return _Resp(200)
+        net["reset"].append(kw["headers"].get("X-Broker-Id")); return _Resp(200, {"credentials_deleted": True, "mapping_deleted": True, "whatsapp_unlinked": True})
+    monkeypatch.setattr(ao.httpx, "post", post)
+    monkeypatch.setattr(ao.httpx, "get", lambda *a, **k: _Resp(200, {"status": "cancelled"}))
+    monkeypatch.setattr(billing, "_config", lambda: ("k", "s"))
+    monkeypatch.setattr(ao, "_ingestor_urls", lambda: ["http://ingestor.invalid"])
+    monkeypatch.setattr(ao, "_ingestor_auth_headers", lambda: {})
+    app = FastAPI(); app.include_router(ao.router)
+    app.dependency_overrides[common.require_user] = lambda: {"id": USER, "email": "x@y.z"}
+    monkeypatch.setattr(common, "verify_supabase_token", lambda t: {"sub": USER, "amr": [{"method": "password", "timestamp": _t.time() - 5}]})
+    return TestClient(app), cx, admin, net
+
+
+def _conns(cx, oid):
+    cur = cx.cursor(); cur.execute("select id, broker_id from org_whatsapp_connections where organization_id=%s", (oid,))
+    return [{"id": str(r[0]), "broker_id": r[1]} for r in cur.fetchall()]
+
+
+def test_route_end_to_end_deletes_only_callers_workspace_and_retry_converges(dsn, monkeypatch):
+    c, cx, admin, net = _e2e_app(monkeypatch, dsn); cur = cx.cursor()
+    H = {"Authorization": "Bearer t"}
+    # 1st attempt: everything works up to the final login delete, which fails once (partial state).
+    admin.fail_delete = True
+    r = c.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=H)
+    assert r.status_code >= 400, r.text
+    assert admin.events[0] == "barrier"                       # barrier written before anything irreversible
+    assert net["cancel"] == ["sub_o1"] and net["reset"] == [B1]
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 0                  # workspace is gone
+    assert n(cur, "select count(*) from organization_members where user_id=%s", USER) == 0     # no membership left
+    assert admin.meta[USER]["account_deletion_started"] is True
+    # Partial state: the login still exists but owns nothing. Other workspace untouched.
+    assert n(cur, "select count(*) from auth.users where id=%s", USER) == 1
+    assert n(cur, "select count(*) from organizations where id=%s", O2) == 1
+    assert n(cur, "select count(*) from raw_messages where tenant_id=%s", O2) >= 1
+    # A late writer cannot resurrect rows for the deleted workspace (FK table and a no-FK guarded table).
+    with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+        cur.execute("insert into raw_messages(id,tenant_id) values (987654,%s)", (O1,))
+    with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+        cur.execute("insert into leads(id,tenant_id) values (%s,%s)", (str(uuid.uuid4()), O1))
+    # Old token, partial state: the real resolver must not provision a workspace or return any organization.
+    import routers.common as common
+    cur.execute("select count(*) from organizations"); orgs_before = cur.fetchone()[0]
+    st = common.storage
+    monkeypatch.setattr(common, "storage", type("S2", (), {
+        "client": storage_client(c), "get_user_organizations": staticmethod(lambda uid: [dict(id=str(r[0])) for r in _rows(cx, "select organization_id from organization_members where user_id=%s", uid)]),
+        "is_client_account": staticmethod(lambda uid: False), "list_org_whatsapp_connections": staticmethod(lambda oid: [])}))
+    common._USER_STATE_CACHE.clear()
+    assert common._resolve_user_organization_id({"id": USER, "email": "x@y.z"}) is None
+    assert common._auth_user_state(USER, fresh=True) == "deleting"
+    cur.execute("select count(*) from organizations"); assert cur.fetchone()[0] == orgs_before
+    # Retry converges: same route, same caller, nothing left to delete except profile and login.
+    r2 = c.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=H)
+    assert r2.status_code == 200, r2.text
+    assert n(cur, "select count(*) from auth.users where id=%s", USER) == 0
+    assert n(cur, "select count(*) from user_profiles where auth_user_id=%s", USER) == 0
+    assert net["cancel"] == ["sub_o1"]                          # subscription cancelled once, not repeated
+    # Other workspace: data, members, subscription row, profile all intact.
+    assert n(cur, "select count(*) from organization_members where user_id=%s", OTHER) == 1
+    assert n(cur, "select count(*) from user_profiles where auth_user_id=%s", OTHER) == 1
+    assert n(cur, "select count(*) from billing_subscriptions where organization_id=%s", O2) == 1
+
+
+def _rows(cx, sql, *a):
+    cur = cx.cursor(); cur.execute(sql, a); return cur.fetchall()
+
+
+def storage_client(test_client):
+    import routers.auth_org as ao
+    return ao.storage.client
