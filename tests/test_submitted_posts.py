@@ -104,6 +104,13 @@ def test_build_row_is_private_unextracted_not_group():
     assert row["raw_payload"]["claimed_poster_phone"] == "98200 00000"
 
 
+def test_build_row_has_unique_message_uid_required_by_live_table():
+    a = sp.build_row("t1", TEXT)
+    b = sp.build_row("t2", TEXT)
+    assert a["message_uid"].startswith("BROKER_SUBMITTED::t1::")
+    assert a["message_uid"] != b["message_uid"]
+
+
 def test_build_row_rejects_empty_and_huge():
     with pytest.raises(ValueError):
         sp.build_row("t1", "hi")

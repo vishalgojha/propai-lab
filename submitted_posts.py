@@ -53,6 +53,8 @@ def build_row(tenant_id: str, text: str, *, poster_name=None, poster_phone=None,
         "sender": clean_label(poster_name, 120) or "Unknown poster",
         "message": clean,
         "message_hash": digest,
+        # raw_messages.message_uid is NOT NULL in the live table; unique per workspace and text.
+        "message_uid": f"{SUBMITTED_SOURCE}::{tenant_id}::{digest}",
         "message_type": "text",
         "timestamp": stamp,
         "synced_at": stamp,
