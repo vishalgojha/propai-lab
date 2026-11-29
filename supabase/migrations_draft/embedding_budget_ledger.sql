@@ -67,5 +67,10 @@ end $$;
 
 revoke all on function public.reserve_embedding_budget(text, bigint), public.settle_embedding_budget(text, bigint, bigint) from public, anon, authenticated;
 grant execute on function public.reserve_embedding_budget(text, bigint), public.settle_embedding_budget(text, bigint, bigint) to service_role;
--- Seed (run only after approval): 1,200 INR = 1,200,000,000 micro-INR at 2 micro-INR/token; prior test committed with margin.
--- insert into public.embedding_budget_grants values ('sarvam-1200-inr-2026-11','sarvam',1200000000,2,100000,'user-approved cumulative ceiling');
+-- Seed (run ONLY after explicit approval, as a separate statement after the schema above):
+-- Ceiling: Rs 1,200 = 1,200,000,000 micro-INR. Rate: Rs 2 per 1M tokens = 2 micro-INR per token (=> 600,000,000 tokens max).
+-- committed_micro_inr starts at 100,000 (Rs 0.10): a named conservative RESERVE for the earlier ~685-token test (estimated cost 1,370 micro-INR),
+-- not a measured charge. Grant id must equal SEMANTIC_BUDGET_GRANT on every Sarvam caller.
+-- insert into public.embedding_budget_grants(grant_id, provider, ceiling_micro_inr, rate_micro_inr_per_token, committed_micro_inr, note)
+--   values ('sarvam-1200-inr-2026-11', 'sarvam', 1200000000, 2, 100000, 'user-approved cumulative ceiling; 04:42:34 "Use full 1200"; prior-test reserve');
+-- To reconcile after a halt (human only): update public.embedding_budget_grants set halted=false, halt_reason=null where grant_id='...';
