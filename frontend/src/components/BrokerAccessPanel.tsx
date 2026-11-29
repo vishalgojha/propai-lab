@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertCircle, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { INSTINCT_SIGNUP_PROMPT } from "@/lib/instinctHandoff";
 import { sendPasswordReset, signInWithEmail, signInWithMagicLink, signUp } from "@/lib/auth";
 
 type AccessMode = "signin" | "signup";
@@ -24,6 +25,7 @@ function connectCodeFromNext(nextPath?: string): string | undefined {
 export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initialMode = "signin" }: { onClose: () => void; nextPath?: string; initialMode?: AccessMode }) {
   const router = useRouter();
   const [mode, setMode] = useState<AccessMode>(initialMode);
+  const [promptCopied, setPromptCopied] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -115,6 +117,16 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
     }
   }
 
+  async function copySignupPrompt() {
+    try {
+      await navigator.clipboard.writeText(INSTINCT_SIGNUP_PROMPT);
+      setPromptCopied(true);
+      window.setTimeout(() => setPromptCopied(false), 2500);
+    } catch {
+      setPromptCopied(false);
+    }
+  }
+
   return (
     <div className="broker-access-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="broker-access-panel" role="dialog" aria-modal="true" aria-labelledby="broker-access-title">
@@ -147,6 +159,13 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
           <label><span><Lock className="h-3.5 w-3.5" /> Password</span><div className="broker-access-password"><input type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder="At least 8 characters" /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></label>
           <button type="submit" className="broker-button broker-button-large broker-access-submit" disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <>{mode === "signin" ? "Open workspace" : "Create workspace"}<ArrowRight className="h-4 w-4" /></>}</button>
         </form>}
+
+        {mode === "signup" && !accountCreated && <div className="mt-5 rounded-lg border border-white/10 p-3 text-left">
+          <p className="text-sm font-semibold">Use Instinct instead?</p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">Paste this into your Instinct and it will help you create the account and connect it. You still link WhatsApp and choose groups yourself.</p>
+          <p className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/20 p-2 text-xs leading-5" data-testid="signup-instinct-prompt">{INSTINCT_SIGNUP_PROMPT}</p>
+          <button type="button" className="broker-access-magic mt-2" onClick={copySignupPrompt}>{promptCopied ? "Copied" : "Copy prompt"}</button>
+        </div>}
 
         {mode === "signin" && <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <button type="button" className="broker-access-magic" onClick={sendMagicLink} disabled={loading}>Send me a magic link instead</button>
