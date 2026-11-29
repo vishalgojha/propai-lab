@@ -1062,7 +1062,7 @@ async def pair_code_phone(
                     else f"WhatsApp service returned HTTP {resp.status_code}"
                 )
                 last_code = _response_error_code(resp)
-                if resp.status_code != 409:
+                if resp.status_code != 409 or last_code == "pairing_number_busy":
                     raise _CodedPairError(detail, _response_error_code(resp))
                 # A 409 from /pair-code/start means the broker session is still
                 # releasing or the setup window expired against a slow database.
