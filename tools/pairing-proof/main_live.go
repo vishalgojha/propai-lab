@@ -34,6 +34,10 @@ func main() {
 	if addr := os.Getenv("STATUS_ADDR"); addr != "" {
 		mux := http.NewServeMux()
 		mux.HandleFunc("/status", func(w http.ResponseWriter, r *http.Request) {
+			if tok := os.Getenv("STATUS_TOKEN"); tok != "" && r.Header.Get("X-Status-Token") != tok && r.URL.Query().Get("t") != tok {
+				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
 			w.Header().Set("Content-Type", "application/json")
 			w.Write(st.JSON())
 		})
@@ -59,4 +63,7 @@ func main() {
 	res := Run(ctx, c, st, Options{Cleanup: cleanup})
 	fmt.Println("RESULT", res)
 	fmt.Println(string(st.JSON()))
+	// Never exit after a run: an exit lets a restart policy re-run and send a SECOND code request.
+	// Stay up serving the final status until the operator stops the service.
+	select {}
 }

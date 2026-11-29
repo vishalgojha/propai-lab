@@ -24,3 +24,6 @@ Run it under a supervisor that stays attached and whose operator can read the st
 
 ## Open questions (live test and review)
 Phone acceptance of O and I, PairSuccess, Logout result, and the fixed-code security note (a public fixed code has no secrecy; how the phone chooses between pending requests is unknown).
+
+## Service deployment notes
+`Dockerfile` builds the live binary. Set `PAIR_ARMED=yes` only when the owner is ready; otherwise the container refuses and exits. After a run the process stays up serving the final status and never exits, so no restart policy can send a second request. Stop the service after reading the result. Set `STATUS_TOKEN` (header `X-Status-Token`) so the status endpoint is not open. Set restart policy to "no" if the platform allows it.
