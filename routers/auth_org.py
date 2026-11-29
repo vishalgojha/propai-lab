@@ -342,3 +342,24 @@ async def add_org_whatsapp(org_id: str, body: dict, user: dict = Depends(require
             except httpx.RequestError:
                 continue
     return result
+
+
+@router.get("/api/account/deletion-preview")
+async def account_deletion_preview(user: dict = Depends(require_user)):
+    """Read-only. Acts only on the authenticated caller; no id parameter."""
+    from account_deletion_preview import build_deletion_preview
+
+    def _load():
+        uid = user["id"]
+        rows = storage.client.table("organization_members").select("organization_id,user_id,role_id") \
+            .eq("user_id", uid).eq("is_active", True).execute().data or []
+        owner = storage.get_system_role("owner") or {}
+        members_by_org, conns = {}, {}
+        for r in rows:
+            oid = str(r["organization_id"])
+            members_by_org[oid] = storage.client.table("organization_members").select("user_id,role_id") \
+                .eq("organization_id", oid).eq("is_active", True).execute().data or []
+            conns[oid] = len(storage.list_org_whatsapp_connections(oid))
+        return build_deletion_preview(uid, rows, members_by_org, {owner.get("id")} - {None}, conns)
+
+    return await asyncio.to_thread(_load)
