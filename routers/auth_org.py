@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -487,6 +488,9 @@ async def delete_account(body: DeleteAccountRequest, request: Request, user: dic
         if body.confirm != "DELETE":
             raise DeletionError(400, "confirmation_required", "Type DELETE to confirm.")
         deps = await asyncio.to_thread(_build_account_deletion_deps, user["id"])
-        return await asyncio.to_thread(run_account_deletion, deps, body.confirm)
+        receipt = await asyncio.to_thread(run_account_deletion, deps, body.confirm)
+        from routers import common as _common
+        _common._USER_STATE_CACHE[str(user["id"])] = ("deleted", time.time())  # this worker refuses the old token at once
+        return receipt
     except DeletionError as exc:
         raise HTTPException(exc.status, {"code": exc.code, "message": exc.message, "receipt": exc.receipt})

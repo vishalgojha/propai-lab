@@ -17,6 +17,7 @@ for tok in (FIX / "live_schema_meta_20261130.txt").read_text().split():
         ORGFK[p[0]] = [x for x in p[2].split(",") if "->organizations:" in x]
 ACT = {"a": "NO ACTION", "c": "CASCADE", "n": "SET NULL", "r": "RESTRICT"}
 O1, O2, USER, OTHER = (str(uuid.uuid4()) for _ in range(4))
+RAW = {O1: 1001, O2: 2002}   # live raw_messages.id is bigint
 DEV1, DEV2 = "111:5@s.whatsapp.net", "222:6@s.whatsapp.net"
 B1, B2 = "phone-aaa", "phone-bbb"
 
@@ -37,7 +38,7 @@ def dsn(tmp_path_factory):
     cur.execute("create table organization_members(id serial primary key, organization_id uuid not null references organizations(id), user_id uuid, is_active boolean default true)")
     cur.execute("create table user_profiles(id uuid primary key, auth_user_id uuid, tenant_id uuid references organizations(id))")
     for t, cols in ad.TABLES.items():
-        cur.execute(f'create table "{t}"(id uuid primary key, {", ".join(f"{x} uuid" for x in cols)})')
+        cur.execute(f'create table "{t}"(id {"bigint" if t == "raw_messages" else "uuid"} primary key, {", ".join(f"{x} uuid" for x in cols)})')
     # tables used by the function that are outside the registry
     cur.execute("""
       create table org_whatsapp_connections(id uuid primary key, organization_id uuid, broker_id text);
@@ -54,11 +55,11 @@ def dsn(tmp_path_factory):
       create table jid_profiles(id serial primary key, jid_key text unique, jid text default '', phone text default '', display_name text default '',
         message_count int default 0, group_count int default 0, listing_count int default 0, requirement_count int default 0,
         residential_count int default 0, commercial_count int default 0, sale_count int default 0, rental_count int default 0,
-        first_seen_at timestamptz, last_seen_at timestamptz, last_message_id uuid, top_localities jsonb default '[]', top_buildings jsonb default '[]',
+        first_seen_at timestamptz, last_seen_at timestamptz, last_message_id bigint, top_localities jsonb default '[]', top_buildings jsonb default '[]',
         top_groups jsonb default '[]', profile_json jsonb default '{}', updated_at timestamptz default now());
       create table jid_aliases(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, alias text,
         observation_count int default 0, first_seen_at timestamptz, last_seen_at timestamptz);
-      alter table raw_messages add column sender text, add column group_name text, add column "timestamp" timestamptz;
+      alter table raw_messages add column sender_jid text, add column sender_phone text, add column sender text, add column group_name text, add column "timestamp" timestamptz;
       create table mcp_oauth_codes(code text primary key, access_token text);
       alter table whatsapp_conversations add column conversation_jid text;
       create table broker_team_members(id serial primary key, broker_id uuid);
@@ -71,13 +72,13 @@ def dsn(tmp_path_factory):
             if t in ad.TABLES and col in ad.TABLES[t]:
                 cur.execute(f'alter table "{t}" add foreign key ("{col}") references organizations(id) on delete {ACT[rest.split(":")[1]]}')
     cur.execute("alter table jid_profiles add foreign key (last_message_id) references raw_messages(id)")
-    cur.execute("create table jid_message_index(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, raw_message_id uuid references raw_messages(id) on delete cascade, group_name text default '', timestamp timestamptz, message_kind text, residential_commercial text, transaction_type text, locality text, building_name text)")
+    cur.execute("create table jid_message_index(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, raw_message_id bigint references raw_messages(id) on delete cascade, group_name text default '', timestamp timestamptz, message_kind text, residential_commercial text, transaction_type text, locality text, building_name text)")
     cur.execute((ROOT / "supabase/migrations_draft/delete_workspace_atomic.sql").read_text())
     cur.execute("select public.install_org_guards(%s::jsonb)", (json.dumps(ad.TABLES),))
     for o, dev, b in ((O1, DEV1, B1), (O2, DEV2, B2)):
         cur.execute("insert into organizations values (%s)", (o,))
         for t, cols in ad.TABLES.items():
-            cur.execute(f'insert into "{t}"(id,{",".join(cols)}) values (%s,{",".join(["%s"]*len(cols))})', [rid(t, o)] + [o] * len(cols))
+            cur.execute(f'insert into "{t}"(id,{",".join(cols)}) values (%s,{",".join(["%s"]*len(cols))})', [RAW[o] if t == "raw_messages" else rid(t, o)] + [o] * len(cols))
         cur.execute("insert into org_whatsapp_connections values (%s,%s,%s)", (rid("c", o), o, b))
         cur.execute("insert into billing_subscriptions values (%s,%s)", (rid("b", o), o))
         cur.execute("insert into whatsmeow_device values (%s)", (dev,))
@@ -104,7 +105,7 @@ def n(cur, sql, *a):
 
 def test_atomic_delete_scope_and_device_cleanup(dsn):
     c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
-    cur.execute("insert into jid_profiles(jid_key,last_message_id) values ('shared-contact',%s)", (rid("raw_messages", O1),))
+    cur.execute("insert into jid_profiles(jid_key,last_message_id) values ('shared-contact',%s)", (RAW[O1],))
     call(cur)
     assert n(cur, "select count(*) from organizations where id=%s", O1) == 0
     assert n(cur, "select count(*) from organizations where id=%s", O2) == 1
@@ -123,8 +124,8 @@ def test_atomic_delete_scope_and_device_cleanup(dsn):
 
 def test_any_unhandled_block_rolls_back_everything(dsn):
     c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
-    cur.execute("create table blocker(id serial primary key, rm uuid references raw_messages(id))")   # unknown NO ACTION ref
-    cur.execute("insert into blocker(rm) values (%s)", (rid("raw_messages", O1),))
+    cur.execute("create table blocker(id serial primary key, rm bigint references raw_messages(id))")   # unknown NO ACTION ref
+    cur.execute("insert into blocker(rm) values (%s)", (RAW[O1],))
     with pytest.raises(psycopg2.Error) as e:
         call(cur)
     assert "purge_incomplete" in str(e.value)
@@ -165,7 +166,7 @@ def test_barrier_blocks_new_member_new_message_and_no_fk_writer_until_commit(dsn
         b.close()
     cases = {
         "member": ("insert into organization_members(organization_id,user_id) values (%s,%s)", (O1, str(uuid.uuid4()))),
-        "message": ("insert into raw_messages(id,tenant_id) values (%s,%s)", (str(uuid.uuid4()), O1)),
+        "message": ("insert into raw_messages(id,tenant_id) values (%s,%s)", (987654, O1)),
         "no_fk_table": ("insert into commercial_rent_requirements(id,tenant_id) values (%s,%s)", (str(uuid.uuid4()), O1)),
     }
     ts = [threading.Thread(target=attempt, args=(k, *v)) for k, v in cases.items()]
@@ -203,7 +204,7 @@ def test_group_bookkeeping_jid_profiles_and_oauth_codes(dsn):
         cur.execute(f"insert into {tbl}({col}) values ('g-own'),('g-shared'),('g-orphan-unowned')")
     cur.execute("insert into jid_profiles(jid_key,message_count) values ('only-mine',1)")
     cur.execute("insert into jid_aliases(jid_key) values ('only-mine')")
-    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('only-mine',%s)", (rid("raw_messages", O1),))
+    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('only-mine',%s)", (RAW[O1],))
     cur.execute("insert into mcp_oauth_codes values ('c1',%s),('c2',%s),('c3','garbage')", (jwt(USER), jwt(OTHER)))
     call(cur)
     for tbl in ("sync_jobs", "source_sync_jobs"):
@@ -218,7 +219,7 @@ def test_group_bookkeeping_jid_profiles_and_oauth_codes(dsn):
 
 def test_shared_contact_profile_is_rebuilt_only_from_remaining_messages(dsn):
     c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
-    m1, m2 = rid("raw_messages", O1), rid("raw_messages", O2)
+    m1, m2 = RAW[O1], RAW[O2]
     cur.execute("update raw_messages set sender='SECRET-NAME-FROM-DELETED-WS', group_name='SECRET-GROUP-DELETED', \"timestamp\"='2026-01-01' where id=%s", (m1,))
     cur.execute("update raw_messages set sender='Rahul K', group_name='Kept Group', \"timestamp\"='2026-02-01' where id=%s", (m2,))
     cur.execute("insert into jid_profiles(jid_key,display_name,message_count,top_groups,top_localities,profile_json,last_message_id) values ('shared','SECRET-NAME-FROM-DELETED-WS',2,'[{\"value\":\"SECRET-GROUP-DELETED\",\"count\":1}]','[{\"value\":\"SECRET-LOC\",\"count\":1}]','{\"x\":\"SECRET\"}',%s)", (m1,))
@@ -236,7 +237,7 @@ def test_shared_contact_profile_is_rebuilt_only_from_remaining_messages(dsn):
     cur.execute("select display_name,message_count,group_count,listing_count,requirement_count,commercial_count,rental_count,sale_count,top_localities::text,top_groups::text,last_message_id from jid_profiles where jid_key='shared'")
     r = cur.fetchone()
     assert r[0] == "Rahul K" and r[1] == 1 and r[2] == 1 and r[3] == 0 and r[4] == 1 and r[5] == 1 and r[6] == 1 and r[7] == 0
-    assert "Andheri" in r[8] and "Kept Group" in r[9] and str(r[10]) == m2
+    assert "Andheri" in r[8] and "Kept Group" in r[9] and r[10] == m2
     assert aliases == "Rahul K"
     assert n(cur, "select count(*) from organizations where id=%s", O2) == 1
 
@@ -275,3 +276,31 @@ def test_guard_overhead_and_null_and_update_paths(dsn):
         cur.execute("insert into bench_guard(tenant_id) values (%s)", (str(uuid.uuid4()),))
     with pytest.raises(psycopg2.errors.ForeignKeyViolation):
         cur.execute("update bench_guard set tenant_id=%s where tenant_id is null", (str(uuid.uuid4()),))
+
+
+def test_contact_identifiers_come_only_from_remaining_messages(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    m1, m2 = RAW[O1], RAW[O2]
+    cur.execute("update raw_messages set sender_jid='SECRETJID@lid', sender_phone='+91 99999 11111' where id=%s", (m1,))
+    cur.execute("update raw_messages set sender_jid='kept@s.whatsapp.net', sender_phone='+91 9000000000' where id=%s", (m2,))
+    cur.execute("insert into jid_profiles(jid_key,jid,phone) values ('c','SECRETJID@lid','9999911111')")
+    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('c',%s),('c',%s)", (m1, m2))
+    call(cur)
+    cur.execute("select jid,phone from jid_profiles where jid_key='c'")
+    assert cur.fetchone() == ("kept@s.whatsapp.net", "9000000000")
+
+
+def test_retry_after_reset_removed_mapping_still_deletes_device_via_history_but_not_relinked_numbers(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    # simulate: /reset already removed the mapping, device row survived a timed-out delete; history still names it
+    cur.execute("delete from broker_whatsapp_devices where whatsapp_connection_key=%s", (B1,))
+    cur.execute("insert into whatsmeow_device values ('777:1@s.whatsapp.net'),('888:1@s.whatsapp.net')")
+    cur.execute("insert into whatsmeow_privacy_tokens values ('777:1@s.whatsapp.net','x'),('888:1@s.whatsapp.net','x')")
+    cur.execute("insert into broker_whatsapp_device_history(whatsapp_connection_key,device_jid) values (%s,'777:1@s.whatsapp.net'),(%s,'888:1@s.whatsapp.net')", (B1, B1))
+    cur.execute("insert into broker_whatsapp_devices values ('phone-other','888:1@s.whatsapp.net')")   # number re-linked to another workspace
+    cur.execute("select public.delete_workspace_atomic(%s,%s,%s::jsonb,%s,%s,false)", (O1, USER, json.dumps(ad.TABLES), [B1], []))   # caller passes NO jids
+    assert n(cur, "select count(*) from whatsmeow_device where jid='777:1@s.whatsapp.net'") == 0
+    assert n(cur, "select count(*) from whatsmeow_privacy_tokens where our_jid='777:1@s.whatsapp.net'") == 0
+    assert n(cur, "select count(*) from whatsmeow_device where jid='888:1@s.whatsapp.net'") == 1
+    assert n(cur, "select count(*) from whatsmeow_privacy_tokens where our_jid='888:1@s.whatsapp.net'") == 1
+    assert n(cur, "select count(*) from whatsmeow_device where jid=%s", DEV1) == 0

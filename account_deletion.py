@@ -80,22 +80,46 @@ def _recheck_members(d: "Deps", org: str, receipt: dict) -> None:
                             "Someone joined this workspace while deleting. Transfer ownership first. Your login was kept.", receipt)
 
 
+def _done_so_far(receipt: dict) -> str:
+    """Honest description of what already happened when a later step fails (external calls are not atomic)."""
+    bits = []
+    if receipt.get("billing"):
+        bits.append("your paid subscription was already cancelled")
+    if receipt.get("whatsapp"):
+        bits.append("your linked WhatsApp was already removed")
+    if receipt.get("workspaces_deleted"):
+        bits.append("your workspace data was already deleted")
+    if receipt.get("memberships_removed"):
+        bits.append("you were already removed from other workspaces")
+    return (" Already done: " + "; ".join(bits) + ". Retrying is safe.") if bits else " Nothing was deleted."
+
+
+def _external(receipt: dict, fn, status: int, code: str, message: str):
+    """Run one non-atomic provider call; any exception becomes a structured, honest failure."""
+    try:
+        return fn()
+    except DeletionError:
+        raise
+    except Exception:
+        raise DeletionError(status, code, message + _done_so_far(receipt), receipt) from None
+
+
 def _atomic_call(d: "Deps", org: str, bids: list, jids: list, dry: bool, receipt: dict) -> None:
     try:
         d.atomic_delete(org, bids, jids, dry)
-    except RuntimeError as e:
+    except Exception as e:
         m = str(e)
         if "transfer_required" in m:
             raise DeletionError(409, "transfer_required",
-                                "Someone is a member of this workspace. Transfer ownership first. Nothing was deleted.", receipt)
+                                "Someone is a member of this workspace. Transfer ownership first." + _done_so_far(receipt), receipt)
         if "shared_profiles_unresolved" in m or "unguarded_tables" in m or "function" in m.lower():
-            raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now. Nothing was deleted.", receipt)
+            raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now." + _done_so_far(receipt), receipt)
         if "user_references_remain" in m:
             raise DeletionError(409, "blocked_by_shared_records",
-                                "Your account is linked to records in other workspaces that must be handled first. Nothing was deleted.", receipt)
+                                "Your account is linked to records in other workspaces that must be handled first." + _done_so_far(receipt), receipt)
         if dry:
-            raise DeletionError(500, "preflight_failed", "Could not verify the deletion. Nothing was deleted.", receipt)
-        raise DeletionError(500, "purge_incomplete", "Workspace deletion did not complete and was rolled back. Your login was kept; retry.", receipt)
+            raise DeletionError(500, "preflight_failed", "Could not verify the deletion." + _done_so_far(receipt), receipt)
+        raise DeletionError(500, "purge_incomplete", "Workspace deletion did not complete and was rolled back. Your login was kept; retry." + _done_so_far(receipt), receipt)
 
 
 def run_account_deletion(d: Deps, confirm: str) -> dict:
@@ -123,21 +147,25 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
     for org in owned:
         sub = d.subscription_for_org(org)
         if sub and sub.get("status") not in {"cancelled", "completed", None}:
-            if not d.cancel_subscription(sub["razorpay_subscription_id"]):
+            ok = _external(receipt, lambda: d.cancel_subscription(sub["razorpay_subscription_id"]),
+                           502, "billing_cancel_failed", "Could not cancel the paid subscription.")
+            if not ok:
                 raise DeletionError(502, "billing_cancel_failed",
-                                    "Could not cancel the paid subscription. Nothing was deleted.", receipt)
+                                    "Could not cancel the paid subscription." + _done_so_far(receipt), receipt)
             receipt["billing"].append({"organization_id": org, "cancelled": True})
     jids_by_org: dict = {}
     if atomic:  # device JIDs must be read BEFORE /reset, which deletes the broker->device mapping
         for org in owned:
-            jids_by_org[org] = d.device_jids_for([c["broker_id"] for c in d.connections_by_org.get(org, []) if c.get("broker_id")])
+            jids_by_org[org] = _external(receipt, lambda: d.device_jids_for([c["broker_id"] for c in d.connections_by_org.get(org, []) if c.get("broker_id")]),
+                                         500, "preflight_failed", "Could not look up your linked WhatsApp device.")
     # 2. WhatsApp: /reset (remote logout + credential deletion), NOT /disconnect (stop only, keeps credentials).
     for org in owned:
         for conn in d.connections_by_org.get(org, []):
-            r = d.reset_whatsapp(conn["broker_id"])
+            r = _external(receipt, lambda: d.reset_whatsapp(conn["broker_id"]),
+                          502, "whatsapp_unlink_failed", "Could not remove the linked WhatsApp session.") or {}
             if not (r.get("credentials_deleted") and r.get("mapping_deleted")):
                 raise DeletionError(502, "whatsapp_unlink_failed",
-                                    "Could not remove the linked WhatsApp session. Nothing was deleted.", receipt)
+                                    "Could not remove the linked WhatsApp session." + _done_so_far(receipt), receipt)
             receipt["whatsapp"].append({"organization_id": org, "broker_id": conn["broker_id"],
                                         "remote_unlink_confirmed": bool(r.get("whatsapp_unlinked"))})
     # 3. Workspace data, then workspace. Idempotent; retries tables that fail (FK order unknown).
@@ -148,10 +176,12 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
             receipt["workspaces_deleted"].append(org)
     # 4. Membership in workspaces owned by others: only the caller's own row.
     for org in others:
-        d.remove_membership(org, d.user_id)
+        _external(receipt, lambda: d.remove_membership(org, d.user_id), 500, "membership_removal_failed",
+                  "Could not remove you from another workspace.")
         receipt["memberships_removed"].append(org)
     # 5. Profile and login last, so any earlier failure leaves the account usable for a retry.
-    d.delete_profile(d.user_id)
-    d.delete_auth_user(d.user_id)
+    _external(receipt, lambda: d.delete_profile(d.user_id), 500, "profile_delete_failed", "Could not remove your profile.")
+    _external(receipt, lambda: d.delete_auth_user(d.user_id), 502, "login_removal_failed",
+              "Your data was removed but deleting your sign-in failed. Sign in again and retry; only the sign-in is left.")
     receipt["account_deleted"] = True
     return receipt

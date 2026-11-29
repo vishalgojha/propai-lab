@@ -27,6 +27,12 @@ begin
   select alias into v_alias from jid_aliases where jid_key = p_key order by observation_count desc, length(alias) desc limit 1;
   update jid_profiles p set
     display_name = coalesce(v_alias, ''),
+    jid = coalesce((select rm.sender_jid from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+                    join raw_messages rm on rm.id = x.raw_message_id where coalesce(rm.sender_jid,'') <> ''
+                    group by rm.sender_jid order by count(*) desc, rm.sender_jid limit 1), ''),
+    phone = coalesce((select right(regexp_replace(rm.sender_phone, '\D', '', 'g'), 10) from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+                    join raw_messages rm on rm.id = x.raw_message_id where regexp_replace(coalesce(rm.sender_phone,''), '\D', '', 'g') <> ''
+                    group by right(regexp_replace(rm.sender_phone, '\D', '', 'g'), 10) order by count(*) desc limit 1), ''),
     message_count = (select count(distinct raw_message_id) from jid_message_index where jid_key = p_key),
     group_count = (select count(distinct nullif(group_name,'')) from jid_message_index where jid_key = p_key),
     listing_count = (select count(*) from jid_message_index where jid_key = p_key and message_kind = 'listing'),
@@ -88,7 +94,7 @@ as $$
 declare
   r record; t text; c text; pass int; failed int; n bigint;
   v_orgcols text[] := array['tenant_id','organization_id','org_id'];
-  v_blockers text[] := '{}'; v_unguarded text[] := '{}'; v_jids text[]; v_groups text[];
+  v_blockers text[] := '{}'; v_unguarded text[] := '{}'; v_jids text[]; v_groups text[]; v_devs text[];
 begin
   perform 1 from organizations where id = p_org for update;
   if not found then raise exception 'workspace_not_found' using errcode = 'P0002'; end if;
@@ -168,9 +174,18 @@ begin
   end loop;
 
   -- Device-owned WhatsApp data: cascades from whatsmeow_device; privacy tokens have no FK so delete explicitly.
-  if p_device_jids is not null and array_length(p_device_jids, 1) > 0 then
-    delete from whatsmeow_privacy_tokens where our_jid = any(p_device_jids);
-    delete from whatsmeow_device where jid = any(p_device_jids);
+  -- Device JIDs: caller-supplied (read before /reset) plus whatever the mapping/history tables still hold for this
+  -- workspace's connection keys (so a retry after /reset already removed the mapping still finds them). A JID that is
+  -- currently mapped to ANOTHER connection key (number re-linked elsewhere) is never touched.
+  select coalesce(array_agg(distinct j), '{}') into v_devs from (
+    select unnest(coalesce(p_device_jids, '{}')) j
+    union select device_jid from broker_whatsapp_devices where whatsapp_connection_key = any(coalesce(p_broker_ids, '{}'))
+    union select device_jid from broker_whatsapp_device_history where whatsapp_connection_key = any(coalesce(p_broker_ids, '{}'))
+  ) u where j is not null and j <> ''
+    and not exists (select 1 from broker_whatsapp_devices o where o.device_jid = u.j and o.whatsapp_connection_key <> all(coalesce(p_broker_ids, '{}')));
+  if array_length(v_devs, 1) > 0 then
+    delete from whatsmeow_privacy_tokens where our_jid = any(v_devs);
+    delete from whatsmeow_device where jid = any(v_devs);
   end if;
   if p_broker_ids is not null and array_length(p_broker_ids, 1) > 0 then
     delete from broker_whatsapp_devices where whatsapp_connection_key = any(p_broker_ids);

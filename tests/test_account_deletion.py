@@ -171,3 +171,44 @@ def test_missing_atomic_function_refuses_and_never_falls_back():
     with pytest.raises(DeletionError) as e:
         run_account_deletion(d, "DELETE")
     assert e.value.code == "deletion_unavailable" and r.events == []
+
+
+def _boom(*a, **k): raise RuntimeError("provider down")
+
+
+def _owned(r, **kw):
+    return r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]},
+                  sub={"razorpay_subscription_id": "sub_1", "status": "active"}, **kw)
+
+
+@pytest.mark.parametrize("fail,code", [("cancel", "billing_cancel_failed"), ("reset", "whatsapp_unlink_failed"),
+                                       ("profile", "profile_delete_failed"), ("auth", "login_removal_failed")])
+def test_provider_exceptions_become_structured_failures_and_never_report_success(fail, code):
+    r = Rec(); d = _owned(r)
+    if fail == "cancel": d.cancel_subscription = _boom
+    if fail == "reset": d.reset_whatsapp = _boom
+    if fail == "profile": d.delete_profile = _boom
+    if fail == "auth": d.delete_auth_user = _boom
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == code and "account_deleted" not in e.value.receipt
+    if fail == "cancel": assert "Nothing was deleted" in e.value.message
+    if fail == "reset": assert "subscription was already cancelled" in e.value.message and "delete_auth" not in kinds(r)
+    if fail == "auth": assert "workspace data was already deleted" in e.value.message and "sign-in" in e.value.message
+
+
+def test_retry_after_partial_failure_completes_and_is_idempotent():
+    r = Rec(); d = _owned(r)
+    calls = {"n": 0}
+    def flaky(uid):
+        calls["n"] += 1
+        if calls["n"] == 1: raise RuntimeError("down")
+        r.events.append(("delete_auth", uid))
+    d.delete_auth_user = flaky
+    with pytest.raises(DeletionError):
+        run_account_deletion(d, "DELETE")
+    # retry: workspace is already gone, caller owns nothing, subscription already cancelled
+    r2 = Rec(); d2 = r2.deps([], {}, conns={})
+    d2.atomic_delete = lambda *a: None; d2.delete_auth_user = flaky
+    out = run_account_deletion(d2, "DELETE")
+    assert out["account_deleted"] is True and ("delete_auth", "u1") in r.events and calls["n"] == 2
