@@ -268,3 +268,14 @@ def test_member_only_user_is_prechecked_with_empty_owned_list_before_anything():
     d.precheck_user = lambda owned: (seen.append(list(owned)) or [])
     run_account_deletion(d, "DELETE")
     assert seen == [[]] and kinds(r)[0] == "barrier"
+
+
+def test_fresh_auth_rejects_future_millisecond_and_nonpositive_timestamps_accepts_recent_seconds():
+    ok = {"amr": [{"method": "password", "timestamp": NOW - 30}]}
+    check_fresh_auth(ok, now=NOW)
+    for bad in (NOW + 3600, (NOW - 5) * 1000, 0, -5):
+        with pytest.raises(DeletionError):
+            check_fresh_auth({"amr": [{"method": "password", "timestamp": bad}]}, now=NOW)
+    check_fresh_auth({"amr": [{"method": "password", "timestamp": NOW + 30}]}, now=NOW)   # small clock skew tolerated
+    with pytest.raises(DeletionError):  # a bad entry does not hide behind an old valid one
+        check_fresh_auth({"amr": [{"method": "password", "timestamp": NOW - 4000}, {"method": "x", "timestamp": NOW + 9999}]}, now=NOW)

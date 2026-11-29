@@ -42,7 +42,11 @@ def check_fresh_auth(claims: dict, now: float | None = None, max_age_s: int = FR
     stamps = []
     for entry in claims.get("amr") or []:
         if isinstance(entry, dict) and isinstance(entry.get("timestamp"), (int, float)):
-            stamps.append(float(entry["timestamp"]))
+            ts = float(entry["timestamp"])
+            # Supabase Auth writes amr timestamps as Unix SECONDS (supabase/auth models/sessions.go: claim.UpdatedAt.Unix()).
+            # A future (beyond 60 s of clock skew) or non-positive value, e.g. milliseconds, is never accepted as a recent sign-in.
+            if 0 < ts <= now + 60:
+                stamps.append(ts)
     if not stamps:
         raise DeletionError(403, "reauth_required", "Please sign in again to confirm account deletion.")
     if now - max(stamps) > max_age_s:
