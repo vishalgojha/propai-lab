@@ -199,6 +199,78 @@ def normalize_vector(values: Iterable[float], dimensions: int = DEFAULT_DIMENSIO
     return [value / norm for value in vector]
 
 
+SARVAM_QUERY_PREFIX = "task: search result | query: "
+SARVAM_DOCUMENT_PREFIX = "title: none | text: "
+
+
+def is_sarvam(base_url: str) -> bool:
+    return "api.sarvam.ai" in (base_url or "")
+
+
+def pad_vector(values: Iterable[float], dimensions: int = DEFAULT_DIMENSIONS) -> list[float]:
+    """Unit vector narrower than the fixed pgvector width: append zeros. Dot products and cosine are unchanged."""
+    vector = [float(value) for value in values]
+    if len(vector) > dimensions:
+        raise ValueError(f"embedding has {len(vector)} dimensions, more than {dimensions}")
+    norm = math.sqrt(sum(value * value for value in vector))
+    if not norm:
+        raise ValueError("embedding vector has zero norm")
+    return [value / norm for value in vector] + [0.0] * (dimensions - len(vector))
+
+
+def token_upper_bound(texts: Iterable[str], input_type: str = "search_document") -> int:
+    """Safe upper bound on billed input tokens for the Sarvam model: one token per UTF-8 byte of the prefixed text,
+    plus 4 for special tokens. A subword tokenizer with byte fallback never emits more tokens than bytes, so this
+    holds for Indic scripts too (it is deliberately loose, not an estimate)."""
+    prefix = SARVAM_QUERY_PREFIX if input_type == "search_query" else SARVAM_DOCUMENT_PREFIX
+    return sum(len((prefix + t).encode("utf-8")) + 4 for t in texts)
+
+
+class BudgetExhausted(RuntimeError):
+    pass
+
+
+def reserve_budget(client: Any, texts: list[str], input_type: str) -> tuple[int | None, int]:
+    """Atomic durable reservation against the authorization-scoped ceiling, BEFORE any provider call.
+    Fails closed: no grant id, RPC error, or ceiling reached all raise BudgetExhausted."""
+    grant = os.getenv("SEMANTIC_BUDGET_GRANT", "").strip()
+    if not grant:
+        raise BudgetExhausted("semantic_budget_grant_not_configured")
+    tokens = token_upper_bound(texts, input_type)
+    try:
+        reservation = _rpc_data(client, "reserve_embedding_budget", {"p_grant": grant, "p_tokens": tokens})
+    except Exception as exc:  # RPC missing, network, permission: never proceed without a reservation
+        raise BudgetExhausted(f"semantic_budget_unavailable: {type(exc).__name__}") from exc
+    if not reservation:
+        raise BudgetExhausted("semantic_budget_ceiling_reached")
+    return int(reservation), tokens
+
+
+def settle_budget(client: Any, reservation: int | None, actual_tokens: int | None) -> None:
+    """Return unused reservation once the provider reports actual usage. Never raises; an unsettled reservation
+    simply stays counted (conservative)."""
+    if reservation is None or actual_tokens is None:
+        return
+    try:
+        _rpc_data(client, "settle_embedding_budget", {"p_reservation": reservation, "p_actual_tokens": int(actual_tokens)})
+    except Exception:
+        log.warning("embedding budget settle failed; reservation stays counted")
+
+
+def budgeted_embed(storage_client: Any, client: "EmbeddingClient", texts: list[str], *, input_type: str) -> list[list[float]]:
+    """Every provider call goes through here. Sarvam calls reserve budget first (fail closed) and settle afterwards."""
+    if not is_sarvam(getattr(client.config, "base_url", "")):
+        return client.embed(texts, input_type=input_type)
+    reservation, _tokens = reserve_budget(storage_client, texts, input_type)
+    try:
+        vectors = client.embed(texts, input_type=input_type)
+    except Exception:
+        # Outcome unknown (timeout or HTTP error may still have billed): reservation stays counted.
+        raise
+    settle_budget(storage_client, reservation, client.last_usage_tokens)
+    return vectors
+
+
 def vector_literal(values: Iterable[float]) -> str:
     return "[" + ",".join(f"{value:.9g}" for value in values) + "]"
 
@@ -246,9 +318,33 @@ class EmbeddingClient:
     def configured(self) -> bool:
         return bool(self.config.api_key and self.config.model)
 
+    last_usage_tokens: int | None = None
+
+    def _embed_sarvam(self, texts: list[str], *, input_type: str) -> list[list[float]]:
+        # Sarvam EmbeddingGemma 2 (POST /v2/embeddings): task prefix required, `dimensions` rejected, 768-d unit vectors.
+        prefix = SARVAM_QUERY_PREFIX if input_type == "search_query" else SARVAM_DOCUMENT_PREFIX
+        self.last_usage_tokens = None
+        response = httpx.post(
+            f"{self.config.base_url}/embeddings",
+            headers={"api-subscription-key": self.config.api_key, "Content-Type": "application/json"},
+            json={"model": self.config.model, "input": [prefix + text for text in texts], "encoding_format": "float"},
+            timeout=self.config.timeout_seconds,
+        )
+        response.raise_for_status()
+        body = response.json()
+        usage = body.get("usage") or {}
+        tokens = usage.get("total_tokens", usage.get("prompt_tokens"))
+        self.last_usage_tokens = int(tokens) if isinstance(tokens, (int, float)) else None
+        items = sorted((body.get("data") or []), key=lambda item: int(item.get("index", 0)))
+        if len(items) != len(texts):
+            raise RuntimeError(f"embedding provider returned {len(items)} vectors for {len(texts)} texts")
+        return [pad_vector(item.get("embedding") or [], self.config.dimensions) for item in items]
+
     def embed(self, texts: list[str], *, input_type: str) -> list[list[float]]:
         if not self.configured:
             raise RuntimeError("EMBEDDING_API_KEY/OPENROUTER_API_KEY is not configured")
+        if is_sarvam(self.config.base_url):
+            return self._embed_sarvam(texts, input_type=input_type)
         is_openrouter = "openrouter.ai" in self.config.base_url
         is_openrouter_nvidia = is_openrouter and self.config.model.startswith("nvidia/")
         is_openrouter_voyage = is_openrouter and self.config.model.startswith("voyageai/")
@@ -321,7 +417,64 @@ class SemanticIndexWorker:
             )
         log.error("Pausing semantic embedding provider for %.1f hours after HTTP 402", self.provider_pause_hours)
 
+    def _third_party(self) -> bool:
+        client = getattr(self, "client", None)
+        return bool(client and is_sarvam(getattr(client.config, "base_url", "")))
+
+    def _scope(self) -> tuple[list[str], list[str]] | None:
+        """Activation fence for third-party providers. Fail closed: no tenant allowlist, no fetch."""
+        if not self._third_party():
+            return None
+        tenants = [t.strip() for t in os.getenv("SEMANTIC_ALLOWED_TENANT_IDS", "").split(",") if t.strip()]
+        types = [t.strip() for t in os.getenv("SEMANTIC_ALLOWED_ENTITY_TYPES", "raw_message").split(",") if t.strip()]
+        if not tenants:
+            raise RuntimeError("sarvam_scope_not_configured: set SEMANTIC_ALLOWED_TENANT_IDS before enabling this provider")
+        return tenants, types
+
+    def _scoped_query(self, scope):
+        return (
+            self.storage.client.table("semantic_embedding_jobs")
+            .select("*")
+            .in_("status", ["pending", "failed"])
+            .lte("scheduled_after", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            .lt("attempts", self.max_attempts)
+            .in_("tenant_id", scope[0])
+            .in_("entity_type", scope[1])
+        )
+
+    def _fetch_scoped_jobs(self, scope) -> list[dict[str, Any]]:
+        """Select only eligible jobs. Excluded jobs are skipped in memory and never written to; a per-process id cursor
+        moves the scan past them, so the shared queue is not mutated and the scan does not starve."""
+        require_public = os.getenv("SEMANTIC_REQUIRE_PUBLIC_GROUP_SOURCE", "true").lower() != "false"
+        max_scan = int(os.getenv("SEMANTIC_MAX_SCAN_JOBS", "500"))
+        cursor = getattr(self, "_scope_cursor", 0)
+        kept: list[dict[str, Any]] = []
+        scanned = 0
+        while len(kept) < self.batch_size and scanned < max_scan:
+            page = self._scoped_query(scope).gt("id", cursor).order("id").limit(self.batch_size).execute().data or []
+            if not page:
+                cursor = 0
+                break
+            for job in page:
+                cursor = max(cursor, int(job["id"]))
+                scanned += 1
+                if job.get("entity_type") == "raw_message" and require_public and not _rpc_data(
+                    self.storage.client, "raw_message_has_public_group_source", {"p_raw_message_id": job["source_id"]}
+                ):
+                    continue
+                kept.append(job)
+                if len(kept) >= self.batch_size:
+                    break
+        self._scope_cursor = cursor
+        return kept
+
     def _fetch_jobs(self) -> list[dict[str, Any]]:
+        scope = self._scope()
+        if scope:
+            return self._fetch_scoped_jobs(scope)
+        return self._fetch_unscoped_jobs()
+
+    def _fetch_unscoped_jobs(self) -> list[dict[str, Any]]:
         result = (
             self.storage.client.table("semantic_embedding_jobs")
             .select("*")
@@ -395,6 +548,9 @@ class SemanticIndexWorker:
             self.last_run_stats = {"attempted": 0, "succeeded": 0, "failed": 0, "provider_paused": 1}
             return 0
         jobs = self._fetch_jobs()
+        if not jobs and self._third_party():
+            self.last_run_stats = {"attempted": 0, "succeeded": 0, "failed": 0}
+            return 0  # no global enqueue for third-party providers
         if not jobs:
             # Fresh-first bounded backfill. The RPC queues at most a small
             # page per source table and never scans historical stale inventory.
@@ -434,7 +590,14 @@ class SemanticIndexWorker:
             self.last_run_stats = {"attempted": attempted, "succeeded": 0, "failed": failed}
             return 0
         try:
-            vectors = self.client.embed([item[2] for item in prepared], input_type="search_document")
+            vectors = budgeted_embed(self.storage.client, self.client, [item[2] for item in prepared], input_type="search_document")
+        except BudgetExhausted as exc:
+            # Not a job failure: hand the jobs back untouched (attempts not consumed) and stop for an hour.
+            self._provider_paused_until = time.time() + 3600
+            for job, *_ in prepared:
+                self._mark(job["id"], status="pending", attempts=int(job.get("attempts") or 0), last_error=f"budget: {exc}"[:300])
+            self.last_run_stats = {"attempted": attempted, "succeeded": 0, "failed": 0, "budget_exhausted": 1}
+            return 0
         except Exception as exc:
             if self._is_billing_failure(exc):
                 self._pause_provider([job for job, *_ in prepared], exc)
@@ -480,7 +643,7 @@ def semantic_search(storage: Any, query: str, *, entity_types: list[str] | None 
                     tenant_id: str | None = None, limit: int = 20,
                     min_similarity: float = 0.25) -> list[dict[str, Any]]:
     client = EmbeddingClient()
-    vector = client.embed([query], input_type="search_query")[0]
+    vector = budgeted_embed(storage.client, client, [query], input_type="search_query")[0]
     result = _rpc_data(storage.client, "match_semantic_embeddings", {
         "p_query_embedding": vector_literal(vector),
         "p_entity_types": entity_types,
@@ -543,7 +706,7 @@ def run_semantic_retrieval_evals(storage: Any, *, limit: int = 100) -> dict[str,
         batch_cases = cases[start:start + 32]
         batch_queries = queries[start:start + 32]
         try:
-            vectors = client.embed(batch_queries, input_type="search_query")
+            vectors = budgeted_embed(storage.client, client, batch_queries, input_type="search_query")
         except Exception as exc:
             message = str(exc)[:1000]
             for case in batch_cases:
