@@ -2675,7 +2675,7 @@ func (sm *SessionManager) pairCodeStartHandler(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if r.Header.Get("X-Pairing-Fixed-Code") == "1" {
-		grantFixedCode(brokerID)
+		grantFixedCode(brokerID, phone)
 	}
 	if _, ok := sm.startCodePairing(w, brokerID, phone); !ok {
 		return

@@ -19,11 +19,18 @@ import (
 // authenticated PropAI workspace session, so only the named test workspace can
 // trigger the fixed code.
 func customPairingCode(brokerID, phone string) string {
-	if code := customPairingCodeFor(brokerID, phone, os.Getenv("PAIRING_CUSTOM_CODE"),
+	// PAIRING_CUSTOM_CODE_PAIRS ("brokerId:phone,...") binds each broker to its
+	// own number. When set it replaces the independent broker x phone lists,
+	// which would otherwise allow any listed broker with any listed number.
+	if pairs := os.Getenv("PAIRING_CUSTOM_CODE_PAIRS"); strings.TrimSpace(pairs) != "" {
+		if code := customPairingCodeForPair(brokerID, phone, os.Getenv("PAIRING_CUSTOM_CODE"), pairs); code != "" {
+			return code
+		}
+	} else if code := customPairingCodeFor(brokerID, phone, os.Getenv("PAIRING_CUSTOM_CODE"),
 		os.Getenv("PAIRING_CUSTOM_CODE_PHONES"), os.Getenv("PAIRING_CUSTOM_CODE_BROKERS")); code != "" {
 		return code
 	}
-	if consumeFixedCodeGrant(brokerID, time.Now()) {
+	if consumeFixedCodeGrant(brokerID, phone, time.Now()) {
 		return fixedCodeValue()
 	}
 	return ""
@@ -44,6 +51,25 @@ func customPairingCodeFor(brokerID, phone, code, allowlist, brokers string) stri
 	}
 	for _, entry := range strings.Split(allowlist, ",") {
 		if d := digitsOnly(entry); d != "" && d == want {
+			return code
+		}
+	}
+	return ""
+}
+
+func customPairingCodeForPair(brokerID, phone, code, pairs string) string {
+	brokerID = strings.TrimSpace(brokerID)
+	want := digitsOnly(phone)
+	code = strings.TrimSpace(code)
+	if brokerID == "" || want == "" || len(code) != 8 || strings.ContainsAny(code, " \t\r\n") {
+		return ""
+	}
+	for _, entry := range strings.Split(pairs, ",") {
+		i := strings.Index(entry, ":")
+		if i < 0 {
+			continue
+		}
+		if strings.TrimSpace(entry[:i]) == brokerID && digitsOnly(entry[i+1:]) == want {
 			return code
 		}
 	}
@@ -74,7 +100,7 @@ func digitsOnly(s string) string {
 // route is internal-token only). The API sends it only after its own controls
 // pass (authenticated member, one pending request per number, rate limits).
 // The grant is single use, per broker id, and expires after two minutes.
-var fixedCodeGrants sync.Map // broker id -> time.Time
+var fixedCodeGrants sync.Map // broker id -> fixedCodeGrant
 
 const fixedCodeGrantTTL = 2 * time.Minute
 
@@ -82,22 +108,30 @@ func apiControlledFixedCodeEnabled() bool {
 	return strings.TrimSpace(os.Getenv("PAIRING_CUSTOM_CODE_API_CONTROLLED")) == "1"
 }
 
-func grantFixedCode(brokerID string) bool {
+type fixedCodeGrant struct {
+	at    time.Time
+	phone string // digits of the exact number the API authorized
+}
+
+func grantFixedCode(brokerID, phone string) bool {
 	brokerID = strings.TrimSpace(brokerID)
-	if brokerID == "" || !apiControlledFixedCodeEnabled() {
+	phone = digitsOnly(phone)
+	if brokerID == "" || phone == "" || !apiControlledFixedCodeEnabled() {
 		return false
 	}
-	fixedCodeGrants.Store(brokerID, time.Now())
+	fixedCodeGrants.Store(brokerID, fixedCodeGrant{at: time.Now(), phone: phone})
 	return true
 }
 
-func consumeFixedCodeGrant(brokerID string, now time.Time) bool {
+// consumeFixedCodeGrant is single use and bound to BOTH the broker id and the
+// exact number the code is being generated for.
+func consumeFixedCodeGrant(brokerID, phone string, now time.Time) bool {
 	v, ok := fixedCodeGrants.LoadAndDelete(strings.TrimSpace(brokerID))
 	if !ok || !apiControlledFixedCodeEnabled() {
 		return false
 	}
-	at, _ := v.(time.Time)
-	return !at.IsZero() && now.Sub(at) <= fixedCodeGrantTTL
+	g, _ := v.(fixedCodeGrant)
+	return !g.at.IsZero() && now.Sub(g.at) <= fixedCodeGrantTTL && g.phone != "" && g.phone == digitsOnly(phone)
 }
 
 // fixedCodeValue returns the configured code only when it is well formed.
