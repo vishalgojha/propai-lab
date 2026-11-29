@@ -7,7 +7,7 @@ RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /ingestor .
 
 FROM alpine:3.21
 RUN apk add --no-cache ca-certificates tzdata
-ENV DATABASE_URL=postgres://postgres:REDACTED@db.REDACTED.supabase.co:5432/postgres?sslmode=require
+# DATABASE_URL (or SUPABASE_DB_URL plus SUPABASE_DB_PASSWORD) is supplied at runtime by the deploy environment; never bake credentials into the image.
 COPY --from=builder /ingestor /ingestor
 EXPOSE 3001
 CMD ["/ingestor"]
