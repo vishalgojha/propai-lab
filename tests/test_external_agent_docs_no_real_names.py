@@ -1,11 +1,22 @@
+import re
 from pathlib import Path
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
+ALLOWED_QUERY_TERMS = {"...", "Andheri", "Khar West", "Bandra West", "2 BHK Andheri West rent"}
 
 
-def test_public_guides_use_generic_examples_only():
-    text = "\n".join(p.read_text() for p in sorted(DOCS.glob("EXTERNAL_AGENT_*.md")) + [DOCS / "BROKER_AGENT_KNOWLEDGE.md"] if p.exists())
-    assert "Testperson" not in text and "q=Andheri" in text
+def _guides():
+    paths = sorted(DOCS.glob("EXTERNAL_AGENT_*.md")) + [DOCS / "BROKER_AGENT_KNOWLEDGE.md"]
+    return "\n".join(p.read_text() for p in paths if p.exists())
+
+
+def test_public_guide_search_examples_use_only_locality_terms():
+    # Examples must be generic locality queries, never a person's name.
+    # The check is an allowlist, so no personal literal is embedded here.
+    queries = re.findall(r"[?&]q=([^&\s`]+)", _guides())
+    assert queries
+    unexpected = {q for q in queries if q.replace("%20", " ").replace("+", " ") not in ALLOWED_QUERY_TERMS}
+    assert not unexpected, f"unexpected example queries in public guide: {sorted(unexpected)}"
 
 
 def test_public_guide_has_no_stray_fragment_lines_and_one_search_example():
