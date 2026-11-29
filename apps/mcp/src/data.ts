@@ -2345,7 +2345,7 @@ export function normalizeRawMessageSearchInput(input: RawMessageSearchInput) {
 
   const since = input.since
     ? new Date(input.since)
-    : new Date(until.getTime() - 30 * 24 * 60 * 60 * 1000);
+    : new Date(until.getTime() - 7 * 24 * 60 * 60 * 1000);
   if (Number.isNaN(since.getTime())) throw new Error("since must be a valid ISO date");
   if (since > until) throw new Error("since must be earlier than until");
   const sinceDay = Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), since.getUTCDate());

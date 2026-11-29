@@ -1718,3 +1718,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: The pre-existing unrelated dirty change in `apps/mcp/src/publicTools.ts` and unrelated untracked files were not staged.
 - Next action: Commit and push this page change, redeploy `propai-lab:main-app`, and visually verify `/workspace/instinct` at desktop and mobile widths.
 
+### Bound MCP WhatsApp search default window (2026-11-29)
+
+- Requested outcome: Address ChatGPT MCP WhatsApp searches timing out while the equivalent Claude search succeeds.
+- Files/services changed: `apps/mcp/src/data.ts`, `apps/mcp/src/prompts.ts`, `apps/mcp/src/data.test.ts`, and this report. No tenant data or database schema was changed.
+- Behavior: Raw MCP message search now defaults to the last 7 days instead of 30; the client prompt explicitly tells assistants to use narrow exact terms, try a 2-day window before widening, and paginate. Explicit caller-provided windows remain supported up to the existing 90-day bound.
+- Verification performed: Source inspection confirmed the default and prompt paths; `git diff --check` passed. MCP `npm test` reached the build but is blocked by unrelated untracked client files importing missing `ClientGuest` and `CLIENT_MCP_TOOL_NAMES` exports. Independent task-verifier second pass: **PARTIAL** — the timeout-reduction change is source-verified, but live ChatGPT retry and a clean MCP build remain pending.
+- Deployment/push status: Pending commit and push; `mcp` requires redeployment. No deployment was performed for this fix yet.
+- Known limitations or failures: This reduces the default scan scope but does not yet add database query timing telemetry or duplicate-message collapsing. The existing full-text and tenant/time indexes were found in migrations.
+- Next action: Commit and push, redeploy `mcp`, then retry the same ChatGPT search; if it still times out, inspect the live query plan before adding more indexes.
+
