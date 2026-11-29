@@ -1,6 +1,12 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestCustomPairingCodeGate(t *testing.T) {
 	const phones, brokers = "919000000000", "broker-test"
@@ -32,5 +38,49 @@ func TestCustomPairingCodeDefaultOff(t *testing.T) {
 	t.Setenv("PAIRING_CUSTOM_CODE_BROKERS", "")
 	if customPairingCode("broker-test", "919000000000") != "" {
 		t.Fatal("must be off by default")
+	}
+}
+
+// The broker id that selects the fixed code must come only from a request that
+// passed internal-service authentication, never from the JSON body.
+func TestCustomPairingBrokerIDProvenance(t *testing.T) {
+	t.Setenv("PROPAI_INTERNAL_TOKEN", "test-token")
+	var seen string
+	h := internalOnly(func(w http.ResponseWriter, r *http.Request) {
+		seen = brokerIDFromRequest(r)
+		var body struct {
+			Phone string `json:"phone"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}, false)
+
+	// 1) no token: rejected even when claiming the allowlisted broker id
+	req := httptest.NewRequest(http.MethodPost, "/pair-code/start", strings.NewReader(`{"phone":"919000000000"}`))
+	req.Header.Set("X-Broker-Id", "broker-test")
+	rec := httptest.NewRecorder()
+	h(rec, req)
+	if rec.Code != http.StatusUnauthorized || seen != "" {
+		t.Fatalf("unauthenticated request reached handler: code=%d seen=%q", rec.Code, seen)
+	}
+
+	// 2) token and header: broker id is the header value
+	req = httptest.NewRequest(http.MethodPost, "/pair-code/start", strings.NewReader(`{"phone":"919000000000"}`))
+	req.Header.Set("X-PropAI-Internal-Token", "test-token")
+	req.Header.Set("X-Broker-Id", "broker-real")
+	h(httptest.NewRecorder(), req)
+	if seen != "broker-real" {
+		t.Fatalf("seen %q", seen)
+	}
+
+	// 3) a broker_id inside the JSON body is ignored
+	req = httptest.NewRequest(http.MethodPost, "/pair-code/start", strings.NewReader(`{"phone":"919000000000","broker_id":"broker-test"}`))
+	req.Header.Set("X-PropAI-Internal-Token", "test-token")
+	req.Header.Set("X-Broker-Id", "broker-real")
+	h(httptest.NewRecorder(), req)
+	if seen != "broker-real" {
+		t.Fatalf("body broker_id influenced the broker: %q", seen)
+	}
+	if customPairingCodeFor(seen, "919000000000", "PROPLIVE", "919000000000", "broker-test") != "" {
+		t.Fatal("a non-allowlisted authenticated broker got the fixed code")
 	}
 }
