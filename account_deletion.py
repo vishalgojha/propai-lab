@@ -64,6 +64,9 @@ class Deps:
     remove_membership: Callable[[str, str], None]         # (org_id, user_id)
     delete_profile: Callable[[str], None]
     delete_auth_user: Callable[[str], None]
+    # Durable barrier: marks the login 'deletion started' (survives restarts, visible to every worker)
+    # BEFORE anything irreversible, so a retry after a partial failure can never get a fresh workspace.
+    mark_deletion_started: Callable[[str], None] | None = None
     other_active_members: Callable[[str, str], int] = lambda org, uid: 0  # live re-check (org, caller) -> count
     detach_profiles: Callable[[str], None] = lambda org: None  # user_profiles.tenant_id -> NULL (NO ACTION FK to organizations)
     # Atomic path (needs the additive SQL function delete_workspace_atomic). (org, broker_ids, device_jids, dry_run) -> None;
@@ -143,6 +146,10 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
         for org in owned:
             _atomic_call(d, org, [], [], True, receipt)
 
+    # 0b. Durable barrier before anything irreversible. If it cannot be written, nothing is touched.
+    if d.mark_deletion_started:
+        _external(receipt, lambda: d.mark_deletion_started(d.user_id), 503, "deletion_unavailable",
+                  "Account deletion is not available right now. Nothing was deleted.")
     # 1. Billing first: abort before anything destructive if a live subscription cannot be cancelled.
     for org in owned:
         sub = d.subscription_for_org(org)

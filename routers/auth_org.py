@@ -457,6 +457,11 @@ def _build_account_deletion_deps(user_id: str):
     def delete_profile(uid):
         c.table("user_profiles").delete().eq("auth_user_id", uid).execute()
 
+    def mark_deletion_started(uid):
+        res = c._http.put(f"{c._base_url}/auth/v1/admin/users/{uid}", json={"app_metadata": {"account_deletion_started": True}}, timeout=20)
+        if res.status_code != 200:
+            raise RuntimeError(f"deletion barrier not written: {res.status_code}")
+
     def delete_auth_user(uid):
         res = c._http.delete(f"{c._base_url}/auth/v1/admin/users/{uid}", timeout=20)
         if res.status_code not in (200, 204, 404):  # 404 = already deleted (retry after a partial run)
@@ -467,7 +472,7 @@ def _build_account_deletion_deps(user_id: str):
                 subscription_for_org=subscription_for_org, cancel_subscription=cancel_subscription,
                 reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, other_active_members=other_active_members, delete_org=delete_org,
                 remove_membership=remove_membership, delete_profile=delete_profile,
-                delete_auth_user=delete_auth_user,
+                delete_auth_user=delete_auth_user, mark_deletion_started=mark_deletion_started,
                 atomic_delete=atomic_delete,
                 device_jids_for=device_jids_for)
 

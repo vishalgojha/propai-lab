@@ -25,6 +25,7 @@ class Rec:
             remove_membership=lambda o, u: ev.append(("remove_membership", o, u)),
             delete_profile=lambda u: ev.append(("delete_profile", u)),
             delete_auth_user=lambda u: ev.append(("delete_auth", u)),
+            mark_deletion_started=lambda u: ev.append(("barrier", u)),
             atomic_delete=lambda org, b, j, dry: (None if dry else ev.append(("purge", "atomic", org))))
 
 
@@ -66,7 +67,7 @@ def test_billing_cancel_failure_aborts_before_anything_destructive():
     r = Rec()
     with pytest.raises(DeletionError) as e:
         run_account_deletion(r.deps(SOLO, SOLO_MEMBERS, sub={"razorpay_subscription_id": "s", "status": "active"}, cancel_ok=False), "DELETE")
-    assert e.value.code == "billing_cancel_failed" and kinds(r) == ["cancel"]
+    assert e.value.code == "billing_cancel_failed" and kinds(r) == ["barrier", "cancel"]
 
 
 def test_whatsapp_reset_unconfirmed_aborts_before_data_deletion():
@@ -135,8 +136,8 @@ def test_atomic_path_dry_run_before_billing_and_reset_then_single_atomic_call():
     d.device_jids_for = lambda b: (r.events.append(("jids", tuple(b))) or ["j1"])
     run_account_deletion(d, "DELETE")
     k = kinds(r)
-    assert k == ["atomic", "cancel", "jids", "reset", "atomic", "delete_profile", "delete_auth"]
-    assert r.events[0][-1] is True and r.events[4] == ("atomic", "o1", ("b1",), ("j1",), False)
+    assert k == ["atomic", "barrier", "cancel", "jids", "reset", "atomic", "delete_profile", "delete_auth"]
+    assert r.events[0][-1] is True and r.events[5] == ("atomic", "o1", ("b1",), ("j1",), False)
 
 
 def test_atomic_dry_run_failure_stops_before_billing_and_reset():
@@ -212,3 +213,37 @@ def test_retry_after_partial_failure_completes_and_is_idempotent():
     d2.atomic_delete = lambda *a: None; d2.delete_auth_user = flaky
     out = run_account_deletion(d2, "DELETE")
     assert out["account_deleted"] is True and ("delete_auth", "u1") in r.events and calls["n"] == 2
+
+
+def test_barrier_is_written_after_dry_run_and_before_anything_irreversible():
+    r = Rec()
+    run_account_deletion(r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]},
+                                sub={"razorpay_subscription_id": "sub_1", "status": "active"}), "DELETE")
+    k = kinds(r)
+    assert k.index("barrier") < k.index("cancel") < k.index("reset") < k.index("purge")
+
+
+def test_barrier_write_failure_touches_nothing():
+    r = Rec(); d = r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]},
+                          sub={"razorpay_subscription_id": "sub_1", "status": "active"})
+    def boom(u): raise RuntimeError("down")
+    d.mark_deletion_started = boom
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == "deletion_unavailable" and r.events == []
+
+
+def test_dry_run_failure_does_not_set_barrier():
+    r = Rec(); d = r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]})
+    def dry(org, b, j, is_dry): raise RuntimeError("atomic_failed")
+    d.atomic_delete = dry
+    with pytest.raises(DeletionError):
+        run_account_deletion(d, "DELETE")
+    assert "barrier" not in kinds(r)
+
+
+def test_retry_after_login_removal_failure_completes_with_no_workspace_left():
+    """First run deleted the workspace but the login delete failed; the retry sees no memberships."""
+    r = Rec(); d = r.deps([], {})
+    run_account_deletion(d, "DELETE")
+    assert kinds(r) == ["barrier", "delete_profile", "delete_auth"]

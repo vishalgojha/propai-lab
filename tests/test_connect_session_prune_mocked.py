@@ -22,7 +22,11 @@ import pytest
 # ---------------------------------------------------------------------------
 
 
+_SAVED_MODULES: dict = {}  # originals, restored right after the import below so other test files see real modules
+
+
 def _stub_module(name, **attrs):
+    _SAVED_MODULES.setdefault(name, sys.modules.get(name))
     module = types.ModuleType(name)
     for key, value in attrs.items():
         setattr(module, key, value)
@@ -241,9 +245,18 @@ sys.path.insert(0, str(__file__.rsplit("/tests/", 1)[0]))
 _REPO_ROOT = __file__.rsplit("/tests/", 1)[0]
 _routers_pkg = types.ModuleType("routers")
 _routers_pkg.__path__ = [_REPO_ROOT + "/routers"]
+_SAVED_MODULES.setdefault("routers", sys.modules.get("routers"))
+_SAVED_MODULES.setdefault("routers.external_agent", sys.modules.get("routers.external_agent"))
 sys.modules["routers"] = _routers_pkg
 
 import routers.external_agent as ea  # noqa: E402
+
+# Undo the sys.modules stubs: they must not leak into the rest of the test session.
+for _name, _orig in _SAVED_MODULES.items():
+    if _orig is None:
+        sys.modules.pop(_name, None)
+    else:
+        sys.modules[_name] = _orig
 
 SESSIONS = "external_agent_connect_sessions"
 KEYS = "external_agent_api_keys"

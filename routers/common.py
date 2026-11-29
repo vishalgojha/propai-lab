@@ -197,20 +197,30 @@ _USER_STATE_CACHE: dict[str, tuple[str, float]] = {}
 _USER_EXISTS_TTL_S = 60.0
 
 
-def _auth_user_state(user_id: str) -> str:
-    """'exists' | 'deleted' | 'unknown', from Supabase admin. A 404 means the login was deleted."""
+def _auth_user_state(user_id: str, fresh: bool = False) -> str:
+    """'exists' | 'deleting' | 'deleted' | 'unknown', from Supabase admin.
+    404 = login deleted. 'deleting' = the login still exists but account deletion has started
+    (app_metadata.account_deletion_started, set before any irreversible step), so it must never
+    be given a new workspace. fresh=True skips the cache (used before provisioning)."""
     if not user_id:
         return "unknown"
     now = time.time()
     hit = _USER_STATE_CACHE.get(user_id)
-    if hit and (hit[0] == "deleted" or now - hit[1] < _USER_EXISTS_TTL_S):
+    if hit and (hit[0] in ("deleted", "deleting") or (not fresh and now - hit[1] < _USER_EXISTS_TTL_S)):
         return hit[0]
     try:
         res = storage.client._http.get(f"{storage.client._base_url}/auth/v1/admin/users/{user_id}", timeout=10)
     except Exception as exc:
         print(f"[auth] user existence check failed: {exc}", flush=True)
         return "unknown"
-    state = "exists" if res.status_code == 200 else "deleted" if res.status_code == 404 else "unknown"
+    if res.status_code == 200:
+        try:
+            meta = (res.json() or {}).get("app_metadata") or {}
+        except Exception:
+            return "unknown"  # cannot tell whether deletion started: fail closed for provisioning
+        state = "deleting" if meta.get("account_deletion_started") else "exists"
+    else:
+        state = "deleted" if res.status_code == 404 else "unknown"
     if state != "unknown":
         if len(_USER_STATE_CACHE) > 20000:
             _USER_STATE_CACHE.clear()
@@ -219,8 +229,9 @@ def _auth_user_state(user_id: str) -> str:
 
 
 def _auth_user_exists(user_id: str) -> bool:
-    """Fail closed (provisioning): True only when Supabase confirms the login exists."""
-    return _auth_user_state(user_id) == "exists"
+    """Provisioning gate. True only when Supabase confirms, right now, that the login exists and
+    no deletion has started. An admin outage or unreadable answer returns False (fail closed)."""
+    return _auth_user_state(user_id, fresh=True) == "exists"
 
 
 async def get_current_user(
