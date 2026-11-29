@@ -988,7 +988,7 @@ Follow-up root-cause fix: The custom Supabase adapter changes `.insert(...).sele
 - Requested outcome: Preselect all eligible groups for one-click confirmation, and stop the workspace shell from claiming WhatsApp disconnected while the ingestor is connected.
 - Files changed: `frontend/src/app/connections/page.tsx`, `frontend/src/app/layout.tsx`, and this report.
 - Behavior: A fresh group directory pre-checks every selectable, non-opted-out group while preserving the explicit confirmation step. Saved selections remain authoritative on later reloads. The global WhatsApp status now prefers the fresh workspace live-status probe over a stale per-phone disconnected row.
-- Evidence: Coolify ingestor logs show phone `919821029013` connected at `2026-11-11 11:57:08 UTC`, followed by group directory sync and group message receipt. The screenshot’s group panel also showed live capture connected, confirming the global banner was inconsistent rather than proof of an actual session drop.
+- Evidence: Coolify ingestor logs show phone `919000000098` connected at `2026-11-11 11:57:08 UTC`, followed by group directory sync and group message receipt. The screenshot’s group panel also showed live capture connected, confirming the global banner was inconsistent rather than proof of an actual session drop.
 - Verification performed: `git diff --check` passed. ESLint on both changed UI files completed with 0 errors; existing warnings remain. Full TypeScript checking retains unrelated repository errors.
 - Deployment/push status: Pending scoped commit, push, and redeployment of `propai-lab:main-app`.
 - Known limitations: The UI still requires explicit confirmation before changing the extraction consent on the server; this change does not silently start extraction or alter the ingestor session.
@@ -1706,7 +1706,7 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Verification performed: `git diff --check` passed; source review confirms validation, display formatting, and signup payload normalization use the same 10-digit canonical value. Frontend `tsc --noEmit` remains blocked by unrelated pre-existing errors in generated Next types and other routes. Independent task-verifier second pass: **PARTIAL** — local source checks pass, but authenticated browser verification and production rendering remain pending.
 - Deployment/push status: Pending commit and push; `propai-lab:main-app` requires redeployment to publish the signup change. No deployment was performed.
 - Known limitations or failures: The deployed screenshot may continue showing the old validation copy until the dashboard is redeployed. Existing unrelated frontend TypeScript/lint issues were not changed.
-- Next action: Commit and push this change, redeploy `propai-lab:main-app`, then verify signup with `9876543210` in the browser.
+- Next action: Commit and push this change, redeploy `propai-lab:main-app`, then verify signup with `9000000098` in the browser.
 
 ### Distill Instinct connection page (2026-11-29)
 
