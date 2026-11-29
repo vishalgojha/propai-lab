@@ -1,7 +1,5 @@
 import re
 import subprocess
-
-import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,7 +25,6 @@ def test_no_database_credential_in_tracked_files():
     assert not bad, f"credential-bearing connection string in: {bad}"
 
 
-@pytest.mark.xfail(strict=True, reason="tracked CSV removal awaits owner approval; remove this marker with that change")
 def test_generated_backfill_reports_are_not_tracked():
     tracked = [p.name for p in _tracked()]
     assert not any(name.endswith("_backfill_report.csv") for name in tracked)
