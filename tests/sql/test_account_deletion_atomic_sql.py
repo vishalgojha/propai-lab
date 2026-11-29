@@ -363,3 +363,13 @@ def test_rollback_removes_every_guard_trigger_and_function(dsn):
     assert n(cur, "select count(*) from pg_trigger where tgname like 'zz_org_guard_%%'") == 0
     assert n(cur, "select count(*) from pg_proc where proname in ('delete_workspace_atomic','install_org_guards','_require_org_exists','_recompute_jid_profile','_jwt_sub')") == 0
     cur.execute("insert into organization_members(organization_id,user_id) values (%s,%s)", (O2, OTHER))  # normal writes still work
+
+
+def test_guard_installer_skips_missing_objects_and_text_columns_accept_non_uuid_values(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("create table txt_guard(id serial primary key, tenant_id text)")
+    cur.execute("select public.install_org_guards(%s::jsonb)", (json.dumps({"txt_guard": ["tenant_id", "no_such_col"], "no_such_table": ["tenant_id"]}),))
+    assert cur.fetchone()[0] == 1
+    cur.execute("insert into txt_guard(tenant_id) values ('not-a-uuid'), (NULL), (%s)", (O2,))
+    with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+        cur.execute("insert into txt_guard(tenant_id) values (%s)", (str(uuid.uuid4()),))

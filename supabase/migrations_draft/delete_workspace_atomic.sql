@@ -79,7 +79,9 @@ end $g$;
 create or replace function public._require_org_exists() returns trigger language plpgsql security definer set search_path = public, pg_temp as $g$
 declare v text := to_jsonb(new) ->> tg_argv[0];
 begin
-  if v is not null and not exists (select 1 from public.organizations where id = v::uuid for key share) then
+  -- A value that is not a UUID cannot reference any organization: let it through instead of raising a cast error.
+  if v is not null and v ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+     and not exists (select 1 from public.organizations where id = v::uuid for key share) then
     raise foreign_key_violation using message = 'workspace no longer exists';
   end if;
   return new;
@@ -89,8 +91,11 @@ create or replace function public.install_org_guards(p_tables jsonb) returns int
 declare r record; c text; k int := 0;
 begin
   for r in select e.key tbl, e.value cols from jsonb_each(p_tables) e loop
+    if to_regclass('public.'||quote_ident(r.tbl)) is null then continue; end if;
     for c in select jsonb_array_elements_text(r.cols) loop
-      if not exists (select 1 from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
+      -- skip columns that do not exist; only real org-less columns get a trigger
+      if exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.'||quote_ident(r.tbl)) and a.attname = c and a.attnum > 0 and not a.attisdropped)
+         and not exists (select 1 from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
                      where con.contype='f' and con.conrelid = to_regclass('public.'||quote_ident(r.tbl)) and a.attname = c
                        and con.confrelid = 'public.organizations'::regclass) then
         execute format('drop trigger if exists %I on public.%I', 'zz_org_guard_'||c, r.tbl);
@@ -182,8 +187,11 @@ begin
 
   -- Registry tables with no FK to organizations on their key column: block concurrent writers.
   for r in select e.key as tbl, e.value as cols from jsonb_each(p_tables) e loop
+    if to_regclass('public.'||quote_ident(r.tbl)) is null then continue; end if;
     for c in select jsonb_array_elements_text(r.cols) loop
-      if not exists (select 1 from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
+      -- skip columns that do not exist; only real org-less columns get a trigger
+      if exists (select 1 from pg_attribute a where a.attrelid = to_regclass('public.'||quote_ident(r.tbl)) and a.attname = c and a.attnum > 0 and not a.attisdropped)
+         and not exists (select 1 from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
                      where con.contype = 'f' and con.conrelid = to_regclass('public.' || quote_ident(r.tbl))
                        and a.attname = c and con.confrelid = 'public.organizations'::regclass) then
         execute format('lock table public.%I in share row exclusive mode', r.tbl);
