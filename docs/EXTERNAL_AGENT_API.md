@@ -94,6 +94,30 @@ anything about the approval looks wrong, the owner can revoke the key before
 the agent's first call. Store the collected token immediately in your agent's
 secret store; never put it in a chat, log, or URL.
 
+## Quick start: connect an owner's workspace (assistants)
+
+Use this order. It is the same flow as above, written as steps.
+
+1. **Check you can do it.** The connection needs an assistant that can (a) make HTTPS requests to the API, (b) show the owner a link, (c) keep polling for a few minutes, and (d) store a returned token in its own secure credential store. If any of these is missing, do not guess or invent a link: tell the owner plainly that this assistant cannot run the connection, and point them to the MCP option (`https://mcp.propai.live`) or the manual key under Advanced connection settings in the signed-in app.
+2. **Start a session.** `POST /api/external/v1/connect/sessions` with `{"label":"<assistant name>","write_access":false}`. Keep `device_code` private. Never invent `connect_url`; use only the one returned.
+3. **Send the owner the `connect_url`** and the `user_code`. The owner signs in to PropAI (create the account first if none exists) and taps Approve. The link expires after 15 minutes; if it does, start a new session rather than reusing the old one.
+4. **Poll** `GET /api/external/v1/connect/sessions/{device_code}` no faster than `interval`. `202` means keep waiting, `403` means the owner declined (stop, no access was granted), `404` or `410` means expired or unknown (start a new session).
+5. **Save immediately.** On `200` with `status: approved`, store the token in the assistant's secure credential store at once. It is returned only once. Never put it in chat, a log, a URL or an ordinary file.
+6. **Run a read test.** `GET /api/external/v1/health` with the saved token should succeed. Then `GET /api/external/v1/workspace/attention` (if the key has that scope) to see whether the owner's phone is connected and saving. Report exactly what each call returned.
+7. **Be honest about empty results.** A working read with zero listings or messages proves only that the connection works. It does not prove WhatsApp capture. A new workspace has no data until the owner links WhatsApp and chooses groups.
+8. **Phone linking and group selection belong to the owner.** The owner links WhatsApp in PropAI on their own phone and chooses and confirms groups in PropAI WhatsApp > Groups. An assistant must tell the owner when it is their turn and never do either step for them, and the connection never changes consent.
+
+Troubleshooting:
+
+| Symptom | Meaning and next step |
+| --- | --- |
+| The assistant says it has no way to start an approval | It lacks one of the four abilities in step 1. Report that exactly; use the MCP option or a manual key. A link to a chat is not a connection. |
+| Owner cannot sign in or has no account | The approval needs the owner's own PropAI session. Account creation and any password recovery are the owner's decision. |
+| `404` or `410` while polling | Session expired or unknown. Start a new one; do not retry the old `device_code`. |
+| `403` while polling | The owner declined. Stop and say no access was granted. |
+| `health` works but searches return nothing | Normal for a new workspace. Check `workspace/attention`, then tell the owner whether the phone is linked and groups are confirmed. |
+| `saving_state` is `off_until_owner_confirms_groups` | Only the owner can confirm, in PropAI WhatsApp > Groups. Do not confirm for them. |
+
 ## Endpoints
 
 Read endpoints:
