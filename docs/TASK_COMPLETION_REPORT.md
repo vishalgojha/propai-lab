@@ -1763,18 +1763,18 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Requested outcome: Change the displayed monthly plans to ₹799, ₹999, and ₹1,299.
 - Files/services changed: `frontend/src/app/BrokerLandingClient.tsx`, `frontend/src/app/profile/billing/page.tsx`, `routers/billing.py`, `deploy/coolify/README.md`, and this report.
 - Behavior: Public pricing, authenticated billing fallback, and API-reported plan amounts now use the requested prices.
-- Verification performed: Source search confirms the old plan amounts are removed from the active pricing/configuration paths; `git diff --check` and Python compilation will be run before deployment. Independent task-verifier: pending.
-- Deployment/push status: Pending commit, push, and redeployment of `api` and `propai-lab:main-app`.
+- Verification performed: Source search confirms the old plan amounts are removed from the active pricing/configuration paths; Python compilation and `git diff --check` passed. Targeted ESLint passed with existing warnings only. Independent task-verifier: **PARTIAL** — source and deployment checks pass, but paid checkout cannot be live-verified until Razorpay plan IDs are confirmed at the new amounts.
+- Deployment/push status: Committed as `43dda23d` and pushed. `api` deployment `fl9h76mtitfpwmp2s57hv4qm` and `propai-lab:main-app` deployment `ic087kcj09u89uxv0dbhn8a9` finished successfully.
 - Known limitations or failures: Existing Razorpay plan IDs must be replaced with Razorpay monthly plans priced at ₹799/₹999/₹1,299 before checkout can charge the new amounts; changing local metadata alone does not change an existing Razorpay plan.
-- Next action: Create/update the three Razorpay plan IDs, configure them in Coolify, then deploy and verify both pricing surfaces.
+- Next action: Create/update the three Razorpay plan IDs, configure them in Coolify, then verify a checkout amount for each plan.
 
 ### Show owner emails in admin usage (2026-11-29)
 
 - Requested outcome: Make each workspace owner email visible on `/admin/usage`.
 - Files/services changed: `routers/usage.py`, `frontend/src/app/admin/usage/page.tsx`, and this report.
 - Behavior: The super-admin usage response resolves the workspace owner email from Auth and the card displays it beneath the workspace name; workspace search now matches email too.
-- Verification performed: Python compilation, diff checks, targeted ESLint, and independent task-verifier second pass pending.
-- Deployment/push status: Will ship together with the requested pricing update; API and dashboard redeployment required.
+- Verification performed: Python compilation and `git diff --check` passed; targeted ESLint passed with existing warnings only. Independent task-verifier: **PARTIAL** — source and deployment checks pass, but live browser verification remains pending.
+- Deployment/push status: Committed as `43dda23d` and pushed; deployed with the pricing change. API deployment `fl9h76mtitfpwmp2s57hv4qm` and dashboard deployment `ic087kcj09u89uxv0dbhn8a9` finished successfully.
 - Known limitations or failures: Workspaces without an owner membership or Auth email show `Email unavailable`.
-- Next action: Commit, push, redeploy, and verify `/admin/usage`.
+- Next action: Refresh `/admin/usage` and verify owner emails are visible on the workspace cards.
 
