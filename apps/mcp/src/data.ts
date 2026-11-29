@@ -2481,6 +2481,20 @@ export async function getRawMessageById(input: { tenantId: string; rawMessageId:
   return data ? ({ ...(data as RawMessageSearchResult), chat_jid: (data as any).chat_jid || ((data as any).is_group ? (data as any).group_name : null) }) : null;
 }
 
+/** Sender phone for the one-tap WhatsApp hand-off. Same tenant and group-only scope as getRawMessageById. */
+export async function getRawMessageHandoffSource(input: { tenantId: string; rawMessageId: number }) {
+  if (!input.tenantId) throw new Error("Tenant scope is required for raw message lookup");
+  const { data, error } = await supabase
+    .from("raw_messages")
+    .select("id,message,sender_phone")
+    .eq("tenant_id", input.tenantId)
+    .eq("id", input.rawMessageId)
+    .eq("is_group", true)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? { id: Number((data as any).id), message: String((data as any).message || ""), sender_phone: ((data as any).sender_phone as string | null) ?? null } : null;
+}
+
 export function normalizeRawMessageContextInput(input: {
   tenantId: string;
   rawMessageId: number;

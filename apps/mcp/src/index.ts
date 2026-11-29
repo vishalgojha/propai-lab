@@ -80,6 +80,7 @@ export const MCP_TOOL_NAMES = [
   "raw_message_search",
   "raw_message_semantic_search",
   "raw_message_get",
+  "raw_message_whatsapp_link",
   "raw_message_context",
   "draft_conversation_reply",
   "intel_ask",

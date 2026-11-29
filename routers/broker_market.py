@@ -5,6 +5,7 @@ Private external_agent message routes are deliberately not widened.
 import asyncio
 import hashlib
 import os
+import re
 import time
 from typing import Literal
 from datetime import datetime, timezone
@@ -326,10 +327,32 @@ def contact_choices(row, *, allow_poster=True):
     return values
 
 
+def _whatsapp_handoff(contacts, original, reply, number_index):
+    """One-tap link over numbers the policy has already disclosed; several numbers need a choice."""
+    from whatsapp_handoff import build_link
+    if not contacts:
+        return {"whatsapp_link": None, "reason": "No disclosed contact number for this result", "sent": False}
+    if number_index is None and len(contacts) > 1:
+        return {"whatsapp_link": None, "needs_choice": True, "sent": False,
+                "number_choices": [{"index": i + 1, "phone": c["phone"], "label": c.get("label")} for i, c in enumerate(contacts)],
+                "next_step": "Ask the person which number to message, then call again with number_index. Never pick one for them."}
+    index = number_index or 1
+    if index > len(contacts):
+        raise HTTPException(400, "Choose one of the offered contact numbers")
+    chosen = contacts[index - 1]
+    try:
+        out = build_link(re.sub(r"\D", "", chosen["phone"]), original, reply)
+    except ValueError:
+        raise HTTPException(422, "Reply is too long to send together with the original message")
+    out["recipient"] = {"phone": chosen["phone"], "label": chosen.get("label"), "basis": chosen.get("basis")}
+    return out
+
+
 # Conversational interest is a caller obligation, not proof of human authorship.
 # Signed reader/option/source references and rates are server-enforced.
 class ContactRequest(OptionRequest):
     number_index: int | None = Field(None, ge=1, le=20)
+    reply: str | None = Field(None, min_length=1, max_length=1500, description="Optional: the person's drafted reply. When given and one recipient is resolved, the result adds a one-tap whatsapp_link with the original quoted first. Nothing is sent.")
     broker_interest_quote: str | None = Field(None, min_length=8, max_length=500)
     broker_confirmed_this_option: Literal[True] | None = None
 
@@ -342,9 +365,13 @@ async def contact_for_agent(body: ContactRequest, key: dict = Depends(market_key
     if not rows or source_hash(rows[0]) != value.get("hash"):
         raise HTTPException(404, "This option is no longer available")
     if rows[0].get("automatic_contacts") is True:
-        return {"contacts": result_item(rows[0], key)["contacts"], "contact_scope": "source_post",
-                "contact_warning": "Whole-post contacts, not verified matched-flat brokers",
-                "contact_policy": "source_opted_in_automatic"}
+        contacts = result_item(rows[0], key)["contacts"]
+        out = {"contacts": contacts, "contact_scope": "source_post",
+               "contact_warning": "Whole-post contacts, not verified matched-flat brokers",
+               "contact_policy": "source_opted_in_automatic"}
+        if body.reply:
+            out["whatsapp_handoff"] = _whatsapp_handoff(contacts, str(rows[0].get("body") or ""), body.reply, body.number_index)
+        return out
     if body.broker_confirmed_this_option is not True or not body.broker_interest_quote:
         raise HTTPException(422, "Legacy source requires genuine interest in this option before contact disclosure")
     choices = contact_choices(rows[0])
@@ -357,8 +384,14 @@ async def contact_for_agent(body: ContactRequest, key: dict = Depends(market_key
     if index > len(choices):
         raise HTTPException(400, "Choose one of the offered contact labels")
     digits, label = choices[index-1]
-    return {"phone": "+91"+digits, "label": label,
-            "basis": "One contact from the broker-selected original message; ownership not verified"}
+    out = {"phone": "+91"+digits, "label": label,
+           "basis": "One contact from the broker-selected original message; ownership not verified"}
+    if body.reply:
+        # Legacy source: only the chosen number is disclosed, so the quote keeps the other numbers hidden.
+        out["whatsapp_handoff"] = _whatsapp_handoff(
+            [{"phone": out["phone"], "label": label, "basis": out["basis"]}],
+            redact_contacts(str(rows[0].get("body") or "")), body.reply, 1)
+    return out
 
 
 @router.post("/mcp")

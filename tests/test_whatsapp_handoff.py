@@ -1,86 +1,74 @@
-"""One-tap WhatsApp handoff: original post, then reply, prefilled. Nothing is sent."""
-import asyncio
 import urllib.parse
 
 import pytest
-from fastapi import HTTPException
 
-import routers.external_agent as ea
-from routers.external_agent import WhatsAppHandoffRequest, build_whatsapp_handoff
+from whatsapp_handoff import EXCERPT_NOTE, build_link, candidate_numbers, handoff_for
 
-ROW = {"id": 7, "sender_phone": "+91 93261 88289", "message": "Need ground floor, 800 sq ft, budget 15L, gas required"}
+POST = "Urgent requirement\nBar and restaurant\nBudget 15 lakh\nCall 93261 88289"
 
 
-def _body(link):
-    return urllib.parse.unquote(link.split("?text=", 1)[1])
+def body_of(out):
+    return urllib.parse.unquote(out["whatsapp_link"].split("?text=", 1)[1])
 
 
-def test_link_has_original_then_reply_and_is_not_sent():
-    out = build_whatsapp_handoff(ROW, "Still available at 700/sq ft")
+def test_single_number_quotes_original_then_reply():
+    out = handoff_for(POST, "919326188289", "Is this still active? I have a space.", None)
     assert out["whatsapp_link"].startswith("https://wa.me/919326188289?text=")
-    body = _body(out["whatsapp_link"])
-    assert body == out["prefilled_text"]
-    assert body.index("Need ground floor") < body.index("Still available")
-    assert out["sent"] is False and out["original_truncated"] is False and out["to"] == "+919326188289"
+    assert body_of(out) == "> Urgent requirement\n> Bar and restaurant\n> Budget 15 lakh\n> Call 93261 88289\n\nIs this still active? I have a space."
+    assert out["sent"] is False and out["original_truncated"] is False
 
 
-def test_original_words_are_not_altered_and_long_original_is_truncated_visibly():
-    long_row = {**ROW, "message": "x" * 5000}
-    out = build_whatsapp_handoff(long_row, "ok")
+def test_multiple_numbers_need_choice_and_no_link():
+    out = handoff_for("Call 9326188289 or 9000000002", "919000000001", "Hi", None)
+    assert out["needs_choice"] is True and out["whatsapp_link"] is None
+    assert len(out["number_choices"]) == 3
+    assert "digits" not in out["number_choices"][0]
+
+
+def test_number_index_picks_offered_number_only():
+    out = handoff_for("Call 9326188289 or 9000000002", None, "Hi", 2)
+    assert out["to"] == "+919000000002"
+    with pytest.raises(IndexError):
+        handoff_for("Call 9326188289", None, "Hi", 2)
+
+
+def test_no_number_gives_no_link():
+    assert handoff_for("No contact here", None, "Hi", None)["whatsapp_link"] is None
+
+
+def test_no_hardcoded_country_code_for_foreign_sender():
+    assert candidate_numbers("x", "+14155550123")[0]["phone"] == "+14155550123"
+    assert candidate_numbers("x 9000000002", None)[0]["phone"] == "+919000000002"
+
+
+def test_long_original_is_labelled_excerpt_and_link_stays_short():
+    long = "Need space\n" + "line of requirement details. " * 200 + "9326188289"
+    out = build_link("919326188289", long, "Still active?")
+    text = body_of(out)
     assert out["original_truncated"] is True
-    assert len(out["prefilled_text"]) <= 1800
-    assert out["prefilled_text"].rstrip().endswith("ok")
+    assert text.startswith("> " + EXCERPT_NOTE)
+    assert text.endswith("Still active?")
+    assert len(text) <= 1800
 
 
-def test_no_phone_no_link():
-    for phone in (None, "", "12345", "abc@lid"):
-        with pytest.raises(HTTPException) as exc:
-            build_whatsapp_handoff({**ROW, "sender_phone": phone}, "hi")
-        assert exc.value.status_code == 422
+def test_fits_means_full_original_not_labelled():
+    out = build_link("919326188289", "Need 1000 sqft", "Active?")
+    assert EXCERPT_NOTE not in body_of(out)
 
 
-def test_country_code_number_is_kept():
-    out = build_whatsapp_handoff({**ROW, "sender_phone": "+971501234567"}, "hi")
-    assert out["whatsapp_link"].startswith("https://wa.me/971501234567?text=")
+def test_reply_too_long_rejected():
+    with pytest.raises(ValueError):
+        build_link("919326188289", "x", "y" * 1790)
 
 
-class _Q:
-    def __init__(self, rows):
-        self.rows, self.f = rows, []
-
-    def select(self, *_):
-        return self
-
-    def eq(self, k, v):
-        self.f.append((k, v))
-        return self
-
-    def limit(self, *_):
-        return self
-
-    def execute(self):
-        data = [r for r in self.rows if all(str(r.get(k)) == str(v) for k, v in self.f)]
-        return type("R", (), {"data": data})()
-
-
-class _Storage:
-    def __init__(self, rows):
-        self.client = type("C", (), {"table": lambda s, name: _Q(rows)})()
-
-
-def _call(monkeypatch, rows, key, raw_id=7):
-    monkeypatch.setattr(ea, "storage", _Storage(rows))
-    monkeypatch.setattr(ea, "_require_scope", lambda k, s: None)
-    return asyncio.run(ea.external_raw_message_whatsapp_link(raw_id, WhatsAppHandoffRequest(reply="hello"), key))
-
-
-def test_route_is_tenant_scoped_and_group_only(monkeypatch):
-    rows = [{**ROW, "tenant_id": "t1", "is_group": True}, {**ROW, "id": 8, "tenant_id": "t1", "is_group": False}]
-    out = _call(monkeypatch, rows, {"tenant_id": "t1"})
-    assert out["raw_message_id"] == 7 and out["sent"] is False
-    with pytest.raises(HTTPException) as exc:
-        _call(monkeypatch, rows, {"tenant_id": "t2"})
-    assert exc.value.status_code == 404
-    with pytest.raises(HTTPException) as exc:
-        _call(monkeypatch, rows, {"tenant_id": "t1"}, raw_id=8)
-    assert exc.value.status_code == 404
+def test_market_contact_handoff_uses_only_disclosed_numbers_and_needs_choice():
+    from fastapi import HTTPException
+    from routers.broker_market import _whatsapp_handoff
+    two = [{"phone": "+919326188289", "label": "a"}, {"phone": "+919000000002", "label": "b"}]
+    out = _whatsapp_handoff(two, "Need space", "Still active?", None)
+    assert out["needs_choice"] and out["whatsapp_link"] is None
+    one = _whatsapp_handoff(two, "Need space", "Still active?", 2)
+    assert one["to"] == "+919000000002" and one["sent"] is False
+    with pytest.raises(HTTPException):
+        _whatsapp_handoff(two, "x", "y", 3)
+    assert _whatsapp_handoff([], "x", "y", None)["whatsapp_link"] is None

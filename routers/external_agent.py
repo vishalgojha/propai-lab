@@ -11,7 +11,6 @@ import math
 import os
 import re
 import secrets
-import urllib.parse
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -391,7 +390,7 @@ async def external_agent_contract_manifest():
         "schema_revision": EXTERNAL_AGENT_SCHEMA_REVISION,
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
-        "change_summary": "New: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster's original message and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "change_summary": "New: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
 
 
@@ -716,58 +715,15 @@ async def external_raw_message_get(raw_message_id: int, key: dict = Depends(exte
 
 class WhatsAppHandoffRequest(BaseModel):
     reply: str = Field(min_length=1, max_length=1500)
-
-
-_WA_LINK_BODY_LIMIT = 1800  # characters before URL encoding; keeps wa.me links openable
-
-
-def _wa_digits(phone: str) -> str | None:
-    """Digits for a wa.me link, or None when the sender has no usable phone.
-
-    Ten digits are an Indian mobile number; 11-15 digits already carry a country code.
-    LID-only senders (no phone) never produce a link."""
-    digits = re.sub(r"\D", "", str(phone or ""))
-    if len(digits) == 10:
-        return "91" + digits
-    if 11 <= len(digits) <= 15:
-        return digits
-    return None
-
-
-def build_whatsapp_handoff(row: dict, reply: str) -> dict:
-    """One-tap WhatsApp link: the poster's original message, then the broker's reply.
-
-    The link only opens a chat with the text prefilled; the person still taps Send.
-    The number is the one already returned for this message by the raw message routes.
-    A source-post number is the poster's claim, not verified ownership."""
-    digits = _wa_digits(str(row.get("sender_phone") or ""))
-    if not digits:
-        raise HTTPException(422, "This message has no usable sender phone number, so no WhatsApp link can be built")
-    original = str(row.get("message") or "").strip()
-    reply = reply.strip()
-    header = "Your requirement:\n\""
-    middle = "\"\n\nMy reply:\n"
-    room = _WA_LINK_BODY_LIMIT - len(header) - len(middle) - len(reply)
-    truncated = False
-    if room < 40:
-        raise HTTPException(422, "Reply is too long to send together with the original message")
-    if len(original) > room:
-        original = original[: room - 1].rstrip() + "\u2026"
-        truncated = True
-    body = header + original + middle + reply
-    return {
-        "whatsapp_link": f"https://wa.me/{digits}?text={urllib.parse.quote(body, safe='')}",
-        "to": "+" + digits,
-        "prefilled_text": body,
-        "original_truncated": truncated,
-        "sent": False,
-        "note": "Opens WhatsApp with the text ready. Nothing is sent until the person taps Send. The number is taken from the post and is not verified ownership.",
-    }
+    number_index: int | None = Field(default=None, ge=1, le=20)
 
 
 @router.post("/messages/{raw_message_id}/whatsapp-link")
 async def external_raw_message_whatsapp_link(raw_message_id: int, body: WhatsAppHandoffRequest, key: dict = Depends(external_auth)):
-    """Build a one-tap WhatsApp link for a group message the key can already read."""
+    """One-tap WhatsApp link (quoted original, then the reply) for a group message the key can read.
+
+    Several candidate numbers return a choice and no link. Nothing is sent."""
+    from whatsapp_handoff import handoff_for
     _require_scope(key, "raw_messages:read")
     result = storage.client.table("raw_messages").select(RAW_MESSAGE_COLUMNS).eq(
         "tenant_id", str(key["tenant_id"])
@@ -775,8 +731,14 @@ async def external_raw_message_whatsapp_link(raw_message_id: int, body: WhatsApp
     item = (result.data or [None])[0] if result else None
     if not item:
         raise HTTPException(404, "Raw WhatsApp message not found")
-    handoff = build_whatsapp_handoff(item, body.reply)
-    return {"raw_message_id": raw_message_id, "source": "raw_whatsapp_message", **handoff}
+    try:
+        out = handoff_for(str(item.get("message") or ""), item.get("sender_phone"), body.reply, body.number_index)
+    except ValueError:
+        raise HTTPException(422, "Reply is too long to send together with the original message")
+    except IndexError:
+        raise HTTPException(400, "Choose one of the offered numbers")
+    return {"raw_message_id": raw_message_id, "source": "raw_whatsapp_message",
+            "full_message": f"GET /messages/{raw_message_id}", **out}
 
 
 @router.post("/messages/{raw_message_id}/extract")

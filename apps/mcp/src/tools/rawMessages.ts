@@ -1,8 +1,9 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { getRawMessageById, getRawMessageContext, logToolCall, searchRawMessages, searchRawMessagesSemantic } from "../data.ts";
+import { getRawMessageById, getRawMessageHandoffSource, getRawMessageContext, logToolCall, searchRawMessages, searchRawMessagesSemantic } from "../data.ts";
 import { recordAssistantSearchSuccess } from "../supabase.ts";
 import { recordSearchUsage } from "../usage.ts";
+import { handoffFor } from "../whatsappHandoff.ts";
 import type { ToolContext } from "../types.js";
 
 type RawEvidenceItem = {
@@ -152,6 +153,35 @@ export function registerRawMessageTools(server: McpServer, context: ToolContext)
     const item = await getRawMessageById({ tenantId, rawMessageId: input.raw_message_id });
     if (!item) return textResponse("No message with that id exists in this tenant's stored WhatsApp data.", { message: null });
     return textResponse(`${item.timestamp} · ${item.sender || "Unknown sender"} · ${item.group_name || item.chat_jid || "Private chat"} · raw message ${item.id}\n\n${item.message || "[message has no text]"}`, { source: "raw_whatsapp_message", message: item });
+  });
+
+  server.registerTool("raw_message_whatsapp_link", {
+    description:
+      "Build a one-tap WhatsApp link for a group message in this workspace: the poster's original message quoted first, then the person's own reply, prefilled so they only tap Send. Write the reply in the person's own voice, short and natural, with no formal intro and without asking the poster to repeat what the person already knows. Nothing is sent. If the message holds several numbers, returns needs_choice and NO link: ask the person which number, then call again with number_index. Numbers come from the post and are not verified owners. A long original is shown as a labelled excerpt; raw_message_get returns the full text.",
+    inputSchema: {
+      raw_message_id: z.number().int().positive(),
+      reply: z.string().min(1).max(1500).describe("The person's drafted reply, in their own voice"),
+      number_index: z.number().int().min(1).max(20).optional().describe("Which offered number to use, only after the person chose"),
+    },
+  }, async (input) => {
+    const tenantId = requireTenantId(context);
+    const brokerId = context.user?.broker_id || context.user?.id;
+    await logToolCall(brokerId, "raw_message_whatsapp_link", { raw_message_id: input.raw_message_id }, tenantId);
+    const src = await getRawMessageHandoffSource({ tenantId, rawMessageId: input.raw_message_id });
+    if (!src) return textResponse("No message with that id exists in this tenant's stored WhatsApp data.", { message: null });
+    let result: Record<string, unknown>;
+    try {
+      result = handoffFor(src.message, src.sender_phone, input.reply, input.number_index) as Record<string, unknown>;
+    } catch (e) {
+      return textResponse(`Cannot build the link: ${(e as Error).message}`, { whatsapp_link: null, sent: false });
+    }
+    const out: Record<string, any> = { raw_message_id: src.id, source: "raw_whatsapp_message", full_message: "raw_message_get", ...result };
+    const text = out.whatsapp_link
+      ? `One-tap link ready for ${out.to}. Nothing is sent until the person taps Send.\n${out.whatsapp_link}\n\nPrefilled text:\n${out.prefilled_text}${out.original_truncated ? "\n\n(The quote is a labelled excerpt; use raw_message_get for the full message.)" : ""}`
+      : out.needs_choice
+        ? `Several numbers appear. Ask the person which to message, then call again with number_index.\n${(out.number_choices as any[]).map((c) => `${c.index}. ${c.phone} - ${c.label}`).join("\n")}`
+        : String(out.reason || "No link built.");
+    return textResponse(text, out);
   });
 
   server.registerTool("raw_message_context", {

@@ -52,6 +52,7 @@ const dataMock = mock.module("./data.js", {
     searchRawMessages: async () => ({ items: [], has_more: false }),
     searchRawMessagesSemantic: async () => ({ items: [], has_more: false }),
     getRawMessageById: asyncStub,
+    getRawMessageHandoffSource: asyncStub,
     getRawMessageContext: asyncStub,
     searchRequirements: async () => [],
     summarizeThread: async () => "",
