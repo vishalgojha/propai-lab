@@ -73,6 +73,10 @@ class Deps:
     # raises DeletionError-compatible RuntimeError(code) on transfer_required / user_references_remain / failure.
     atomic_delete: Callable[[str, list, list, bool], None] | None = None
     device_jids_for: Callable[[list], list] = lambda broker_ids: []
+    # Preflight for EVERY user (also member-only): tables whose rows would block the login delete. owned org ids -> [table names]
+    precheck_user: Callable[[list], list] | None = None
+    # Remove the barrier again; only used when the run aborts before any irreversible step.
+    clear_deletion_started: Callable[[str], None] | None = None
     log: list = field(default_factory=list)
 
 
@@ -141,6 +145,16 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
     atomic = d.atomic_delete
     if not atomic:  # never downgrade to a non-atomic purge
         raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now. Nothing was deleted.")
+    # 0a. Login-reference preflight for every user, before the barrier and before anything irreversible.
+    if not d.precheck_user:
+        raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now. Nothing was deleted.")
+    try:
+        blockers = d.precheck_user(owned)
+    except Exception:
+        raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now. Nothing was deleted.") from None
+    if blockers:
+        raise DeletionError(409, "blocked_by_shared_records",
+                            "Your account is linked to records in other workspaces that must be handled first. Nothing was deleted.")
     if atomic:
         # 0. Dry run of every database check BEFORE anything irreversible (billing cancel, WhatsApp reset).
         for org in owned:
@@ -151,14 +165,25 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
         _external(receipt, lambda: d.mark_deletion_started(d.user_id), 503, "deletion_unavailable",
                   "Account deletion is not available right now. Nothing was deleted.")
     # 1. Billing first: abort before anything destructive if a live subscription cannot be cancelled.
+    earlier_cancel = False  # a subscription already cancelled means an earlier run got past billing: never clear the barrier then
     for org in owned:
         sub = d.subscription_for_org(org)
+        if sub and sub.get("status") in {"cancelled", "completed"}:
+            earlier_cancel = True
         if sub and sub.get("status") not in {"cancelled", "completed", None}:
-            ok = _external(receipt, lambda: d.cancel_subscription(sub["razorpay_subscription_id"]),
-                           502, "billing_cancel_failed", "Could not cancel the paid subscription.")
-            if not ok:
-                raise DeletionError(502, "billing_cancel_failed",
-                                    "Could not cancel the paid subscription." + _done_so_far(receipt), receipt)
+            try:
+                ok = _external(receipt, lambda: d.cancel_subscription(sub["razorpay_subscription_id"]),
+                               502, "billing_cancel_failed", "Could not cancel the paid subscription.")
+                if not ok:
+                    raise DeletionError(502, "billing_cancel_failed",
+                                        "Could not cancel the paid subscription." + _done_so_far(receipt), receipt)
+            except DeletionError:
+                if not receipt["billing"] and not earlier_cancel and d.clear_deletion_started:
+                    try:  # nothing irreversible happened: take the barrier back so the account stays fully usable
+                        d.clear_deletion_started(d.user_id)
+                    except Exception:
+                        pass
+                raise
             receipt["billing"].append({"organization_id": org, "cancelled": True})
     jids_by_org: dict = {}
     if atomic:  # device JIDs must be read BEFORE /reset, which deletes the broker->device mapping

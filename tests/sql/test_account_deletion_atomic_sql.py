@@ -59,7 +59,9 @@ def dsn(tmp_path_factory):
         first_seen_at timestamptz, last_seen_at timestamptz, last_message_id bigint, top_localities jsonb default '[]', top_buildings jsonb default '[]',
         top_groups jsonb default '[]', profile_json jsonb default '{}', updated_at timestamptz default now());
       alter table organization_group_connections add column group_name text, add column is_active boolean default true, add column opted_out boolean default false, add column public_market_source boolean default true;
-      create table broker_market_source_consents(group_connection_id bigint primary key, revoked_at timestamptz);
+      create table broker_market_source_consents(group_connection_id bigint primary key references organization_group_connections(id) on delete cascade,
+        version int, confirmed_by uuid references auth.users(id), confirmed_at timestamptz, source_updated_at timestamptz, revoked_at timestamptz);
+      create table activity_log(id serial primary key, team_member_id uuid references team_members(id), action text);
       create table jid_aliases(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, alias text,
         observation_count int default 0, first_seen_at timestamptz, last_seen_at timestamptz);
       alter table raw_messages add column is_group boolean default true, add column sender_jid text, add column sender_phone text, add column sender text, add column group_name text, add column "timestamp" timestamptz;
@@ -148,11 +150,10 @@ def test_transfer_required_and_user_reference_blockers_and_dry_run(dsn):
     assert "transfer_required" in str(e.value)
     cur.execute("delete from organization_members")
     cur.execute("insert into consent_like(tenant_id,confirmed_by) values (%s,%s)", (O2, USER))   # user's row in ANOTHER workspace
-    with pytest.raises(psycopg2.Error) as e:
-        call(cur, dry=True)
-    assert "user_references_remain" in str(e.value) and "consent_like" in str(e.value)
-    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1                    # dry run changed nothing
+    assert precheck(cur, USER, [O1]) == ["consent_like"]
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1                    # nothing changed
     cur.execute("delete from consent_like")
+    assert precheck(cur, USER, [O1]) == []
     assert call(cur, dry=True)["ok"] is True and n(cur, "select count(*) from organizations where id=%s", O1) == 1
 
 
@@ -424,8 +425,11 @@ class _Q:
 class _Rpc:
     def __init__(self, cx, name, params): self.cx, self.name, self.p = cx, name, params
     def execute(self):
-        assert self.name == "delete_workspace_atomic"
         cur = self.cx.cursor()
+        if self.name == "account_deletion_user_precheck":
+            cur.execute("select public.account_deletion_user_precheck(%s::uuid, %s::uuid[])", (self.p["p_user"], self.p["p_owned"]))
+            return _Res(cur.fetchone()[0])
+        assert self.name == "delete_workspace_atomic"
         cur.execute("select public.delete_workspace_atomic(%s,%s,%s::jsonb,%s,%s,%s)",
                     (self.p["p_org"], self.p["p_user"], json.dumps(self.p["p_tables"]), self.p["p_broker_ids"], self.p["p_device_jids"], self.p["p_dry_run"]))
         return _Res(cur.fetchone()[0])
@@ -440,7 +444,11 @@ class _Admin:
     """In-memory Supabase auth admin API. fail_delete makes the final login delete fail once."""
     def __init__(self, cx): self.cx, self.meta, self.events, self.fail_delete = cx, {}, [], False
     def put(self, url, json=None, timeout=None):
-        uid = url.rsplit("/", 1)[-1]; self.meta[uid] = json["app_metadata"]; self.events.append("barrier"); return _Resp(200)
+        uid = url.rsplit("/", 1)[-1]; m = self.meta.setdefault(uid, {"provider": "email", "providers": ["email"]})
+        for k, v in json["app_metadata"].items():  # GoTrue UpdateAppMetaData: merge keys, nil deletes
+            if v is None: m.pop(k, None)
+            else: m[k] = v
+        self.events.append("barrier" if json["app_metadata"].get("account_deletion_started") else "barrier_cleared"); return _Resp(200)
     def get(self, url, timeout=None):
         uid = url.rsplit("/", 1)[-1]
         cur = self.cx.cursor(); cur.execute("select count(*) from auth.users where id=%s", (uid,))
@@ -544,3 +552,72 @@ def _rows(cx, sql, *a):
 def storage_client(test_client):
     import routers.auth_org as ao
     return ao.storage.client
+
+
+def precheck(cur, user, owned):
+    cur.execute("select public.account_deletion_user_precheck(%s::uuid, %s::uuid[])", (user, owned))
+    return cur.fetchone()[0]
+
+
+def test_precheck_real_consent_shape_own_workspace_cascades_foreign_blocks_and_member_only_is_checked(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    # exact live shape: confirmed_by -> auth.users NO ACTION, group_connection_id -> organization_group_connections CASCADE, no org column
+    cur.execute("insert into broker_market_source_consents(group_connection_id, confirmed_by) values (%s,%s)", (GC[O1], USER))
+    assert precheck(cur, USER, [O1]) == []                      # own workspace row cascades: not a blocker
+    cur.execute("update broker_market_source_consents set confirmed_by=%s where group_connection_id=%s", (USER, GC[O2]))
+    assert precheck(cur, USER, [O1]) == ["broker_market_source_consents"]   # row in someone else's workspace blocks
+    assert precheck(cur, USER, []) == ["broker_market_source_consents"]     # member-only user (owns nothing) is checked too
+    assert precheck(cur, USER, [O1, O2]) == []                   # owning both: everything cascades
+    cur.execute("select has_function_privilege('anon','public.account_deletion_user_precheck(uuid,uuid[])','execute'), has_function_privilege('authenticated','public.account_deletion_user_precheck(uuid,uuid[])','execute')")
+    assert cur.fetchone() == (False, False)
+
+
+def test_activity_log_rows_of_this_workspaces_team_members_no_longer_block_purge(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    tm1, tm2 = str(uuid.uuid4()), str(uuid.uuid4())
+    cur.execute("insert into team_members(id, organization_id) values (%s,%s),(%s,%s)", (tm1, O1, tm2, O2))
+    cur.execute("insert into activity_log(team_member_id, action) values (%s,'a'),(%s,'b')", (tm1, tm2))
+    call(cur)
+    assert n(cur, "select count(*) from team_members where organization_id=%s", O1) == 0
+    assert n(cur, "select count(*) from activity_log where team_member_id=%s", tm1) == 0
+    assert n(cur, "select count(*) from activity_log where team_member_id=%s", tm2) == 1   # other workspace untouched
+
+
+def test_route_billing_abort_before_irreversible_clears_barrier_and_fresh_state_recovers(dsn, monkeypatch):
+    import time as _t
+    import routers.auth_org as ao, routers.common as common
+    c, cx, admin, net = _e2e_app(monkeypatch, dsn); cur = cx.cursor()
+    monkeypatch.setattr(ao.httpx, "post", lambda url, **kw: _Resp(500))   # Razorpay refuses the cancel
+    monkeypatch.setattr(ao.httpx, "get", lambda *a, **k: _Resp(200, {"status": "active"}))
+    common._USER_STATE_CACHE.clear()
+    r = c.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers={"Authorization": "Bearer t"})
+    assert r.status_code == 502 and r.json()["detail"]["code"] == "billing_cancel_failed", r.text
+    assert admin.events == ["barrier", "barrier_cleared"]
+    assert "account_deletion_started" not in admin.meta[USER] and admin.meta[USER]["provider"] == "email"   # other keys preserved
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1 and n(cur, "select count(*) from auth.users where id=%s", USER) == 1
+    # a worker that cached 'deleting' must not keep refusing: fresh lookup re-reads the (cleared) flag
+    common._USER_STATE_CACHE[USER] = ("deleting", _t.time())
+    monkeypatch.setattr(common, "storage", type("S2", (), {"client": ao.storage.client}))
+    assert common._auth_user_state(USER, fresh=True) == "exists"
+    # while a real, still-set flag keeps reading 'deleting'
+    admin.meta[USER]["account_deletion_started"] = True
+    assert common._auth_user_state(USER, fresh=True) == "deleting"
+
+
+def test_route_member_only_user_is_prechecked_before_barrier_and_clean_when_no_blockers(dsn, monkeypatch):
+    c, cx, admin, net = _e2e_app(monkeypatch, dsn); cur = cx.cursor()
+    H = {"Authorization": "Bearer t"}
+    cur.execute("delete from organization_members where user_id=%s", (USER,))                    # USER owns nothing ...
+    cur.execute("insert into organization_members(organization_id,user_id,role_id) values (%s,%s,'member')", (O2, USER))   # ... member of O2
+    cur.execute("update broker_market_source_consents set confirmed_by=%s where group_connection_id=%s", (USER, GC[O2]))   # real shape
+    r = c.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=H)
+    assert r.status_code == 409, r.text
+    assert admin.events == [] and net["cancel"] == [] and net["reset"] == []                    # refused before barrier / anything irreversible
+    assert n(cur, "select count(*) from organization_members where user_id=%s", USER) == 1
+    assert n(cur, "select count(*) from auth.users where id=%s", USER) == 1
+    cur.execute("update broker_market_source_consents set confirmed_by=null where group_connection_id=%s", (GC[O2],))
+    r = c.request("DELETE", "/api/account", json={"confirm": "DELETE"}, headers=H)
+    assert r.status_code == 200, r.text
+    assert n(cur, "select count(*) from auth.users where id=%s", USER) == 0
+    assert n(cur, "select count(*) from organizations where id=%s", O2) == 1                    # someone else's workspace untouched
+    assert n(cur, "select count(*) from organization_members where organization_id=%s and user_id=%s", O2, OTHER) == 1

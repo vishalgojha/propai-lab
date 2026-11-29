@@ -457,6 +457,20 @@ def _build_account_deletion_deps(user_id: str):
     def delete_profile(uid):
         c.table("user_profiles").delete().eq("auth_user_id", uid).execute()
 
+    def precheck_user(owned):
+        try:
+            res = c.rpc("account_deletion_user_precheck", {"p_user": user_id, "p_owned": list(owned)}).execute()
+        except Exception as e:
+            raise RuntimeError("function_unavailable" if "does not exist" in str(e) or "PGRST202" in str(e) else "precheck_failed") from None
+        return list(res.data or [])
+
+    def clear_deletion_started(uid):
+        res = c._http.put(f"{c._base_url}/auth/v1/admin/users/{uid}", json={"app_metadata": {"account_deletion_started": None}}, timeout=20)
+        if res.status_code != 200:
+            raise RuntimeError(f"deletion barrier not cleared: {res.status_code}")
+        from routers import common as _c2
+        _c2._USER_STATE_CACHE.pop(str(uid), None)
+
     def mark_deletion_started(uid):
         res = c._http.put(f"{c._base_url}/auth/v1/admin/users/{uid}", json={"app_metadata": {"account_deletion_started": True}}, timeout=20)
         if res.status_code != 200:
@@ -473,6 +487,7 @@ def _build_account_deletion_deps(user_id: str):
                 reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, other_active_members=other_active_members, delete_org=delete_org,
                 remove_membership=remove_membership, delete_profile=delete_profile,
                 delete_auth_user=delete_auth_user, mark_deletion_started=mark_deletion_started,
+                precheck_user=precheck_user, clear_deletion_started=clear_deletion_started,
                 atomic_delete=atomic_delete,
                 device_jids_for=device_jids_for)
 

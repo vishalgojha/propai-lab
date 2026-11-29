@@ -206,7 +206,8 @@ def _auth_user_state(user_id: str, fresh: bool = False) -> str:
         return "unknown"
     now = time.time()
     hit = _USER_STATE_CACHE.get(user_id)
-    if hit and (hit[0] in ("deleted", "deleting") or (not fresh and now - hit[1] < _USER_EXISTS_TTL_S)):
+    # 'deleted' is final. A cached 'deleting' can be stale (barrier cleared after an early abort), so fresh=True re-reads it.
+    if hit and (hit[0] == "deleted" or (not fresh and (hit[0] == "deleting" or now - hit[1] < _USER_EXISTS_TTL_S))):
         return hit[0]
     try:
         res = storage.client._http.get(f"{storage.client._base_url}/auth/v1/admin/users/{user_id}", timeout=10)

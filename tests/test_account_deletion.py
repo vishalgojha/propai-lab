@@ -26,7 +26,7 @@ class Rec:
             delete_profile=lambda u: ev.append(("delete_profile", u)),
             delete_auth_user=lambda u: ev.append(("delete_auth", u)),
             mark_deletion_started=lambda u: ev.append(("barrier", u)),
-            atomic_delete=lambda org, b, j, dry: (None if dry else ev.append(("purge", "atomic", org))))
+            precheck_user=lambda owned: [], atomic_delete=lambda org, b, j, dry: (None if dry else ev.append(("purge", "atomic", org))))
 
 
 SOLO = [{"organization_id": "o1", "role_id": 1}]
@@ -247,3 +247,24 @@ def test_retry_after_login_removal_failure_completes_with_no_workspace_left():
     r = Rec(); d = r.deps([], {})
     run_account_deletion(d, "DELETE")
     assert kinds(r) == ["barrier", "delete_profile", "delete_auth"]
+
+
+def test_precheck_blocks_before_barrier_and_missing_precheck_fails_closed():
+    r = Rec()
+    d = r.deps(SOLO, SOLO_MEMBERS)
+    d.precheck_user = lambda owned: ["broker_market_source_consents"]
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == "blocked_by_shared_records" and r.events == []
+    d.precheck_user = None
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == "deletion_unavailable" and r.events == []
+
+
+def test_member_only_user_is_prechecked_with_empty_owned_list_before_anything():
+    r = Rec(); seen = []
+    d = r.deps([{"organization_id": "o9", "role_id": 2}], {"o9": [{"user_id": "u1", "role_id": 2}, {"user_id": "u2", "role_id": 1}]})
+    d.precheck_user = lambda owned: (seen.append(list(owned)) or [])
+    run_account_deletion(d, "DELETE")
+    assert seen == [[]] and kinds(r)[0] == "barrier"

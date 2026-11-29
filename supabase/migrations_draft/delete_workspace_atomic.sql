@@ -110,6 +110,42 @@ begin
   return k;
 end $g$;
 
+-- Standalone preflight for every account deletion (also member-only users, who never reach delete_workspace_atomic).
+-- Returns the tables holding rows that reference the login with NO ACTION/RESTRICT and would NOT be removed by deleting the
+-- user's owned workspaces: a row counts as removable when its organization column is one of p_owned, or when its foreign key
+-- to organization_group_connections CASCADES from a group connection of an owned workspace.
+create or replace function public.account_deletion_user_precheck(p_user uuid, p_owned uuid[])
+returns text[] language plpgsql security definer set search_path = public, pg_temp
+as $$
+declare
+  r record; c text; gc text; n bigint; v text[] := '{}';
+  v_orgcols text[] := array['tenant_id','organization_id','org_id'];
+begin
+  for r in
+    select con.conrelid::regclass::text as tbl, a.attname as col, con.conrelid as oid
+    from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
+    where con.contype = 'f' and con.confrelid = 'auth.users'::regclass and con.confdeltype in ('a','r')
+      and con.connamespace = 'public'::regnamespace
+  loop
+    select string_agg(format('%I', attname), ',') into c from pg_attribute
+      where attrelid = r.oid and attname = any(v_orgcols) and not attisdropped;
+    select a2.attname into gc from pg_constraint k join pg_attribute a2 on a2.attrelid = k.conrelid and a2.attnum = any(k.conkey)
+      where k.contype = 'f' and k.conrelid = r.oid and k.confdeltype = 'c'
+        and k.confrelid = 'public.organization_group_connections'::regclass limit 1;
+    if c is not null then
+      execute format('select count(*) from %s where %I = $1 and (coalesce(%s) is null or coalesce(%s) <> all($2))',
+                     r.tbl, r.col, c, c) into n using p_user, coalesce(p_owned, '{}');
+    elsif gc is not null then
+      execute format('select count(*) from %s t where t.%I = $1 and not exists (select 1 from public.organization_group_connections g where g.id = t.%I and g.organization_id = any($2))',
+                     r.tbl, r.col, gc) into n using p_user, coalesce(p_owned, '{}');
+    else
+      execute format('select count(*) from %s where %I = $1', r.tbl, r.col) into n using p_user;
+    end if;
+    if n > 0 then v := v || r.tbl; end if;
+  end loop;
+  return v;
+end $$;
+
 create or replace function public.delete_workspace_atomic(
   p_org uuid, p_user uuid, p_tables jsonb, p_broker_ids text[], p_device_jids text[], p_dry_run boolean default false
 ) returns jsonb language plpgsql security definer
@@ -126,26 +162,8 @@ begin
   if exists (select 1 from organization_members where organization_id = p_org and is_active and user_id <> p_user) then
     raise exception 'transfer_required' using errcode = 'P0001';
   end if;
-  -- Rows that point at the user with NO ACTION/RESTRICT and live outside this workspace would block the login delete.
-  for r in
-    select con.conrelid::regclass::text as tbl, a.attname as col, con.conrelid as oid
-    from pg_constraint con join pg_attribute a on a.attrelid = con.conrelid and a.attnum = any(con.conkey)
-    where con.contype = 'f' and con.confrelid = 'auth.users'::regclass and con.confdeltype in ('a','r')
-      and con.connamespace = 'public'::regnamespace
-  loop
-    select string_agg(format('%I', attname), ',') into c from pg_attribute
-      where attrelid = r.oid and attname = any(v_orgcols) and not attisdropped;
-    if c is null then
-      execute format('select count(*) from %s where %I = $1', r.tbl, r.col) into n using p_user;
-    else
-      execute format('select count(*) from %s where %I = $1 and coalesce(%s) is distinct from $2',
-                     r.tbl, r.col, c) into n using p_user, p_org;
-    end if;
-    if n > 0 then v_blockers := v_blockers || r.tbl; end if;
-  end loop;
-  if array_length(v_blockers, 1) > 0 then
-    raise exception 'user_references_remain: %', array_to_string(v_blockers, ',') using errcode = 'P0001';
-  end if;
+  -- The login-reference check (rows that would block the auth.users delete) is account_deletion_user_precheck, run by the
+  -- route for EVERY user (including member-only) before anything irreversible.
   -- Runtime fail-closed: every registry key column must be FK-protected or guarded, else refuse (registry drift).
   for r in select e.key as tbl, e.value as cols from jsonb_each(p_tables) e loop
     if to_regclass('public.' || quote_ident(r.tbl)) is null then continue; end if;
@@ -236,6 +254,12 @@ begin
   delete from mcp_oauth_codes where public._jwt_sub(access_token) = p_user::text;
   delete from broker_team_members where broker_id in (select id from brokers where tenant_id = p_org);
 
+  -- activity_log has no organization column and a NO ACTION foreign key to team_members, so it would make every purge pass
+  -- fail for a workspace whose team members have activity: remove only the rows of THIS workspace's team members.
+  if to_regclass('public.activity_log') is not null then
+    delete from public.activity_log where team_member_id in (select id from public.team_members where organization_id = p_org);
+  end if;
+
   -- Workspace tables, with retry passes because foreign-key order between them is not fixed.
   for pass in 1..6 loop
     failed := 0;
@@ -268,6 +292,8 @@ revoke all on function public.delete_workspace_atomic(uuid, uuid, jsonb, text[],
 grant execute on function public.delete_workspace_atomic(uuid, uuid, jsonb, text[], text[], boolean) to service_role;
 
 -- Helpers are internal: not callable through the API roles. Trigger firing does not need EXECUTE for the writer.
+revoke all on function public.account_deletion_user_precheck(uuid, uuid[]) from public, anon, authenticated;
+grant execute on function public.account_deletion_user_precheck(uuid, uuid[]) to service_role;
 revoke all on function public._jwt_sub(text) from public, anon, authenticated;
 revoke all on function public._recompute_jid_profile(text) from public, anon, authenticated;
 revoke all on function public._require_org_exists() from public, anon, authenticated;

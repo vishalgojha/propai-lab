@@ -7,6 +7,7 @@ do $$ declare r record; begin
   end loop;
 end $$;
 drop function if exists public.delete_workspace_atomic(uuid, uuid, jsonb, text[], text[], boolean);
+drop function if exists public.account_deletion_user_precheck(uuid, uuid[]);
 drop function if exists public.install_org_guards(jsonb);
 drop function if exists public._require_org_exists();
 drop function if exists public._recompute_jid_profile(text);
