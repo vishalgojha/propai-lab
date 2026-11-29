@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { fetchJSON } from "@/lib/api";
-import { signInWithEmail, signOut } from "@/lib/auth";
+import { getSession, signInWithEmail, signInWithMagicLink, signOut } from "@/lib/auth";
 import { useAuth } from "@/lib/AuthProvider";
 
 type Entry = { organization_id: string; linked_whatsapp_numbers: number; other_active_members: number };
@@ -14,6 +14,19 @@ export type DeletionPreview = {
   memberships_removed_only: Entry[];
 };
 
+export function hasRecentSignIn(accessToken?: string | null, nowMs: number = Date.now(), maxAgeS = 240): boolean {
+  try {
+    const part = (accessToken || "").split(".")[1];
+    if (!part) return false;
+    const claims = JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
+    const stamps = (Array.isArray(claims.amr) ? claims.amr : [])
+      .map((a: { timestamp?: unknown }) => (typeof a?.timestamp === "number" ? a.timestamp : 0));
+    return stamps.length > 0 && nowMs / 1000 - Math.max(...stamps) <= maxAgeS;
+  } catch {
+    return false;
+  }
+}
+
 export function AccountDangerZone({ initialPreview }: { initialPreview?: DeletionPreview }) {
   const { user } = useAuth();
   const [preview, setPreview] = useState<DeletionPreview | null>(initialPreview ?? null);
@@ -22,6 +35,18 @@ export function AccountDangerZone({ initialPreview }: { initialPreview?: Deletio
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState(false);
+  const [linkSent, setLinkSent] = useState(false);
+
+  // The server decides; this only avoids asking for a password when the token already shows a sign-in in the last 5 minutes.
+  useEffect(() => {
+    if (!open) return;
+    const check = () => getSession().then((sess) => setRecent(hasRecentSignIn(sess?.access_token))).catch(() => setRecent(false));
+    check();
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => { window.removeEventListener("focus", check); document.removeEventListener("visibilitychange", check); };
+  }, [open]);
 
   useEffect(() => {
     if (initialPreview) return;
@@ -42,7 +67,13 @@ export function AccountDangerZone({ initialPreview }: { initialPreview?: Deletio
     setBusy(true);
     try {
       // Fresh sign-in (not a token refresh): the server checks the sign-in time in the token.
-      await signInWithEmail((user?.email || "").trim(), password);
+      if (!recent) {
+        const res = await signInWithEmail((user?.email || "").trim(), password);
+        if (res?.user?.id && user?.id && res.user.id !== user.id) {
+          await signOut();
+          throw new Error("You signed in as a different account. Nothing was deleted.");
+        }
+      }
       await fetchJSON("/account", { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) });
       await signOut();
       window.location.href = "/";
@@ -70,7 +101,7 @@ export function AccountDangerZone({ initialPreview }: { initialPreview?: Deletio
       {blocked.length > 0 && (
         <p role="alert" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
           You are the only owner of a workspace that still has {blocked[0].other_active_members} other member{blocked[0].other_active_members === 1 ? "" : "s"}.
-          Transfer ownership or remove them first. Delete stays disabled until then.
+          Transfer ownership to another member first. Delete stays disabled until then.
         </p>
       )}
       {!open ? (
@@ -83,13 +114,30 @@ export function AccountDangerZone({ initialPreview }: { initialPreview?: Deletio
           <label htmlFor="delete-confirm" className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Type DELETE to confirm</label>
           <input id="delete-confirm" value={typed} onChange={(ev) => setTyped(ev.target.value)} autoComplete="off"
             className="w-full rounded-lg border border-white/10 bg-zinc-800/50 px-3 py-2.5 text-sm text-white outline-none focus:border-red-500/50" />
-          <label htmlFor="delete-password" className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Enter your password to sign in again</label>
-          <input id="delete-password" type="password" value={password} onChange={(ev) => setPassword(ev.target.value)} autoComplete="current-password"
-            className="w-full rounded-lg border border-white/10 bg-zinc-800/50 px-3 py-2.5 text-sm text-white outline-none focus:border-red-500/50" />
-          <p className="text-xs text-zinc-500">No password? Sign out, sign in again with your link, then come back within 5 minutes.</p>
+          {recent ? (
+            <p className="text-xs text-emerald-300">You signed in a moment ago, so no password is needed.</p>
+          ) : (
+            <>
+              <label htmlFor="delete-password" className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Sign in again: enter your password</label>
+              <input id="delete-password" type="password" value={password} onChange={(ev) => setPassword(ev.target.value)} autoComplete="current-password"
+                className="w-full rounded-lg border border-white/10 bg-zinc-800/50 px-3 py-2.5 text-sm text-white outline-none focus:border-red-500/50" />
+              <div className="text-xs text-zinc-500">
+                No password?{" "}
+                <button type="button" className="underline" disabled={linkSent || !user?.email}
+                  onClick={async () => {
+                    setError(null);
+                    try { await signInWithMagicLink((user?.email || "").trim()); setLinkSent(true); }
+                    catch (err) { setError(err instanceof Error ? err.message : "Could not send the sign-in link."); }
+                  }}>
+                  Email me a sign-in link
+                </button>
+                {linkSent && " Link sent. Open it, then return to Account > Profile and press delete within 5 minutes."}
+              </div>
+            </>
+          )}
           {error && <p role="alert" className="text-xs text-red-300">{error}</p>}
           <div className="flex gap-2">
-            <button type="submit" disabled={busy || typed !== "DELETE" || !password}
+            <button type="submit" disabled={busy || typed !== "DELETE" || (!recent && !password)}
               className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">
               {busy ? "Deleting…" : "Permanently delete my account"}
             </button>
