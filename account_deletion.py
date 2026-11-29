@@ -19,6 +19,8 @@ from account_deletion_preview import build_deletion_preview
 TABLES: dict[str, list[str]] = json.loads((pathlib.Path(__file__).parent / "account_deletion_tables.json").read_text())
 # Never purged by the generic workspace purge; handled by an explicit step or not workspace data.
 EXCLUDED = {"organizations", "organization_members", "user_profiles", "org_whatsapp_connections", "billing_subscriptions"}
+# Live tables keyed only by broker_id (the WhatsApp connection id), purged per connection after the session reset.
+BROKER_TABLES = ["whatsapp_webhook_outbox", "broker_team_members"]
 FRESH_AUTH_MAX_AGE_S = 300
 PURGE_PASSES = 4
 
@@ -57,11 +59,12 @@ class Deps:
     subscription_for_org: Callable[[str], dict | None]    # -> {"razorpay_subscription_id","status"} or None
     cancel_subscription: Callable[[str], bool]            # immediate cancel; True when provider confirms cancelled
     reset_whatsapp: Callable[[str], dict]                 # broker_id -> ingestor /reset receipt
-    purge_table: Callable[[str, str, str], None]          # (table, column, org_id); raises on failure
+    purge_table: Callable[[str, str, str], None]          # (table, column, value); raises on failure
     delete_org: Callable[[str], None]
     remove_membership: Callable[[str, str], None]         # (org_id, user_id)
     delete_profile: Callable[[str], None]
     delete_auth_user: Callable[[str], None]
+    detach_profiles: Callable[[str], None] = lambda org: None  # user_profiles.tenant_id -> NULL (NO ACTION FK to organizations)
     log: list = field(default_factory=list)
 
 
@@ -97,7 +100,7 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
                                         "remote_unlink_confirmed": bool(r.get("whatsapp_unlinked"))})
     # 3. Workspace data, then workspace. Idempotent; retries tables that fail (FK order unknown).
     for org in owned:
-        pending = [(t, cols[0]) for t, cols in TABLES.items() if t not in EXCLUDED and cols]
+        pending = [(t, col) for t, cols in TABLES.items() if t not in EXCLUDED for col in cols]
         for _ in range(PURGE_PASSES):
             still = []
             for table, col in pending:
@@ -115,8 +118,12 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
             receipt["failed"] = [t for t, _ in pending]
             raise DeletionError(500, "purge_incomplete",
                                 "Some workspace data could not be deleted. Your login was kept; retry.", receipt)
+        for conn in d.connections_by_org.get(org, []):
+            for table in BROKER_TABLES:
+                d.purge_table(table, "broker_id", conn["broker_id"])
         for table in ("org_whatsapp_connections", "billing_subscriptions"):
             d.purge_table(table, "organization_id", org)
+        d.detach_profiles(org)  # profiles.tenant_id is a NO ACTION FK: it would block the org delete
         d.delete_org(org)
         receipt["workspaces_deleted"].append(org)
     # 4. Membership in workspaces owned by others: only the caller's own row.

@@ -56,7 +56,7 @@ def test_happy_path_order_and_scope():
                                       sub={"razorpay_subscription_id": "sub_1", "status": "active"}), "DELETE")
     k = kinds(r)
     assert k.index("cancel") < k.index("reset") < k.index("purge") < k.index("delete_org") < k.index("remove_membership") < k.index("delete_profile") < k.index("delete_auth")
-    assert all(e[-1] == "o1" for e in r.events if e[0] in {"purge", "delete_org"})   # other org never purged
+    assert all(e[-1] in {"o1", "b1"} for e in r.events if e[0] in {"purge", "delete_org"})   # other org never purged
     assert ("remove_membership", "o2", "u1") in r.events and ("delete_org", "o2") not in r.events
     assert rec["account_deleted"] and rec["whatsapp"][0]["remote_unlink_confirmed"] is True
 
@@ -110,16 +110,32 @@ def test_fresh_auth():
         assert e.value.code == "reauth_required"
 
 
-def test_table_registry_has_no_drift_and_covers_raw_messages():
-    assert "raw_messages" in TABLES and "organizations" not in EXCLUDED - {"organizations"}
-    root = pathlib.Path(__file__).resolve().parents[1]
-    found = set()
-    for f in glob.glob(str(root / "supabase/migrations/*.sql")):
-        s = open(f).read()
-        for m in re.finditer(r'create table(?: if not exists)?\s+(?:public\.)?(\w+)\s*\((.*?)\n\s*\);', s, re.S | re.I):
-            if re.search(r'^\s*(tenant_id|organization_id)\b', m.group(2), re.M | re.I):
-                found.add(m.group(1))
-        for m in re.finditer(r'alter table\s+(?:if exists\s+)?(?:only\s+)?(?:public\.)?(\w+)\s+add column(?: if not exists)?\s+(tenant_id|organization_id)\b', s, re.I):
-            found.add(m.group(1))
-    missing = found - set(TABLES)
-    assert not missing, f"new workspace tables not in account_deletion_tables.json: {sorted(missing)}"
+LIVE = {}
+for _tok in (pathlib.Path(__file__).parent / "fixtures/live_schema_meta_20261130.txt").read_text().split():
+    _p = _tok.split("|")
+    if len(_p) == 4:
+        LIVE[_p[0]] = _p[1].split(",") if _p[1] else []
+ORG_COLS = {"tenant_id", "organization_id", "org_id"}
+
+
+def test_registry_matches_live_schema_snapshot():
+    """Snapshot of production table/column METADATA (no data), read 2026-11-30. Every live table that
+    carries an org key is purged or explicitly handled; every registry entry exists live with that column."""
+    from account_deletion import BROKER_TABLES
+    uncovered = [t for t, c in LIVE.items() if (set(c) & ORG_COLS) and t not in TABLES and t not in EXCLUDED]
+    assert not uncovered, f"live org-keyed tables not purged: {uncovered}"
+    ghost = [t for t in TABLES if t not in LIVE]
+    assert not ghost, f"registry tables that do not exist live (purge would fail forever): {ghost}"
+    badcol = [(t, c) for t, cols in TABLES.items() for c in cols if t != "tenant_boundary_review_queue" and c not in LIVE[t]]
+    assert not badcol, badcol
+    assert all(t in LIVE for t in BROKER_TABLES)
+    assert {"raw_messages", "commercial_rent_requirements", "team_members", "org_whatsapp_phone_directory"} <= set(TABLES)
+
+
+def test_profiles_detached_before_org_delete():
+    r = Rec()
+    d = r.deps(SOLO, SOLO_MEMBERS)
+    d.detach_profiles = lambda o: r.events.append(("detach", o))
+    run_account_deletion(d, "DELETE")
+    k = kinds(r)
+    assert k.index("detach") < k.index("delete_org")

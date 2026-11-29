@@ -416,6 +416,9 @@ def _build_account_deletion_deps(user_id: str):
     def purge_table(table, col, org):
         c.table(table).delete().eq(col, org).execute()
 
+    def detach_profiles(org):
+        c.table("user_profiles").update({"tenant_id": None}).eq("tenant_id", org).execute()
+
     def delete_org(org):
         c.table("organizations").delete().eq("id", org).execute()
 
@@ -433,7 +436,7 @@ def _build_account_deletion_deps(user_id: str):
     return Deps(user_id=user_id, memberships=rows, members_by_org=members_by_org,
                 owner_role_ids={owner.get("id")} - {None}, connections_by_org=conns,
                 subscription_for_org=subscription_for_org, cancel_subscription=cancel_subscription,
-                reset_whatsapp=reset_whatsapp, purge_table=purge_table, delete_org=delete_org,
+                reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, delete_org=delete_org,
                 remove_membership=remove_membership, delete_profile=delete_profile,
                 delete_auth_user=delete_auth_user)
 
