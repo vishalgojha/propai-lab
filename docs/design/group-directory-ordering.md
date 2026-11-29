@@ -34,3 +34,15 @@ separate requests, so a lock must live in the database.
 ## Not solved
 - Members/names written by direct non-snapshot events (group joined/updated single-group events) are outside this lock.
 - Does not prove the cause of any one account's missing groups.
+
+
+## Update 2026-11-30 (live schema read-only inspection + tested chunked design)
+Live production schema (Supabase project propai-lab, read-only metadata queries in the SQL editor, no tenant data read):
+- whatsapp_conversations / group_members columns and unique keys match the repo migrations; owner postgres, RLS on, not forced.
+- group_snapshot_state, directory_seq and any apply_group* function do NOT exist yet.
+- Roles anon, authenticated, service_role, postgres exist. authenticator has statement_timeout=8s and lock_timeout=8s; service_role has no override.
+- group_members has a live BEFORE INSERT/UPDATE trigger (trg_enrich_group_member_display_name) that does contact lookups per written row, and
+  whatsapp_conversations has the updated_at trigger. The design therefore chunks the work (default 25 groups per call, env PROPAI_GROUP_DIRECTORY_CHUNK)
+  and only inserts missing / updates changed members.
+- Plain function-level `set statement_timeout` does not extend an already armed timer (tested locally); PostgREST 12.2+ hoists it. Chunking avoids depending on that.
+- Calls: apply_group_chunk (atomic per chunk, per-row seq gate + stale-unlisted-row skip) then finalize_group_snapshot (prune + last_seq, only after all chunks).

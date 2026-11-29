@@ -1380,16 +1380,23 @@ def _apply_group_directory_via_rpc(tenant_id, broker_id, instance, data, groups_
     if not payloads:
         return
     seq = int(data.get("snapshot_seq") or _time.time_ns())
+    chunk_size = max(1, int(os.getenv("PROPAI_GROUP_DIRECTORY_CHUNK", "25")))
+    statuses = []
+    for start in range(0, len(payloads), chunk_size):
+        res = storage.client.rpc("apply_group_chunk", {
+            "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_instance": instance or "",
+            "p_groups": payloads[start:start + chunk_size]})
+        statuses.append((res or {}).get("status") if isinstance(res, dict) else None)
+        if statuses[-1] != "applied":
+            raise RuntimeError(f"group directory chunk not applied: {statuses[-1]}")
+    status = "applied"
     if is_full_refresh:
-        res = storage.client.rpc("apply_group_directory_snapshot", {
-            "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_instance": instance or "", "p_groups": payloads})
-    else:
-        res = None
-        for item in payloads:
-            res = storage.client.rpc("apply_group_event", {
-                "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_instance": instance or "", "g": item})
-    status = (res or {}).get("status") if isinstance(res, dict) else None
-    print(f"[webhook] group directory rpc status={status} groups={len(payloads)} full={is_full_refresh}", flush=True)
+        res = storage.client.rpc("finalize_group_snapshot", {
+            "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_jids": [x["jid"] for x in payloads]})
+        status = (res or {}).get("status") if isinstance(res, dict) else None
+        if status not in {"applied", "stale"}:
+            raise RuntimeError(f"group directory snapshot not finalized: {status}")
+    print(f"[webhook] group directory rpc status={status} groups={len(payloads)} chunks={len(statuses)} full={is_full_refresh}", flush=True)
     for item in payloads:
         get_bus().publish("group.updated", {"instance": instance, "jid": item["jid"], "name": item["name"], "participants": item["metadata"]["participants"]})
 

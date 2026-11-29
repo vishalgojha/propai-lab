@@ -41,10 +41,26 @@ def dsn(tmp_path_factory):
     con.close()
 
 
-def call(uri, fn, *args):
+def _rpc(uri, sql, params):
     con = psycopg2.connect(uri); cur = con.cursor()
-    cur.execute(f"select public.{fn}(%s::uuid,'b1',%s::bigint,'i',%s::jsonb)", (T, args[0], json.dumps(args[1])))
-    r = cur.fetchone()[0]; con.commit(); con.close(); return r
+    try:
+        cur.execute(sql, params); r = cur.fetchone()[0]; con.commit(); return r
+    finally:
+        con.close()
+
+
+def call(uri, fn, seq, payload, chunk=3):
+    """Emulates the API: snapshot = chunked apply then finalize; event = one-group chunk."""
+    if fn == "apply_group_event":
+        r = _rpc(uri, "select public.apply_group_chunk(%s::uuid,'b1',%s::bigint,'i',%s::jsonb)", (T, seq, json.dumps([payload])))
+        return r if r["status"] != "applied" else {"status": "applied" if r["applied"] else "stale"}
+    if not payload:
+        return _rpc(uri, "select public.finalize_group_snapshot(%s::uuid,'b1',%s::bigint,%s::jsonb)", (T, seq, "[]"))
+    for i in range(0, len(payload), chunk):
+        r = _rpc(uri, "select public.apply_group_chunk(%s::uuid,'b1',%s::bigint,'i',%s::jsonb)", (T, seq, json.dumps(payload[i:i + chunk])))
+        if r["status"] != "applied":
+            return r
+    return _rpc(uri, "select public.finalize_group_snapshot(%s::uuid,'b1',%s::bigint,%s::jsonb)", (T, seq, json.dumps([g["jid"] for g in payload])))
 
 
 def grp(jid, *members, name=None):
@@ -137,7 +153,7 @@ def test_ahead_within_limit_can_outrank_a_real_newer_snapshot_documented_bound(d
 
 def test_grants_only_service_role(dsn):
     con = psycopg2.connect(dsn); con.autocommit = True; cur = con.cursor()
-    for fn in ("apply_group_directory_snapshot(uuid,text,bigint,text,jsonb)", "apply_group_event(uuid,text,bigint,text,jsonb)", "_apply_group_row(uuid,text,bigint,text,jsonb)"):
+    for fn in ("apply_group_chunk(uuid,text,bigint,text,jsonb)", "finalize_group_snapshot(uuid,text,bigint,jsonb)", "_apply_group_row(uuid,text,bigint,text,jsonb)"):
         cur.execute("select has_function_privilege('anon', %s, 'execute'), has_function_privilege('authenticated', %s, 'execute'), has_function_privilege('service_role', %s, 'execute')", (f"public.{fn}",) * 3)
         anon, auth, svc = cur.fetchone()
         assert not anon and not auth
@@ -156,3 +172,34 @@ def test_representative_volume(dsn):
     print(f"VOLUME first={first:.1f}s rerun={second:.1f}s members={n} payload_mb={len(json.dumps(groups))/1e6:.1f}")
     assert r["status"] == "applied" and r2["status"] == "applied" and n == 120000
     assert first < 60 and second < 60
+
+
+def test_failed_chunk_means_no_finalize_no_prune(dsn):
+    con = psycopg2.connect(dsn); cur = con.cursor()
+    cur.execute("select last_seq from group_snapshot_state"); last = cur.fetchone()[0]
+    cur.execute("select count(*) from whatsapp_conversations where conversation_type='group'"); n = cur.fetchone()[0]; con.close()
+    seq = NOW_NS() + 55 * 10**9
+    bad = [grp("ch1@g.us", "m1"), {"jid": "ch2@g.us", "participants": [{"member_jid": "x", "is_admin": "nope"}]}]
+    with pytest.raises(Exception):
+        _rpc(dsn, "select public.apply_group_chunk(%s::uuid,'b1',%s::bigint,'i',%s::jsonb)", (T, seq, json.dumps(bad)))
+    con = psycopg2.connect(dsn); cur = con.cursor()
+    cur.execute("select last_seq from group_snapshot_state"); assert cur.fetchone()[0] == last
+    cur.execute("select count(*) from whatsapp_conversations where conversation_type='group'"); assert cur.fetchone()[0] == n
+    con.close()
+
+
+def test_unchanged_members_do_not_fire_update_trigger(dsn):
+    con = psycopg2.connect(dsn); con.autocommit = True; cur = con.cursor()
+    cur.execute("create table if not exists trg_hits(n int)")
+    cur.execute("create or replace function count_hit() returns trigger language plpgsql as $$ begin insert into trg_hits values (1); return new; end $$")
+    cur.execute("drop trigger if exists t_hit on group_members")
+    cur.execute("create trigger t_hit before insert or update of member_jid, member_phone, display_name on group_members for each row execute function count_hit()")
+    seq = NOW_NS() + 56 * 10**9
+    g = [grp("trg@g.us", "t1", "t2", "t3")]
+    call(dsn, "apply_group_directory_snapshot", seq, g)
+    cur.execute("select count(*) from trg_hits"); first = cur.fetchone()[0]
+    call(dsn, "apply_group_directory_snapshot", seq + 1, g)
+    cur.execute("select count(*) from trg_hits"); second = cur.fetchone()[0]
+    cur.execute("drop trigger t_hit on group_members")
+    assert first >= 3 and second == first   # unchanged rows: zero extra trigger work (live trigger does contact lookups per row)
+    con.close()
