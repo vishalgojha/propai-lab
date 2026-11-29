@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-11-29.1`
+Contract revision: `2026-11-29.2`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -198,3 +198,7 @@ Source-post contact scope: each API option is a whole original message, not a pa
 When a result is a broker's requirement or offer that the person may want to answer, offer a one-tap WhatsApp link. Draft the reply in the person's own voice, short and natural for a broker who may already know them, with no formal introduction or self-introduction unless their own style or relationship calls for it (ground this in their recent messages and memory; if unknown, keep it brief and plain). The person can edit it. Then call `POST /messages/{raw_message_id}/whatsapp-link` with `{"reply": "<the draft>"}`. It returns `whatsapp_link`, which opens WhatsApp to the poster with the poster's original message quoted first (each line prefixed with `> `) and the reply after it, exactly as shown in `prefilled_text`. Show the draft and the link together. The person reviews and taps Send in WhatsApp; PropAI and the assistant send nothing (`sent` is always false).
 
 Rules: only for a group message the key can already read; the number is the one already on that message and remains the poster's claim, not verified ownership; no link is built when the post has no usable phone number. A long original is cut with an ellipsis and `original_truncated=true`. Never edit the quoted words. State known mismatches in the reply (budget, size, area, missing facts) instead of hiding them, but do not ask the poster to repeat what the person already knows. Do not build links for numbers taken from other sources, and do not use this for bulk outreach: one link per message the person chose.
+
+## Submitting a post (private)
+
+A broker can ask their assistant to save one post they pasted, with `POST /posts` (scope `raw_messages:submit`, granted with write access, `confirmed: true` required). The post is stored privately in the broker's own workspace as `broker_submitted`. It is not WhatsApp capture and does not use group selection or group consent. Extraction is off: nothing is parsed, matched, shared or sent unless the broker asks separately. Poster name and phone are claims from the broker, not verified. Saving the same text twice returns the first record. `GET /posts` (scope `raw_messages:read`) lists the workspace's own submitted posts. Sharing a post with other brokers is not available yet; the assistant must not say it is.

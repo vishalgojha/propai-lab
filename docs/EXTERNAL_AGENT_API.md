@@ -177,6 +177,8 @@ Optional private CRM writes (only for a key with the matching write scope):
 | `POST /requirements` | Create a private buyer/tenant requirement | `requirements:write`; requires `raw_text` or `location_pref` |
 | `POST /standing-searches` | Create a private standing search | `standing_searches:write`; requires `confirmed:true` |
 | `POST /followups` | Create a private follow-up record | `followups:write`; never sends a message |
+| `POST /posts` | Save one pasted post privately in this workspace (`confirmed: true`); no extraction, no sharing | `raw_messages:submit` |
+| `GET /posts` | List this workspace's own submitted posts | `raw_messages:read` |
 
 These writes are tenant-scoped to the key, remain private CRM records, and do
 not become WhatsApp source evidence or public inventory. Send an

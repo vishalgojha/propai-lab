@@ -34,7 +34,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-11-29.1"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-11-29.2"
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
 EXTERNAL_AGENT_SCHEMA_REVISION = "external-v1"
 WRITE_SCOPES = {"inventory:write", "requirements:write"}
@@ -42,7 +42,8 @@ TOOL_READ_SCOPES = {
     "standing_searches:read", "automatch:read", "workspace:attention", "followups:read",
 }
 EXTRACTION_SCOPE = "raw_messages:extract"
-TOOL_WRITE_SCOPES = {"standing_searches:write", "followups:write"}
+SUBMIT_POST_SCOPE = "raw_messages:submit"
+TOOL_WRITE_SCOPES = {"standing_searches:write", "followups:write", SUBMIT_POST_SCOPE}
 RETIRED_EXTERNAL_SCOPES = {"raw_messages:dms"}
 DEFAULT_READ_SCOPES = {
     "inventory:read", "requirements:read", "matches:read", "raw_messages:read",
@@ -411,6 +412,7 @@ async def external_agent_capabilities(key: dict = Depends(external_auth)):
     write_operations = [
         ("create_inventory", "inventory:write"),
         ("create_requirement", "requirements:write"),
+        ("submit_raw_post", SUBMIT_POST_SCOPE),
     ]
     return {
         "contract": EXTERNAL_AGENT_CONTRACT_NAME,
@@ -739,6 +741,65 @@ async def external_raw_message_whatsapp_link(raw_message_id: int, body: WhatsApp
         raise HTTPException(400, "Choose one of the offered numbers")
     return {"raw_message_id": raw_message_id, "source": "raw_whatsapp_message",
             "full_message": f"GET /messages/{raw_message_id}", **out}
+
+
+class SubmittedPostCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    poster_name: str | None = Field(default=None, max_length=200)
+    poster_phone: str | None = Field(default=None, max_length=64)
+    note: str | None = Field(default=None, max_length=1000)
+    confirmed: bool = False
+
+
+@router.post("/posts")
+async def external_submit_post(body: SubmittedPostCreate, key: dict = Depends(external_auth)):
+    """Save one raw post the broker pasted to their own assistant. Private to this
+    workspace, no extraction, no sharing. Not WhatsApp capture."""
+    import submitted_posts as sp
+    _require_scope(key, SUBMIT_POST_SCOPE)
+    if not body.confirmed:
+        raise HTTPException(409, "Saving a post requires the broker's explicit confirmation")
+    tenant_id = str(key["tenant_id"])
+    try:
+        row = sp.build_row(tenant_id, body.text, poster_name=body.poster_name,
+                           poster_phone=body.poster_phone, note=body.note,
+                           key_label=str(key.get("label") or ""))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    existing = storage.client.table("raw_messages").select(
+        "id,sender,message,timestamp,raw_payload,extraction_suppressed"
+    ).eq("tenant_id", tenant_id).eq("source", sp.SUBMITTED_SOURCE).eq(
+        "message_hash", row["message_hash"]).limit(1).execute()
+    found = (existing.data or [None])[0] if existing else None
+    if found:
+        return {"ok": True, "idempotent_replay": True, "post": sp.public_post(found, include_text=False)}
+    audit_id = _write_audit_start(
+        key, "create", "raw_message_submitted",
+        {"text_length": len(row["message"]), "text_sha256": row["message_hash"]}, [])
+    try:
+        result = storage.client.table("raw_messages").insert(row).execute()
+    except Exception:
+        _write_audit_finish(audit_id, "failed", error_code="submitted_post_insert_failed")
+        raise HTTPException(503, "The post could not be saved")
+    saved = (result.data or [None])[0] if result else None
+    if not saved:
+        _write_audit_finish(audit_id, "failed", error_code="submitted_post_insert_empty")
+        raise HTTPException(503, "The post could not be saved")
+    _write_audit_finish(audit_id, "succeeded", entity_id=str(saved.get("id") or ""), result={"private": True})
+    return {"ok": True, "idempotent_replay": False, "post": sp.public_post({**row, **saved}, include_text=False)}
+
+
+@router.get("/posts")
+async def external_list_submitted_posts(limit: int = Query(20, ge=1, le=50), key: dict = Depends(external_auth)):
+    """The workspace's own submitted posts, newest first. Group capture rows are never returned here."""
+    import submitted_posts as sp
+    _require_scope(key, "raw_messages:read")
+    result = storage.client.table("raw_messages").select(
+        "id,sender,message,timestamp,raw_payload,extraction_suppressed"
+    ).eq("tenant_id", str(key["tenant_id"])).eq("source", sp.SUBMITTED_SOURCE).order(
+        "id", desc=True).limit(limit).execute()
+    rows = (result.data or []) if result else []
+    return {"posts": [sp.public_post(r) for r in rows], "count": len(rows), "private": True}
 
 
 @router.post("/messages/{raw_message_id}/extract")

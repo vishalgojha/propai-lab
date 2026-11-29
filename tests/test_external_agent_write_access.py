@@ -92,7 +92,7 @@ def test_write_access_default_grants_full_bundle(monkeypatch):
     client, result = _run_write_access(monkeypatch, external_agent.ApiKeyWriteAccessUpdate(enabled=True))
     assert set(result["scopes"]) == {
         "inventory:read", "requirements:read", "raw_messages:read",
-        "inventory:write", "requirements:write", "standing_searches:write", "followups:write",
+        "inventory:write", "requirements:write", "standing_searches:write", "followups:write", "raw_messages:submit",
     }
 
 
