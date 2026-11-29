@@ -209,7 +209,7 @@ test("raw message search is bounded and defaults to captured groups", () => {
   const result = normalizeRawMessageSearchInput({ tenantId: "tenant-1" });
   assert.equal(result.scope, "groups");
   assert.equal(result.limit, 25);
-  assert.equal(new Date(result.until).getTime() - new Date(result.since).getTime(), 7 * 24 * 60 * 60 * 1000);
+  assert.equal(new Date(result.until).getTime() - new Date(result.since).getTime(), 30 * 24 * 60 * 60 * 1000);
 });
 
 test("raw message search accepts an inclusive 90-calendar-day boundary", () => {

@@ -1722,9 +1722,9 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 
 - Requested outcome: Address ChatGPT MCP WhatsApp searches timing out while the equivalent Claude search succeeds.
 - Files/services changed: `apps/mcp/src/data.ts`, `apps/mcp/src/prompts.ts`, `apps/mcp/src/data.test.ts`, and this report. No tenant data or database schema was changed.
-- Behavior: Raw MCP message search now defaults to the last 7 days instead of 30; the client prompt explicitly tells assistants to use narrow exact terms, try a 2-day window before widening, and paginate. Explicit caller-provided windows remain supported up to the existing 90-day bound.
+- Behavior: Raw MCP message search keeps the required last-30-days default, but splits the database work into bounded 7-day windows, merges and deduplicates results by raw message ID, then applies global paging. The client prompt explains that broad searches are chunked and still encourages narrow exact terms. Explicit caller-provided windows remain supported up to the existing 90-day bound.
 - Verification performed: Source inspection confirmed the default and prompt paths; `git diff --check` passed. MCP `npm test` reached the build but is blocked by unrelated untracked client files importing missing `ClientGuest` and `CLIENT_MCP_TOOL_NAMES` exports. Independent task-verifier second pass: **PARTIAL** — the timeout-reduction change is source-verified, but live ChatGPT retry and a clean MCP build remain pending.
 - Deployment/push status: Pending commit and push; `mcp` requires redeployment. No deployment was performed for this fix yet.
-- Known limitations or failures: This reduces the default scan scope but does not yet add database query timing telemetry or duplicate-message collapsing. The existing full-text and tenant/time indexes were found in migrations.
+- Known limitations or failures: This reduces per-query scan scope but does not yet add database query timing telemetry or collapse duplicate posts with identical content. The existing full-text and tenant/time indexes were found in migrations.
 - Next action: Commit and push, redeploy `mcp`, then retry the same ChatGPT search; if it still times out, inspect the live query plan before adding more indexes.
 

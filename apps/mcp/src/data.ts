@@ -2345,7 +2345,7 @@ export function normalizeRawMessageSearchInput(input: RawMessageSearchInput) {
 
   const since = input.since
     ? new Date(input.since)
-    : new Date(until.getTime() - 7 * 24 * 60 * 60 * 1000);
+    : new Date(until.getTime() - 30 * 24 * 60 * 60 * 1000);
   if (Number.isNaN(since.getTime())) throw new Error("since must be a valid ISO date");
   if (since > until) throw new Error("since must be earlier than until");
   const sinceDay = Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), since.getUTCDate());
@@ -2371,34 +2371,56 @@ export function normalizeRawMessageSearchInput(input: RawMessageSearchInput) {
 /** Retrieve original WhatsApp evidence without exposing transport payload blobs. */
 export async function searchRawMessages(input: RawMessageSearchInput) {
   const normalized = normalizeRawMessageSearchInput(input);
-  let query = supabase
-    .from("raw_messages")
-    .select(RAW_MESSAGE_SEARCH_COLUMNS)
-    .eq("tenant_id", normalized.tenantId)
-    .gte("timestamp", normalized.since)
-    .lte("timestamp", normalized.until)
-    .order("timestamp", { ascending: false, nullsFirst: false })
-    .range(normalized.offset, normalized.offset + normalized.limit);
-
-  query = query.eq("is_group", true);
-  if (normalized.groupName) query = query.ilike("group_name", `%${normalized.groupName}%`);
-  if (normalized.sender) query = query.ilike("sender", `%${normalized.sender}%`);
-  if (normalized.query) {
-    query = query.textSearch("message", normalized.query, { type: "websearch", config: "english" });
+  const sinceMs = Date.parse(normalized.since);
+  const untilMs = Date.parse(normalized.until);
+  const windowMs = 7 * 24 * 60 * 60 * 1000;
+  const windows: Array<[number, number]> = [];
+  for (let end = untilMs; end > sinceMs; end = Math.max(sinceMs, end - windowMs)) {
+    windows.push([Math.max(sinceMs, end - windowMs), end]);
   }
 
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
+  // Keep each PostgREST full-text query bounded. This preserves the public
+  // 30-day search contract while avoiding one large tenant scan timing out.
+  const fetchLimit = Math.min(normalized.offset + normalized.limit + 1, 501);
+  const windowResults = await Promise.all(windows.map(async ([windowSince, windowUntil]) => {
+    let query = supabase
+      .from("raw_messages")
+      .select(RAW_MESSAGE_SEARCH_COLUMNS)
+      .eq("tenant_id", normalized.tenantId)
+      .gte("timestamp", new Date(windowSince).toISOString())
+      .lte("timestamp", new Date(windowUntil).toISOString())
+      .eq("is_group", true)
+      .order("timestamp", { ascending: false, nullsFirst: false })
+      .range(0, fetchLimit - 1);
 
-  const rows = ((data || []) as RawMessageSearchResult[]).map((row) => ({
-    ...row,
-    chat_jid: row.chat_jid || (row.is_group ? row.group_name : null),
+    if (normalized.groupName) query = query.ilike("group_name", `%${normalized.groupName}%`);
+    if (normalized.sender) query = query.ilike("sender", `%${normalized.sender}%`);
+    if (normalized.query) {
+      query = query.textSearch("message", normalized.query, { type: "websearch", config: "english" });
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    const rows = ((data || []) as RawMessageSearchResult[]).map((row) => ({
+      ...row,
+      chat_jid: row.chat_jid || (row.is_group ? row.group_name : null),
+    }));
+    return { rows, hasMore: rows.length === fetchLimit };
   }));
+
+  const byId = new Map<number, RawMessageSearchResult>();
+  for (const result of windowResults) {
+    for (const row of result.rows) byId.set(row.id, row);
+  }
+  const rows = sortRawMessageResults([...byId.values()]);
+  const items = rows.slice(normalized.offset, normalized.offset + normalized.limit);
   return {
     ...normalized,
-    items: rows.slice(0, normalized.limit),
-    has_more: rows.length > normalized.limit,
-    next_cursor: rows.length > normalized.limit ? String(normalized.offset + normalized.limit) : null,
+    items,
+    has_more: windowResults.some((result) => result.hasMore) || rows.length > normalized.offset + normalized.limit,
+    next_cursor: windowResults.some((result) => result.hasMore) || rows.length > normalized.offset + normalized.limit
+      ? String(normalized.offset + normalized.limit)
+      : null,
   };
 }
 
