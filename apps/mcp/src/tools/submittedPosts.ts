@@ -9,6 +9,10 @@ function textResponse(text: string, structured?: unknown) {
   return { content: [{ type: "text" as const, text }], structuredContent: structured as Record<string, unknown> | undefined };
 }
 
+function sharingEnabled() {
+  return String(process.env.BROKER_PROPERTY_CROSS_SEARCH_ENABLED || "").toLowerCase() === "true";
+}
+
 function scope(context: ToolContext) {
   const tenantId = String(context.user?.tenant_id || "").trim();
   if (!tenantId) throw new Error("Authenticated organization scope is required");
@@ -31,7 +35,7 @@ export function registerSubmittedPostTools(server: McpServer, context: ToolConte
     const s = scope(context);
     await logToolCall(s.brokerId, "raw_post_submit", { share: input.share, length: input.text.length }, s.tenantId);
     try {
-      const out = await submitPost(supabase as any, { tenantId: s.tenantId, actor: s.actor, text: input.text, posterName: input.poster_name, posterPhone: input.poster_phone, note: input.note, share: input.share, confirmed: input.confirmed, via: "mcp" });
+      const out = await submitPost(supabase as any, { tenantId: s.tenantId, actor: s.actor, text: input.text, posterName: input.poster_name, posterPhone: input.poster_phone, note: input.note, share: input.share, confirmed: input.confirmed, via: "mcp", sharingEnabled: sharingEnabled() });
       const where = out.post.share_scope === "brokers" ? "shared with other PropAI brokers" : "private to this workspace";
       const note = (out as any).share_failed ? " Sharing did not go through, so it is private. Try sharing again later." : "";
       return textResponse(`${out.idempotent_replay ? "Already saved" : "Saved"} as post ${out.post.id}, ${where}. Nothing was extracted or sent.${note}`, out);
@@ -58,7 +62,7 @@ export function registerSubmittedPostTools(server: McpServer, context: ToolConte
     const s = scope(context);
     await logToolCall(s.brokerId, "raw_post_share", { post_id: input.post_id, shared: input.shared }, s.tenantId);
     try {
-      const out = await changeShare(supabase as any, { tenantId: s.tenantId, actor: s.actor, postId: input.post_id, shared: input.shared, confirmed: input.confirmed });
+      const out = await changeShare(supabase as any, { tenantId: s.tenantId, actor: s.actor, postId: input.post_id, shared: input.shared, confirmed: input.confirmed, sharingEnabled: sharingEnabled() });
       return textResponse(out.share_scope === "brokers" ? `Post ${out.post_id} is now shared with other PropAI brokers.` : `Post ${out.post_id} is private again.`, out);
     } catch (e) {
       return textResponse(`Not changed: ${(e as Error).message}`, { ok: false });

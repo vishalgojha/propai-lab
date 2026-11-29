@@ -79,7 +79,7 @@ async function setShare(db: Db, tenantId: string, actor: string, rawId: number, 
   if (error) throw new Error(error.message);
 }
 
-export async function submitPost(db: Db, input: { tenantId: string; actor: string; text: string; posterName?: string; posterPhone?: string; note?: string; share: "private" | "brokers"; confirmed: boolean; via?: string }) {
+export async function submitPost(db: Db, input: { tenantId: string; actor: string; text: string; posterName?: string; posterPhone?: string; note?: string; share: "private" | "brokers"; confirmed: boolean; via?: string; sharingEnabled?: boolean }) {
   if (!input.tenantId) throw new Error("Tenant scope is required");
   if (!input.confirmed) throw new Error("Saving a post requires the broker's explicit confirmation");
   const row = buildSubmittedRow(input.tenantId, input.text, { posterName: input.posterName, posterPhone: input.posterPhone, note: input.note, via: input.via });
@@ -91,6 +91,8 @@ export async function submitPost(db: Db, input: { tenantId: string; actor: strin
     const shared = (await sharedIds(db, input.tenantId, [Number(found.data.id)])).has(Number(found.data.id));
     return { ok: true, idempotent_replay: true, post: publicPost(found.data, shared, false) };
   }
+  // Same gate as the REST API: fail before saving anything if sharing cannot take effect.
+  if (input.share === "brokers" && !input.sharingEnabled) throw new Error("Sharing with other brokers is not enabled");
   const ins = await db.from("raw_messages").insert(row).select(cols).single();
   if (ins.error || !ins.data) throw new Error(ins.error?.message || "The post could not be saved");
   let shared = false;
@@ -114,8 +116,10 @@ export async function listPosts(db: Db, input: { tenantId: string; limit?: numbe
   return { posts: rows.map((r: any) => publicPost(r, shared.has(Number(r.id)))), count: rows.length };
 }
 
-export async function changeShare(db: Db, input: { tenantId: string; actor: string; postId: number; shared: boolean; confirmed: boolean }) {
+export async function changeShare(db: Db, input: { tenantId: string; actor: string; postId: number; shared: boolean; confirmed: boolean; sharingEnabled?: boolean }) {
   if (!input.confirmed) throw new Error("Changing who can see a post requires the broker's explicit confirmation");
+  // Turning sharing on needs the shared-search feature; ending a share is always allowed.
+  if (input.shared && !input.sharingEnabled) throw new Error("Sharing with other brokers is not enabled");
   const { data, error } = await db.from("raw_messages").select("id").eq("tenant_id", input.tenantId).eq("source", SUBMITTED_SOURCE).eq("id", input.postId).limit(1).maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error("Submitted post not found in this workspace");

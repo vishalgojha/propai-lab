@@ -110,7 +110,7 @@ def result_item(row, key):
         "verified_inventory": False,
     }
     if row.get("_submitted"):
-        result["provenance"] = "Posted by a PropAI broker through their assistant and shared with other brokers. Not a WhatsApp group message. The poster's identity is not provided, and numbers in the text stay hidden unless the broker confirms interest in this option."
+        result["provenance"] = "Posted by a PropAI broker through their assistant and shared with other brokers. Not a WhatsApp group message. The poster's identity is not provided and numbers in the text stay hidden. Contact details are not available for these posts."
     # Missing/unknown grant metadata always retains the existing masked policy.
     if row.get("automatic_contacts") is True:
         result["contact_policy"] = "source_opted_in_automatic"
@@ -384,6 +384,9 @@ async def contact_for_agent(body: ContactRequest, key: dict = Depends(market_key
     rows = await rpc("broker_market_get_with_contacts", {"p_raw_id": value["id"]}) or []
     if not rows or source_hash(rows[0]) != value.get("hash"):
         raise HTTPException(404, "This option is no longer available")
+    if (await label_provenance(rows[:1]))[0].get("_submitted"):
+        # A submitted post has no source contact grant and its poster never agreed to contact disclosure.
+        raise HTTPException(403, "Contact details are not available for broker-submitted shared posts")
     if rows[0].get("automatic_contacts") is True:
         contacts = result_item(rows[0], key)["contacts"]
         out = {"contacts": contacts, "contact_scope": "source_post",

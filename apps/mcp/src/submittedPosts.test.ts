@@ -56,28 +56,42 @@ test("needs confirmation; default save is private with no share call; repeat is 
   assert.equal(db.rows.length, 0);
   const out: any = await submitPost(db, base);
   assert.equal(out.post.share_scope, "private"); assert.equal(db.rpcs.length, 0); assert.equal("text" in out.post, false);
-  const again: any = await submitPost(db, { ...base, share: "brokers" });
+  const again: any = await submitPost(db, { ...base, share: "brokers", sharingEnabled: true });
   assert.equal(again.idempotent_replay, true); assert.equal(again.post.share_scope, "private"); assert.equal(db.rows.length, 1); assert.equal(db.rpcs.length, 0);
 });
 
 test("share=brokers records a per-post share; failure leaves it private and says so", async () => {
   const db = fakeDb();
-  const out: any = await submitPost(db, { ...base, share: "brokers" });
+  const out: any = await submitPost(db, { ...base, share: "brokers", sharingEnabled: true });
   assert.equal(out.post.share_scope, "brokers");
   assert.deepEqual(db.rpcs[0][1], { p_tenant: "t1", p_raw: 501, p_actor: "u1", p_version: "broker-submitted-post-share-v1", p_shared: true });
-  const bad: any = await submitPost(fakeDb(true), { ...base, share: "brokers" });
+  const bad: any = await submitPost(fakeDb(true), { ...base, share: "brokers", sharingEnabled: true });
   assert.equal(bad.share_failed, true); assert.equal(bad.post.share_scope, "private");
 });
 
 test("change share needs confirmation and an own-workspace post; list shows state and filters", async () => {
   const db = fakeDb();
-  await submitPost(db, { ...base, share: "brokers" });
+  await submitPost(db, { ...base, share: "brokers", sharingEnabled: true });
   await assert.rejects(changeShare(db, { tenantId: "t1", actor: "u1", postId: 501, shared: false, confirmed: false }));
-  await assert.rejects(changeShare(db, { tenantId: "t2", actor: "u9", postId: 501, shared: true, confirmed: true }));
+  await assert.rejects(changeShare(db, { tenantId: "t2", actor: "u9", postId: 501, shared: true, confirmed: true, sharingEnabled: true }));
   assert.equal(((await listPosts(db, { tenantId: "t1" })) as any).posts[0].share_scope, "brokers");
   await changeShare(db, { tenantId: "t1", actor: "u1", postId: 501, shared: false, confirmed: true });
   assert.equal(((await listPosts(db, { tenantId: "t1" })) as any).posts[0].share_scope, "private");
   assert.equal((await listPosts(db, { tenantId: "t1", q: "bandra" })).count, 1);
   assert.equal((await listPosts(db, { tenantId: "t1", q: "zzzz" })).count, 0);
   assert.equal((await listPosts(db, { tenantId: "t2" })).count, 0);
+});
+
+test("sharing needs the shared-search feature, same as the REST API; ending a share never does", async () => {
+  const off = fakeDb();
+  await assert.rejects(submitPost(off, { ...base, share: "brokers" }), /not enabled/);
+  assert.equal(off.rows.length, 0); assert.equal(off.rpcs.length, 0);
+  const priv: any = await submitPost(off, base);
+  assert.equal(priv.post.share_scope, "private");
+  await assert.rejects(changeShare(off, { tenantId: "t1", actor: "u1", postId: 501, shared: true, confirmed: true }), /not enabled/);
+  assert.equal(off.rpcs.length, 0);
+  const on = fakeDb();
+  await submitPost(on, { ...base, share: "brokers", sharingEnabled: true });
+  const ended: any = await changeShare(on, { tenantId: "t1", actor: "u1", postId: 501, shared: false, confirmed: true });
+  assert.equal(ended.share_scope, "private");
 });

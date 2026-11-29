@@ -216,3 +216,43 @@ def test_market_result_labels_submitted_posts(db, monkeypatch):
     db.rows.append({"id": 8, "tenant_id": "t9", "source": "WHATSAPP", "message": "y"})
     rows = run(broker_market.label_provenance([{"raw_id": 7}, {"raw_id": 8}]))
     assert rows[0]["_submitted"] is True and rows[1]["_submitted"] is False
+
+
+def test_contact_route_refuses_shared_submitted_posts_and_keeps_group_policy(monkeypatch):
+    import asyncio
+    from fastapi import HTTPException
+    from routers import broker_market as market
+
+    row = {"raw_id": 7, "body": "2BHK Bandra, call 98765 43210", "posted_at": "2026-11-29T00:00:00Z",
+           "sender_phone": None, "sender_jid": None, "automatic_contacts": False}
+
+    async def no_rate(*a, **k):
+        return None
+
+    async def fake_rpc(*a, **k):
+        return [dict(row)]
+
+    monkeypatch.setattr(market, "rate", no_rate)
+    monkeypatch.setattr(market, "rpc", fake_rpc)
+    monkeypatch.setattr(market, "reference", lambda *a, **k: {"id": 7, "hash": market.source_hash(row)})
+    body = market.ContactRequest(option="x" * 40, broker_confirmed_this_option=True, broker_interest_quote="2BHK Bandra")
+
+    async def submitted(rows):
+        for r in rows:
+            r["_submitted"] = True
+        return rows
+
+    async def group(rows):
+        for r in rows:
+            r["_submitted"] = False
+        return rows
+
+    monkeypatch.setattr(market, "label_provenance", submitted)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(market.contact_for_agent(body, {"tenant_id": "t", "id": "k"}))
+    assert exc.value.status_code == 403
+
+    # Group posts keep the existing interest-gated policy unchanged.
+    monkeypatch.setattr(market, "label_provenance", group)
+    out = asyncio.run(market.contact_for_agent(body, {"tenant_id": "t", "id": "k"}))
+    assert out["phone"] == "+919876543210"

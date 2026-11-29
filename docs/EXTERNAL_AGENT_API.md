@@ -181,6 +181,8 @@ Optional private CRM writes (only for a key with the matching write scope):
 | `PUT /posts/{id}/share` | Share or unshare one submitted post (`shared`, `confirmed: true`) | `raw_messages:submit` |
 | `GET /posts` | List this workspace's own submitted posts, with private or shared state; optional `q` | `raw_messages:read` |
 
+Sharing a submitted post needs the shared-search feature (`BROKER_PROPERTY_CROSS_SEARCH_ENABLED`) on the service handling the request, on both REST and MCP; while it is off, sharing is refused before anything is saved and ending a share always works. Shared submitted posts show hidden numbers in search and offer no contact route: the poster gave no contact consent, and `POST /market/contact` refuses them.
+
 These writes are tenant-scoped to the key, remain private CRM records, and do
 not become WhatsApp source evidence or public inventory. Send an
 `Idempotency-Key` with inventory requests when the caller may retry. Ads,
