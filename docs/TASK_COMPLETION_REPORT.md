@@ -1680,3 +1680,12 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: Accounts without an auth phone, signup metadata phone, or active owner membership still correctly show “Not recorded.”
 - Next action: Deploy the API and dashboard, refresh `/admin/users`, and verify the affected accounts display their stored signup/workspace phone source.
 
+### Remove broker direct-message capture (2026-11-29)
+
+- Requested outcome: Remove the optional “Broker direct messages” capture feature.
+- Files/services changed: Removed the connections UI component and frontend API helpers; removed the FastAPI DM-capture endpoints; removed the WhatsMeow DM-capture gate and its obsolete tests; made ordinary direct messages fail closed before raw persistence; updated `docs/PRODUCT.md` and `architecture.md`; added the retained broadcast-routing helper needed by the ingestor.
+- Verification performed: Targeted Go tests for direct-message rejection and broadcast routing passed; Python syntax check passed; `git diff --check` passed; repository-local task-verifier second pass: **PASS**. Impeccable detector ran once and reported two pre-existing gray-on-color warnings in `frontend/src/app/connections/page.tsx`. Full Go tests remain blocked by pre-existing PostgreSQL/socket tests; frontend lint is blocked by the missing `react-hooks` ESLint plugin, and TypeScript has unrelated existing errors.
+- Deployment/push status: Pending commit and push. `propai-lab:main-app`, `api`, and `ingestor` require redeployment to publish the removal; no deployment was performed.
+- Known limitations or failures: Existing database migration/table artifacts for historical DM designations remain for compatibility and cleanup; they are no longer exposed or honored by the application. Production behavior is not verified until the affected services are redeployed.
+- Next action: Commit and push this change, then redeploy `propai-lab:main-app`, `api`, and `ingestor` when authorized.
+

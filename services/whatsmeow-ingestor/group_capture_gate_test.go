@@ -293,9 +293,8 @@ func TestInsertRawMessagePersistsConsentedSelectedGroup(t *testing.T) {
 }
 
 func TestInsertRawMessageStillRejectsDirectMessages(t *testing.T) {
-	// Undesignated direct messages are now skipped silently (opt-in DM
-	// capture: the sender gate fails closed on the lookup error). Only the
-	// tenant lookup runs; no insert is attempted.
+	// Direct messages are skipped before persistence. Only the tenant lookup
+	// runs; no DM consent lookup or insert is attempted.
 	useTestConsentVersion(t)
 	db, mock, err := sqlmock.New()
 	if err != nil {
@@ -305,8 +304,7 @@ func TestInsertRawMessageStillRejectsDirectMessages(t *testing.T) {
 	sm := &SessionManager{db: db}
 
 	expectTenantLookup(mock, "broker-gate-dm")
-	// No DM-gate expectation: the sqlmock lookup error must fail the gate
-	// closed, and any write to raw_messages fails this test.
+	// No DM-gate expectation: any write to raw_messages fails this test.
 
 	rawID, duplicate, err := sm.insertRawMessage("broker-gate-dm", captureTestPayload("919999999999@s.whatsapp.net"))
 	if err != nil {

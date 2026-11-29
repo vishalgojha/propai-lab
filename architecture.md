@@ -157,11 +157,10 @@ The isolated WhatsMeow ingestor captures raw WhatsApp events and sends them to
 the FastAPI ingestion boundary. Raw messages retain tenant, group, sender,
 timestamp, and source evidence. Group selection, opt-out, pause, and stop
 controls decide whether a raw message is eligible for extraction; eligibility
-does not delete historical evidence. The workspace raw archive exposes group
-messages and one-to-one messages in separate tenant-scoped views. Direct
-messages are eligible on the owner's primary connection, but only after the
-same deterministic property-signal keyword and market-locality gates as group
-messages. Secondary connections remain raw-only. Before any model call, the
+does not delete historical evidence. The workspace raw archive exposes
+tenant-scoped group messages; ordinary one-to-one messages are rejected before
+raw persistence. Private broker inventory uses the authenticated Instinct/MCP
+write paths. Secondary connections remain raw-only. Before any model call, the
 extraction worker applies those gates. Main entry points are
 `services/whatsmeow-ingestor/`, `routers/infra.py`, `routers/whatsapp_sync.py`,
 and `routers/whatsapp_group_controls.py`.

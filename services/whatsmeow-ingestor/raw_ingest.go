@@ -226,7 +226,6 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 		}
 	}
 	isGroup := strings.HasSuffix(groupJID, "@g.us")
-	dmPhone := ""
 	if isGroup {
 		// Selection-before-capture: persist only groups the broker explicitly
 		// selected. Covers both live messages and history sync because every
@@ -235,23 +234,9 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 			return 0, false, nil
 		}
 	} else {
-		// Opt-in broker DM capture. Broadcast lists arrive as ordinary DMs
-		// (there is no protocol broadcast marker), so capture is allowed only
-		// for senders the owner explicitly designated, and only incoming
-		// messages: the owner's own replies are never captured.
-		if !strings.HasSuffix(groupJID, "@s.whatsapp.net") && !strings.HasSuffix(groupJID, "@lid") {
-			return 0, false, fmt.Errorf("direct-message ingestion disabled")
-		}
-		if fromMe, _ := key["fromMe"].(bool); fromMe {
-			return 0, false, nil
-		}
-		dmPhone = normalizeDMPhone(groupJID)
-		if strings.HasSuffix(groupJID, "@lid") {
-			dmPhone = normalizeDMPhone(resolveLIDPhone(sm.db, groupJID))
-		}
-		if dmPhone == "" || !sm.brokerDMCaptureAllowed(brokerID, dmPhone) {
-			return 0, false, nil
-		}
+		// Ordinary direct messages are intentionally never persisted. Private
+		// broker inventory belongs in the authenticated Instinct/MCP write paths.
+		return 0, false, nil
 	}
 
 	senderJID := ""
@@ -281,17 +266,8 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 	if senderPhone == "" {
 		senderPhone = resolveLIDPhone(sm.db, senderJID)
 	}
-	if senderPhone == "" && !isGroup {
-		senderPhone = dmPhone
-	}
 
 	msgText := extractMessageText(msg)
-	// Content gate for designated-sender DMs: only messages that look like
-	// property listings are persisted; personal chatter from the same sender
-	// is dropped here, before storage.
-	if !isGroup && !looksLikePropertyListing(msgText) {
-		return 0, false, nil
-	}
 	msgType := extractMessageType(nil)
 	if mt, ok := data["message_type"].(string); ok && mt != "" {
 		msgType = mt

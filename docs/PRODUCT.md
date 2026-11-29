@@ -42,7 +42,7 @@ requirements, listings, broker identities, and matches.
 
 PropAI is a brokerage operating system for the owner's WhatsApp-led property
 business. It captures live messages from the primary connected WhatsApp
-account's groups and direct chats, structures eligible property information,
+account's confirmed groups, structures eligible property information,
 and turns it into searchable public inventory, buyer
 requirements, matches, follow-ups, and deals.
 
