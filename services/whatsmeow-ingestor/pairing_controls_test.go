@@ -109,3 +109,35 @@ func TestCustomCodePairScopedNoCrossCombination(t *testing.T) {
 		t.Fatal("legacy lists must not widen when pairs are set")
 	}
 }
+
+func TestAdmissionSingleFlightAndLimits(t *testing.T) {
+	a := &admissionState{pending: map[string]admissionPending{}, byNumber: map[string][]time.Time{}, byBroker: map[string][]time.Time{}}
+	now := time.Now()
+	if ok, _, _ := a.admit("bA", "+91 90000 00001", now); !ok {
+		t.Fatal("first request admitted")
+	}
+	if ok, st, _ := a.admit("bB", "919000000001", now.Add(time.Second)); ok || st != 409 {
+		t.Fatalf("other broker same number must be refused 409, got ok=%v st=%d", ok, st)
+	}
+	if ok, _, _ := a.admit("bA", "919000000001", now.Add(2*time.Second)); !ok {
+		t.Fatal("same broker retry is the same request")
+	}
+	if ok, _, _ := a.admit("bB", "919000000001", now.Add(4*time.Minute)); !ok {
+		t.Fatal("pending expires")
+	}
+	a.release("bB", "919000000001")
+	if ok, _, _ := a.admit("bC", "919000000001", now.Add(4*time.Minute+time.Second)); !ok {
+		t.Fatal("released number is free")
+	}
+	a.release("bC", "919000000001")
+	if ok, st, _ := a.admit("bD", "919000000001", now.Add(4*time.Minute+2*time.Second)); ok || st != 429 {
+		t.Fatalf("per-number limit (3 per window) must refuse 429, got ok=%v st=%d", ok, st)
+	}
+	for i := 0; i < 5; i++ {
+		a.admit("bZ", "91900000010"+string(rune('0'+i)), now.Add(time.Duration(i)*time.Second))
+		a.release("bZ", "91900000010"+string(rune('0'+i)))
+	}
+	if ok, st, _ := a.admit("bZ", "919000000200", now.Add(10*time.Second)); ok || st != 429 {
+		t.Fatalf("per-broker limit must refuse 429, got ok=%v st=%d", ok, st)
+	}
+}

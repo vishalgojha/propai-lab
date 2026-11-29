@@ -15,7 +15,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 import pairing_fixed_code
-import pairing_ownership_proof
 from storage import set_tenant_id, get_tenant_id
 from routers.common import (
     storage, require_user, get_tenant_context, _resolve_active_organization_id_async,
@@ -293,28 +292,12 @@ def _waba_signature_valid(body: bytes, signature: str | None) -> bool:
 
 
 
-def _observe_ownership_proofs(payload: dict) -> None:
-    """Read only one-time proof tokens from inbound text. Nothing else is kept."""
-    if not pairing_fixed_code.enabled():
-        return
-    try:
-        for entry in payload.get("entry", []):
-            for change in entry.get("changes", []):
-                for msg in (change.get("value") or {}).get("messages", []):
-                    if msg.get("type") == "text":
-                        pairing_ownership_proof.proofs.observe_inbound(
-                            sender=msg.get("from", ""), text=(msg.get("text") or {}).get("body", ""),
-                        )
-    except Exception as exc:  # never fail the webhook because of this
-        _logger.error("Ownership proof observation failed: %s", exc)
-
 @router.post("/api/business-api/webhook")
 async def business_api_webhook_receive(request: Request, x_hub_signature_256: str | None = Header(default=None)):
     body = await request.body()
     if not _waba_signature_valid(body, x_hub_signature_256):
         raise HTTPException(401, "Invalid WhatsApp webhook signature")
     payload = json.loads(body or b"{}")
-    _observe_ownership_proofs(payload)
     return await _process_business_api_webhook(payload)
 
 
@@ -335,7 +318,6 @@ async def whatsapp_cloud_webhook_receive(request: Request, x_hub_signature_256: 
     if not _waba_signature_valid(body, x_hub_signature_256):
         raise HTTPException(401, "Invalid WhatsApp webhook signature")
     payload = json.loads(body or b"{}")
-    _observe_ownership_proofs(payload)
     return await _process_business_api_webhook(payload)
 
 
@@ -948,6 +930,9 @@ async def _authorize_fixed_pairing_code(user: dict, org_id: str, phone_id: int, 
         )
     except Exception as exc:
         _logger.error("Fixed pairing code number lookup failed: %s", exc)
+    # Per-number single-flight and rate limits are enforced by the ingestor (a
+    # single process). The API runs several worker processes, so only the
+    # stateless checks below are authoritative here.
     try:
         pairing_fixed_code.controls.authorize(
             user_id=user.get("id"), org_id=org_id, broker_id=broker_id,
@@ -955,36 +940,8 @@ async def _authorize_fixed_pairing_code(user: dict, org_id: str, phone_id: int, 
         )
     except pairing_fixed_code.FixedCodeRefused as refused:
         raise HTTPException(refused.status, refused.message) from refused
-    if not pairing_ownership_proof.proofs.consume(card_id=phone_id, phone=normalized_phone):
-        pairing_fixed_code.controls.release(normalized_phone)
-        raise HTTPException(
-            403,
-            "Prove this number first: send the one-time message from this phone to PropAI on WhatsApp, then request the code.",
-        )
     return True
 
-
-@router.post("/api/phones/{phone_id}/pair-code/proof")
-async def pair_code_ownership_proof(
-    phone_id: int,
-    body: dict,
-    user: dict = Depends(require_user),
-    tenant_id: str | None = Depends(get_tenant_context),
-):
-    if not pairing_fixed_code.enabled():
-        raise HTTPException(404, "Not available")
-    org_id = await _request_organization_id(user, tenant_id)
-    await _require_org_permission(user, org_id, "manage_whatsapp")
-    await _scoped_phone(phone_id, org_id)
-    normalized_phone = _normalized_whatsapp_phone(str(body.get("phone", "")).strip())
-    business_number = pairing_fixed_code.digits(os.getenv("WABA_PHONE_NUMBER", ""))
-    if not normalized_phone or not business_number:
-        raise HTTPException(400, "Enter a valid WhatsApp phone number with country code")
-    token = pairing_ownership_proof.proofs.issue(
-        card_id=phone_id, org_id=org_id, user_id=user.get("id"), phone=normalized_phone,
-    )
-    return {"ok": True, "token": token, "expires_in": pairing_ownership_proof.TOKEN_TTL_SECONDS,
-            "send_to": f"+{business_number}", "link": f"https://wa.me/{business_number}?text={token}"}
 
 @router.post("/api/phones/{phone_id}/pair-code")
 async def pair_code_phone(

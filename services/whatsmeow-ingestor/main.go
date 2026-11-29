@@ -1209,6 +1209,7 @@ func (sm *SessionManager) handleEvent(s *BrokerSession, evt interface{}) {
 			}()
 			return
 		}
+		pairingAdmission.release(s.brokerID, phone)
 		displayName := v.BusinessName
 		if displayName == "" {
 			displayName = s.client.Store.PushName
@@ -2674,7 +2675,12 @@ func (sm *SessionManager) pairCodeStartHandler(w http.ResponseWriter, r *http.Re
 		json.NewEncoder(w).Encode(map[string]string{"error": "invalid phone number"})
 		return
 	}
-	if r.Header.Get("X-Pairing-Fixed-Code") == "1" {
+	if r.Header.Get("X-Pairing-Fixed-Code") == "1" && apiControlledFixedCodeEnabled() {
+		if ok, status, msg := pairingAdmission.admit(brokerID, phone, time.Now()); !ok {
+			w.WriteHeader(status)
+			json.NewEncoder(w).Encode(map[string]string{"error": msg})
+			return
+		}
 		grantFixedCode(brokerID, phone)
 	}
 	if _, ok := sm.startCodePairing(w, brokerID, phone); !ok {
