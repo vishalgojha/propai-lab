@@ -9,6 +9,7 @@ import { getProfile, saveProfile, getCurrentOrg, getPhones, getStats, isLiveWhat
 import { useAuth } from "@/lib/AuthProvider";
 import { getSupabase } from "@/lib/auth";
 import BrokerGroupInviteCard from "@/components/BrokerGroupInviteCard";
+import { AccountDangerZone } from "@/components/AccountDangerZone";
 
 const CITIES = [
   "Mumbai", "Delhi / NCR", "Bangalore", "Pune", "Hyderabad",
@@ -797,6 +798,7 @@ export function ProfilePage() {
             </section>
           </div>
         </form>
+        <AccountDangerZone />
       </main>
     </div>
   );
