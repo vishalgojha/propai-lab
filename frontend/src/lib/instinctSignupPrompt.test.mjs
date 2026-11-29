@@ -23,3 +23,19 @@ test("signup WhatsApp URL is derived from the prompt, not hand-copied", () => {
 test("old ambiguous wording is gone", () => {
   assert.ok(!src.includes("never guess. Do not put my password in chat"));
 });
+
+test("signup prompt points the assistant at the guide and broker knowledge", () => {
+  for (const phrase of [
+    "https://api.propai.live/api/external/v1/docs",
+    "https://api.propai.live/api/external/v1/knowledge",
+    "search areas and their pockets",
+    "combine reposts of the same flat without losing broker numbers or conflicting quotes",
+    "separate leads worth checking from confirmed client-ready options",
+    "not proof of current availability",
+    "Keep each broker's private information out of examples shared with others",
+  ]) assert.ok(src.includes(phrase), phrase);
+});
+
+test("signup prompt makes no blanket privacy claim", () => {
+  assert.ok(!/no private chats|only chosen groups|never reads/i.test(src));
+});
