@@ -64,8 +64,16 @@ class Deps:
     remove_membership: Callable[[str, str], None]         # (org_id, user_id)
     delete_profile: Callable[[str], None]
     delete_auth_user: Callable[[str], None]
+    other_active_members: Callable[[str, str], int] = lambda org, uid: 0  # live re-check (org, caller) -> count
     detach_profiles: Callable[[str], None] = lambda org: None  # user_profiles.tenant_id -> NULL (NO ACTION FK to organizations)
     log: list = field(default_factory=list)
+
+
+def _recheck_members(d: "Deps", org: str, receipt: dict) -> None:
+    """Ownership/membership can change after the preview. Never delete a workspace someone else just joined."""
+    if d.other_active_members(org, d.user_id) > 0:
+        raise DeletionError(409, "transfer_required",
+                            "Someone joined this workspace while deleting. Transfer ownership first. Your login was kept.", receipt)
 
 
 def run_account_deletion(d: Deps, confirm: str) -> dict:
@@ -118,11 +126,21 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
             receipt["failed"] = [t for t, _ in pending]
             raise DeletionError(500, "purge_incomplete",
                                 "Some workspace data could not be deleted. Your login was kept; retry.", receipt)
+        _recheck_members(d, org, receipt)
         for conn in d.connections_by_org.get(org, []):
             for table in BROKER_TABLES:
                 d.purge_table(table, "broker_id", conn["broker_id"])
         for table in ("org_whatsapp_connections", "billing_subscriptions"):
             d.purge_table(table, "organization_id", org)
+        # Second sweep: rows written by in-flight ingestion between the first sweep and now.
+        for table, col in [(t, c) for t, cols in TABLES.items() if t not in EXCLUDED for c in cols]:
+            try:
+                d.purge_table(table, col, org)
+            except Exception:
+                receipt["failed"] = [table]
+                raise DeletionError(500, "purge_incomplete",
+                                    "Some workspace data could not be deleted. Your login was kept; retry.", receipt)
+        _recheck_members(d, org, receipt)
         d.detach_profiles(org)  # profiles.tenant_id is a NO ACTION FK: it would block the org delete
         d.delete_org(org)
         receipt["workspaces_deleted"].append(org)

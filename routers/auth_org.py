@@ -391,11 +391,17 @@ def _build_account_deletion_deps(user_id: str):
         return res[0] if res and res[0].get("razorpay_subscription_id") else None
 
     def cancel_subscription(sub_id):
+        # Razorpay docs: POST /v1/subscriptions/:id/cancel with cancel_at_cycle_end=false cancels immediately and
+        # the status becomes `cancelled` (cannot be reactivated). The docs do not mention refunds: none is promised.
         from routers.billing import _config
         key_id, key_secret = _config()
         r = httpx.post(f"https://api.razorpay.com/v1/subscriptions/{sub_id}/cancel",
-                       auth=(key_id, key_secret), json={"cancel_at_cycle_end": 0}, timeout=20)
-        return r.status_code == 200
+                       auth=(key_id, key_secret), json={"cancel_at_cycle_end": False}, timeout=20)
+        if r.status_code == 200:
+            return True
+        # A retry after an earlier partial run, or a state Razorpay refuses to cancel: re-read the real status.
+        g = httpx.get(f"https://api.razorpay.com/v1/subscriptions/{sub_id}", auth=(key_id, key_secret), timeout=20)
+        return g.status_code == 200 and (g.json() or {}).get("status") in {"cancelled", "completed", "expired"}
 
     def reset_whatsapp(broker_id):
         # /reset = remote logout + credential deletion (NOT /disconnect, which keeps credentials).
@@ -416,6 +422,10 @@ def _build_account_deletion_deps(user_id: str):
     def purge_table(table, col, org):
         c.table(table).delete().eq(col, org).execute()
 
+    def other_active_members(org, uid):
+        rows = c.table("organization_members").select("user_id").eq("organization_id", org).eq("is_active", True).execute().data or []
+        return len([r for r in rows if str(r.get("user_id")) != str(uid)])
+
     def detach_profiles(org):
         c.table("user_profiles").update({"tenant_id": None}).eq("tenant_id", org).execute()
 
@@ -430,13 +440,13 @@ def _build_account_deletion_deps(user_id: str):
 
     def delete_auth_user(uid):
         res = c._http.delete(f"{c._base_url}/auth/v1/admin/users/{uid}", timeout=20)
-        if res.status_code not in (200, 204, 404):
+        if res.status_code not in (200, 204, 404):  # 404 = already deleted (retry after a partial run)
             raise RuntimeError(f"auth user delete failed: {res.status_code}")
 
     return Deps(user_id=user_id, memberships=rows, members_by_org=members_by_org,
                 owner_role_ids={owner.get("id")} - {None}, connections_by_org=conns,
                 subscription_for_org=subscription_for_org, cancel_subscription=cancel_subscription,
-                reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, delete_org=delete_org,
+                reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, other_active_members=other_active_members, delete_org=delete_org,
                 remove_membership=remove_membership, delete_profile=delete_profile,
                 delete_auth_user=delete_auth_user)
 

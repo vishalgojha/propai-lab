@@ -139,3 +139,23 @@ def test_profiles_detached_before_org_delete():
     run_account_deletion(d, "DELETE")
     k = kinds(r)
     assert k.index("detach") < k.index("delete_org")
+
+
+def test_member_joining_mid_deletion_stops_before_org_delete():
+    r = Rec()
+    d = r.deps(SOLO, SOLO_MEMBERS)
+    d.other_active_members = lambda org, uid: 1
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.status == 409 and "delete_org" not in kinds(r) and "delete_auth" not in kinds(r)
+
+
+def test_second_sweep_runs_before_org_delete_and_failure_there_keeps_login():
+    r = Rec()
+    calls = {}
+    def fail_second(t, org):
+        calls[t] = calls.get(t, 0) + 1
+        return t == "raw_messages" and calls[t] >= 2
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(r.deps(SOLO, SOLO_MEMBERS, purge_fail=fail_second), "DELETE")
+    assert e.value.code == "purge_incomplete" and "delete_org" not in kinds(r) and "delete_auth" not in kinds(r)
