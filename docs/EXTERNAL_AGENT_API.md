@@ -263,15 +263,6 @@ GET /api/external/v1/messages/search?scope=groups&q=Andheri&limit=25
 X-API-Key: <value retrieved from PROPAI_API_KEY>
 ```
 
-term.
-
-Example group-message search:
-
-```http
-GET /api/external/v1/messages/search?scope=groups&q=Andheri&limit=25
-X-API-Key: <value retrieved from PROPAI_API_KEY>
-```
-
 Search returns at most 100 rows per page. Use `next_offset` to fetch the next
 page. The response's `scope` identifies which chat category was searched.
 
