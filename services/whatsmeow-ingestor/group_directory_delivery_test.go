@@ -1,0 +1,35 @@
+package main
+
+import (
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestFireWebhookResultReportsFailures(t *testing.T) {
+	prev := httpClient
+	defer func() { httpClient = prev }()
+	cases := []struct {
+		name string
+		rt   roundTripFunc
+		want bool
+	}{
+		{"2xx", func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("")), Header: http.Header{}}, nil
+		}, true},
+		{"non2xx", func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader("x")), Header: http.Header{}}, nil
+		}, false},
+		{"timeout", func(r *http.Request) (*http.Response, error) { return nil, errors.New("deadline exceeded") }, false},
+	}
+	for _, c := range cases {
+		httpClient = &http.Client{Transport: c.rt}
+		ok, size, _ := fireWebhookResult(map[string]interface{}{"event": "x"}, time.Second)
+		if ok != c.want || size == 0 {
+			t.Fatalf("%s: ok=%v size=%d", c.name, ok, size)
+		}
+	}
+}
