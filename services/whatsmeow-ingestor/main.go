@@ -1394,6 +1394,10 @@ func (sm *SessionManager) syncGroups(s *BrokerSession) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// Ordering stamp: wall-clock nanoseconds taken just before reading WhatsApp's
+	// state, so it stays comparable across restarts and producers (no counter
+	// that resets at boot). The API uses it to ignore stale snapshots.
+	snapshotSeq := time.Now().UnixNano()
 	groups, err := s.client.GetJoinedGroups(ctx)
 	if err != nil {
 		log.Printf("[broker %s] group directory sync failed: %v", s.brokerID, err)
@@ -1426,7 +1430,7 @@ func (sm *SessionManager) syncGroups(s *BrokerSession) bool {
 		})
 	}
 	delivered, size, took := fireWebhookResult(map[string]interface{}{
-		"event": "GROUPS_REFRESHED", "instance": instanceName, "groups": directory,
+		"event": "GROUPS_REFRESHED", "instance": instanceName, "groups": directory, "snapshot_seq": snapshotSeq,
 		"data": map[string]interface{}{"broker_id": s.brokerID},
 	}, 60*time.Second)
 	log.Printf("[broker %s] group directory delivery: groups=%d payload_bytes=%d took_ms=%d delivered=%v",
