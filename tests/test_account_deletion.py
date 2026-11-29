@@ -159,3 +159,34 @@ def test_second_sweep_runs_before_org_delete_and_failure_there_keeps_login():
     with pytest.raises(DeletionError) as e:
         run_account_deletion(r.deps(SOLO, SOLO_MEMBERS, purge_fail=fail_second), "DELETE")
     assert e.value.code == "purge_incomplete" and "delete_org" not in kinds(r) and "delete_auth" not in kinds(r)
+
+
+def test_atomic_path_dry_run_before_billing_and_reset_then_single_atomic_call():
+    r = Rec(); d = r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]},
+                          sub={"razorpay_subscription_id": "sub_1", "status": "active"})
+    d.atomic_delete = lambda org, b, j, dry: r.events.append(("atomic", org, tuple(b), tuple(j), dry))
+    d.device_jids_for = lambda b: (r.events.append(("jids", tuple(b))) or ["j1"])
+    run_account_deletion(d, "DELETE")
+    k = kinds(r)
+    assert k == ["atomic", "cancel", "jids", "reset", "atomic", "delete_profile", "delete_auth"]
+    assert r.events[0][-1] is True and r.events[4] == ("atomic", "o1", ("b1",), ("j1",), False)
+
+
+def test_atomic_dry_run_failure_stops_before_billing_and_reset():
+    r = Rec(); d = r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]},
+                          sub={"razorpay_subscription_id": "sub_1", "status": "active"})
+    def boom(org, b, j, dry): raise RuntimeError("user_references_remain")
+    d.atomic_delete = boom
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == "blocked_by_shared_records" and r.events == []
+
+
+def test_atomic_real_failure_keeps_login():
+    r = Rec(); d = r.deps(SOLO, SOLO_MEMBERS, conns={"o1": [{"id": 5, "broker_id": "b1"}]})
+    def real(org, b, j, dry):
+        if not dry: raise RuntimeError("atomic_failed")
+    d.atomic_delete = real
+    with pytest.raises(DeletionError) as e:
+        run_account_deletion(d, "DELETE")
+    assert e.value.code == "purge_incomplete" and "delete_auth" not in kinds(r) and "delete_profile" not in kinds(r)

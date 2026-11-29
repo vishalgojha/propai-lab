@@ -20,7 +20,7 @@ TABLES: dict[str, list[str]] = json.loads((pathlib.Path(__file__).parent / "acco
 # Never purged by the generic workspace purge; handled by an explicit step or not workspace data.
 EXCLUDED = {"organizations", "organization_members", "user_profiles", "org_whatsapp_connections", "billing_subscriptions"}
 # Live tables keyed only by broker_id (the WhatsApp connection id), purged per connection after the session reset.
-BROKER_TABLES = ["whatsapp_webhook_outbox", "broker_team_members"]
+BROKER_TABLES = ["whatsapp_webhook_outbox"]  # broker_team_members is keyed by brokers.id, handled in delete_workspace_atomic
 FRESH_AUTH_MAX_AGE_S = 300
 PURGE_PASSES = 4
 
@@ -66,6 +66,10 @@ class Deps:
     delete_auth_user: Callable[[str], None]
     other_active_members: Callable[[str, str], int] = lambda org, uid: 0  # live re-check (org, caller) -> count
     detach_profiles: Callable[[str], None] = lambda org: None  # user_profiles.tenant_id -> NULL (NO ACTION FK to organizations)
+    # Atomic path (needs the additive SQL function delete_workspace_atomic). (org, broker_ids, device_jids, dry_run) -> None;
+    # raises DeletionError-compatible RuntimeError(code) on transfer_required / user_references_remain / failure.
+    atomic_delete: Callable[[str, list, list, bool], None] | None = None
+    device_jids_for: Callable[[list], list] = lambda broker_ids: []
     log: list = field(default_factory=list)
 
 
@@ -74,6 +78,22 @@ def _recheck_members(d: "Deps", org: str, receipt: dict) -> None:
     if d.other_active_members(org, d.user_id) > 0:
         raise DeletionError(409, "transfer_required",
                             "Someone joined this workspace while deleting. Transfer ownership first. Your login was kept.", receipt)
+
+
+def _atomic_call(d: "Deps", org: str, bids: list, jids: list, dry: bool, receipt: dict) -> None:
+    try:
+        d.atomic_delete(org, bids, jids, dry)
+    except RuntimeError as e:
+        m = str(e)
+        if "transfer_required" in m:
+            raise DeletionError(409, "transfer_required",
+                                "Someone is a member of this workspace. Transfer ownership first. Nothing was deleted.", receipt)
+        if "user_references_remain" in m:
+            raise DeletionError(409, "blocked_by_shared_records",
+                                "Your account is linked to records in other workspaces that must be handled first. Nothing was deleted.", receipt)
+        if dry:
+            raise DeletionError(500, "preflight_failed", "Could not verify the deletion. Nothing was deleted.", receipt)
+        raise DeletionError(500, "purge_incomplete", "Workspace deletion did not complete and was rolled back. Your login was kept; retry.", receipt)
 
 
 def run_account_deletion(d: Deps, confirm: str) -> dict:
@@ -89,6 +109,12 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
     others = [e["organization_id"] for e in preview["memberships_removed_only"]]
     receipt: dict = {"workspaces_deleted": [], "memberships_removed": [], "whatsapp": [], "billing": [], "failed": []}
 
+    atomic = d.atomic_delete
+    if atomic:
+        # 0. Dry run of every database check BEFORE anything irreversible (billing cancel, WhatsApp reset).
+        for org in owned:
+            _atomic_call(d, org, [], [], True, receipt)
+
     # 1. Billing first: abort before anything destructive if a live subscription cannot be cancelled.
     for org in owned:
         sub = d.subscription_for_org(org)
@@ -97,6 +123,10 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
                 raise DeletionError(502, "billing_cancel_failed",
                                     "Could not cancel the paid subscription. Nothing was deleted.", receipt)
             receipt["billing"].append({"organization_id": org, "cancelled": True})
+    jids_by_org: dict = {}
+    if atomic:  # device JIDs must be read BEFORE /reset, which deletes the broker->device mapping
+        for org in owned:
+            jids_by_org[org] = d.device_jids_for([c["broker_id"] for c in d.connections_by_org.get(org, []) if c.get("broker_id")])
     # 2. WhatsApp: /reset (remote logout + credential deletion), NOT /disconnect (stop only, keeps credentials).
     for org in owned:
         for conn in d.connections_by_org.get(org, []):
@@ -107,7 +137,12 @@ def run_account_deletion(d: Deps, confirm: str) -> dict:
             receipt["whatsapp"].append({"organization_id": org, "broker_id": conn["broker_id"],
                                         "remote_unlink_confirmed": bool(r.get("whatsapp_unlinked"))})
     # 3. Workspace data, then workspace. Idempotent; retries tables that fail (FK order unknown).
-    for org in owned:
+    if atomic:
+        for org in owned:
+            bids = [c["broker_id"] for c in d.connections_by_org.get(org, []) if c.get("broker_id")]
+            _atomic_call(d, org, bids, jids_by_org.get(org, []), False, receipt)
+            receipt["workspaces_deleted"].append(org)
+    for org in ([] if atomic else owned):
         pending = [(t, col) for t, cols in TABLES.items() if t not in EXCLUDED for col in cols]
         for _ in range(PURGE_PASSES):
             still = []

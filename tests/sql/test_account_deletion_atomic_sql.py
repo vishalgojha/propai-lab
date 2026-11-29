@@ -1,0 +1,167 @@
+"""delete_workspace_atomic on a LOCAL scratch Postgres built from production schema metadata. Never touches production.
+Run: /tmp/pgv/bin/python -m pytest tests/sql/test_account_deletion_atomic_sql.py -q"""
+import json, pathlib, threading, uuid
+import pytest
+
+pgserver = pytest.importorskip("pgserver")
+psycopg2 = pytest.importorskip("psycopg2")
+import account_deletion as ad
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+FIX = ROOT / "tests/fixtures"
+LIVE, ORGFK = {}, {}
+for tok in (FIX / "live_schema_meta_20261130.txt").read_text().split():
+    p = tok.split("|")
+    if len(p) == 4:
+        LIVE[p[0]] = p[1].split(",") if p[1] else []
+        ORGFK[p[0]] = [x for x in p[2].split(",") if "->organizations:" in x]
+ACT = {"a": "NO ACTION", "c": "CASCADE", "n": "SET NULL", "r": "RESTRICT"}
+O1, O2, USER, OTHER = (str(uuid.uuid4()) for _ in range(4))
+DEV1, DEV2 = "111:5@s.whatsapp.net", "222:6@s.whatsapp.net"
+B1, B2 = "phone-aaa", "phone-bbb"
+
+
+def rid(*k):
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "/".join(k)))
+
+
+@pytest.fixture()
+def dsn(tmp_path_factory):
+    srv = pgserver.get_server(tmp_path_factory.mktemp("pg"))
+    uri = srv.get_uri()
+    c = psycopg2.connect(uri); c.autocommit = True
+    cur = c.cursor()
+    cur.execute("do $$ begin if not exists (select 1 from pg_roles where rolname='service_role') then create role service_role nologin; end if; if not exists (select 1 from pg_roles where rolname='anon') then create role anon nologin; end if; if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated nologin; end if; end $$")
+    cur.execute("create schema if not exists auth; create table auth.users(id uuid primary key)")
+    cur.execute("create table organizations(id uuid primary key)")
+    cur.execute("create table organization_members(id serial primary key, organization_id uuid not null references organizations(id), user_id uuid, is_active boolean default true)")
+    cur.execute("create table user_profiles(id uuid primary key, auth_user_id uuid, tenant_id uuid references organizations(id))")
+    for t, cols in ad.TABLES.items():
+        cur.execute(f'create table "{t}"(id uuid primary key, {", ".join(f"{x} uuid" for x in cols)})')
+    # tables used by the function that are outside the registry
+    cur.execute("""
+      create table org_whatsapp_connections(id uuid primary key, organization_id uuid, broker_id text);
+      create table billing_subscriptions(id uuid primary key, organization_id uuid);
+      create table whatsmeow_device(jid text primary key);
+      create table whatsmeow_contacts(our_jid text references whatsmeow_device(jid) on delete cascade, their_jid text);
+      create table whatsmeow_privacy_tokens(our_jid text, their_jid text);
+      create table broker_whatsapp_devices(whatsapp_connection_key text primary key, device_jid text);
+      create table broker_whatsapp_device_history(id serial primary key, whatsapp_connection_key text, device_jid text);
+      create table whatsapp_webhook_outbox(id serial primary key, broker_id text);
+      create table sync_jobs(id serial primary key, group_id text);
+      create table source_sync_jobs(id serial primary key, group_id text);
+      create table sync_checkpoints(id serial primary key, group_jid text);
+      create table jid_profiles(id serial primary key, jid_key text, last_message_id uuid);
+      create table broker_team_members(id serial primary key, broker_id uuid);
+      create table consent_like(id serial primary key, tenant_id uuid, confirmed_by uuid references auth.users(id));
+      insert into auth.users values ('%s');
+    """ % USER)
+    for t, cs in ORGFK.items():
+        for x in cs:
+            col, rest = x.split("->")
+            if t in ad.TABLES and col in ad.TABLES[t]:
+                cur.execute(f'alter table "{t}" add foreign key ("{col}") references organizations(id) on delete {ACT[rest.split(":")[1]]}')
+    cur.execute("alter table jid_profiles add foreign key (last_message_id) references raw_messages(id)")
+    cur.execute((ROOT / "supabase/migrations_draft/delete_workspace_atomic.sql").read_text())
+    for o, dev, b in ((O1, DEV1, B1), (O2, DEV2, B2)):
+        cur.execute("insert into organizations values (%s)", (o,))
+        for t, cols in ad.TABLES.items():
+            cur.execute(f'insert into "{t}"(id,{",".join(cols)}) values (%s,{",".join(["%s"]*len(cols))})', [rid(t, o)] + [o] * len(cols))
+        cur.execute("insert into org_whatsapp_connections values (%s,%s,%s)", (rid("c", o), o, b))
+        cur.execute("insert into billing_subscriptions values (%s,%s)", (rid("b", o), o))
+        cur.execute("insert into whatsmeow_device values (%s)", (dev,))
+        cur.execute("insert into whatsmeow_contacts values (%s,'x')", (dev,))
+        cur.execute("insert into whatsmeow_privacy_tokens values (%s,'x')", (dev,))
+        cur.execute("insert into broker_whatsapp_devices values (%s,%s)", (b, dev))
+        cur.execute("insert into broker_whatsapp_device_history(whatsapp_connection_key,device_jid) values (%s,%s)", (b, dev))
+        cur.execute("insert into whatsapp_webhook_outbox(broker_id) values (%s)", (b,))
+        cur.execute("insert into user_profiles values (%s,%s,%s)", (rid("u", o), USER if o == O1 else OTHER, o))
+    yield uri
+    c.close()
+
+
+def call(cur, dry=False):
+    cur.execute("select public.delete_workspace_atomic(%s,%s,%s::jsonb,%s,%s,%s)",
+                (O1, USER, json.dumps(ad.TABLES), [B1], [DEV1], dry))
+    return cur.fetchone()[0]
+
+
+def n(cur, sql, *a):
+    cur.execute(sql, a); return cur.fetchone()[0]
+
+
+def test_atomic_delete_scope_and_device_cleanup(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("insert into jid_profiles(jid_key,last_message_id) values ('shared-contact',%s)", (rid("raw_messages", O1),))
+    call(cur)
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 0
+    assert n(cur, "select count(*) from organizations where id=%s", O2) == 1
+    assert n(cur, "select count(*) from raw_messages where tenant_id=%s", O1) == 0
+    assert n(cur, "select count(*) from raw_messages where tenant_id=%s", O2) == 1
+    assert n(cur, "select count(*) from whatsmeow_device where jid=%s", DEV1) == 0
+    assert n(cur, "select count(*) from whatsmeow_contacts where our_jid=%s", DEV1) == 0      # cascade
+    assert n(cur, "select count(*) from whatsmeow_privacy_tokens where our_jid=%s", DEV1) == 0
+    assert n(cur, "select count(*) from whatsmeow_device where jid=%s", DEV2) == 1            # other workspace's device kept
+    assert n(cur, "select count(*) from whatsmeow_contacts where our_jid=%s", DEV2) == 1
+    assert n(cur, "select count(*) from broker_whatsapp_devices") == 1 and n(cur, "select count(*) from broker_whatsapp_device_history") == 1
+    assert n(cur, "select count(*) from whatsapp_webhook_outbox") == 1
+    assert n(cur, "select count(*) from jid_profiles where jid_key='shared-contact' and last_message_id is null") == 1  # kept, pointer cleared
+    assert n(cur, "select count(*) from user_profiles where tenant_id=%s", O2) == 1
+
+
+def test_any_unhandled_block_rolls_back_everything(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("create table blocker(id serial primary key, rm uuid references raw_messages(id))")   # unknown NO ACTION ref
+    cur.execute("insert into blocker(rm) values (%s)", (rid("raw_messages", O1),))
+    with pytest.raises(psycopg2.Error) as e:
+        call(cur)
+    assert "purge_incomplete" in str(e.value)
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1                    # nothing deleted
+    assert n(cur, "select count(*) from raw_messages where tenant_id=%s", O1) == 1
+    assert n(cur, "select count(*) from whatsmeow_device where jid=%s", DEV1) == 1
+    assert n(cur, "select count(*) from broker_whatsapp_devices where whatsapp_connection_key=%s", B1) == 1
+
+
+def test_transfer_required_and_user_reference_blockers_and_dry_run(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("insert into organization_members(organization_id,user_id) values (%s,%s)", (O1, str(uuid.uuid4())))
+    with pytest.raises(psycopg2.Error) as e:
+        call(cur, dry=True)
+    assert "transfer_required" in str(e.value)
+    cur.execute("delete from organization_members")
+    cur.execute("insert into consent_like(tenant_id,confirmed_by) values (%s,%s)", (O2, USER))   # user's row in ANOTHER workspace
+    cur.execute("alter table consent_like add foreign key (tenant_id) references organizations(id)")
+    with pytest.raises(psycopg2.Error) as e:
+        call(cur, dry=True)
+    assert "user_references_remain" in str(e.value) and "consent_like" in str(e.value)
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1                    # dry run changed nothing
+    cur.execute("delete from consent_like")
+    assert call(cur, dry=True)["ok"] is True and n(cur, "select count(*) from organizations where id=%s", O1) == 1
+
+
+def test_barrier_blocks_new_member_new_message_and_no_fk_writer_until_commit(dsn):
+    a = psycopg2.connect(dsn); a.autocommit = False; ca = a.cursor()
+    ca.execute("select public.delete_workspace_atomic(%s,%s,%s::jsonb,%s,%s,false)",
+               (O1, USER, json.dumps(ad.TABLES), [B1], [DEV1]))            # transaction left OPEN: locks held
+    res = {}
+    def attempt(name, sql, args):
+        b = psycopg2.connect(dsn); b.autocommit = True; cb = b.cursor()
+        cb.execute("set lock_timeout = '1500ms'")
+        try:
+            cb.execute(sql, args); res[name] = "inserted"
+        except psycopg2.Error as e:
+            res[name] = type(e).__name__ + ":" + str(e).splitlines()[0]
+        b.close()
+    cases = {
+        "member": ("insert into organization_members(organization_id,user_id) values (%s,%s)", (O1, str(uuid.uuid4()))),
+        "message": ("insert into raw_messages(id,tenant_id) values (%s,%s)", (str(uuid.uuid4()), O1)),
+        "no_fk_table": ("insert into commercial_rent_requirements(id,tenant_id) values (%s,%s)", (str(uuid.uuid4()), O1)),
+    }
+    ts = [threading.Thread(target=attempt, args=(k, *v)) for k, v in cases.items()]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    assert all("LockNotAvailable" in v for v in res.values()), res       # all blocked while the delete transaction is open
+    a.commit()
+    # after commit: FK writers fail (org gone). The no-FK table accepts a stale-org row, which is the documented residual.
+    for k in ("member", "message"):
+        attempt(k, *cases[k])
+        assert "ForeignKeyViolation" in res[k], res

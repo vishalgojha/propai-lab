@@ -422,6 +422,24 @@ def _build_account_deletion_deps(user_id: str):
     def purge_table(table, col, org):
         c.table(table).delete().eq(col, org).execute()
 
+    def device_jids_for(broker_ids):
+        if not broker_ids:
+            return []
+        rows = c.table("broker_whatsapp_devices").select("device_jid").in_("whatsapp_connection_key", broker_ids).execute().data or []
+        return [r["device_jid"] for r in rows if r.get("device_jid")]
+
+    def atomic_delete(org, broker_ids, device_jids, dry_run):
+        try:
+            c.rpc("delete_workspace_atomic", {"p_org": org, "p_user": user_id, "p_tables": TABLES,
+                                              "p_broker_ids": broker_ids, "p_device_jids": device_jids,
+                                              "p_dry_run": bool(dry_run)}).execute()
+        except Exception as e:  # surface only the stable code, never row data
+            msg = str(e)
+            for code in ("transfer_required", "user_references_remain"):
+                if code in msg:
+                    raise RuntimeError(code) from None
+            raise RuntimeError("atomic_failed") from None
+
     def other_active_members(org, uid):
         rows = c.table("organization_members").select("user_id").eq("organization_id", org).eq("is_active", True).execute().data or []
         return len([r for r in rows if str(r.get("user_id")) != str(uid)])
@@ -448,7 +466,9 @@ def _build_account_deletion_deps(user_id: str):
                 subscription_for_org=subscription_for_org, cancel_subscription=cancel_subscription,
                 reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, other_active_members=other_active_members, delete_org=delete_org,
                 remove_membership=remove_membership, delete_profile=delete_profile,
-                delete_auth_user=delete_auth_user)
+                delete_auth_user=delete_auth_user,
+                atomic_delete=atomic_delete if os.environ.get("PROPAI_ACCOUNT_DELETE_ATOMIC") == "1" else None,
+                device_jids_for=device_jids_for)
 
 
 @router.delete("/api/account")
