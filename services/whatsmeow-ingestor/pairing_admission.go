@@ -50,27 +50,32 @@ func recentHits(list []time.Time, now time.Time) []time.Time {
 // One open request per number across all brokers (atomic under the mutex);
 // the same broker repeating the same number is treated as the same request.
 func (a *admissionState) admit(brokerID, phone string, now time.Time) (bool, int, string) {
+	ok, status, _, msg := a.admitCoded(brokerID, phone, now)
+	return ok, status, msg
+}
+
+func (a *admissionState) admitCoded(brokerID, phone string, now time.Time) (bool, int, string, string) {
 	phone = digitsOnly(phone)
 	if brokerID == "" || phone == "" {
-		return false, http.StatusBadRequest, "missing broker or phone"
+		return false, http.StatusBadRequest, "pairing_bad_request", "missing broker or phone"
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if p, ok := a.pending[phone]; ok && now.Sub(p.at) < admissionPendingTTL {
 		if p.broker != brokerID {
-			return false, http.StatusConflict, "a pairing request for this number is already open; try again in a few minutes"
+			return false, http.StatusConflict, "pairing_number_busy", "a pairing request for this number is already open; try again in a few minutes"
 		}
-		return true, 0, "" // same request retried
+		return true, 0, "", "" // same request retried
 	}
 	a.byNumber[phone] = recentHits(a.byNumber[phone], now)
 	a.byBroker[brokerID] = recentHits(a.byBroker[brokerID], now)
 	if len(a.byNumber[phone]) >= admissionPerNumber || len(a.byBroker[brokerID]) >= admissionPerBroker {
-		return false, http.StatusTooManyRequests, "too many pairing requests; try again in a few minutes"
+		return false, http.StatusTooManyRequests, "pairing_rate_limited", "too many pairing requests; try again in a few minutes"
 	}
 	a.byNumber[phone] = append(a.byNumber[phone], now)
 	a.byBroker[brokerID] = append(a.byBroker[brokerID], now)
 	a.pending[phone] = admissionPending{broker: brokerID, at: now}
-	return true, 0, ""
+	return true, 0, "", ""
 }
 
 // release frees the number once its request finished or the device paired.

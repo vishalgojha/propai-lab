@@ -153,3 +153,13 @@ func pairedPhoneMatches(requested, paired string) bool {
 	}
 	return r == digitsOnly(paired)
 }
+
+// legacyFixedCodeApplies reports whether the env allowlist (legacy owner gate
+// or the pair-scoped list) would hand this broker and number the shared code.
+func legacyFixedCodeApplies(brokerID, phone string) bool {
+	if pairs := os.Getenv("PAIRING_CUSTOM_CODE_PAIRS"); strings.TrimSpace(pairs) != "" {
+		return customPairingCodeForPair(brokerID, phone, os.Getenv("PAIRING_CUSTOM_CODE"), pairs) != ""
+	}
+	return customPairingCodeFor(brokerID, phone, os.Getenv("PAIRING_CUSTOM_CODE"),
+		os.Getenv("PAIRING_CUSTOM_CODE_PHONES"), os.Getenv("PAIRING_CUSTOM_CODE_BROKERS")) != ""
+}

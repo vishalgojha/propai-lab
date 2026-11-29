@@ -141,3 +141,16 @@ func TestAdmissionSingleFlightAndLimits(t *testing.T) {
 		t.Fatalf("per-broker limit must refuse 429, got ok=%v st=%d", ok, st)
 	}
 }
+
+func TestLegacyAllowlistTraversesAdmission(t *testing.T) {
+	t.Setenv("PAIRING_CUSTOM_CODE", "PROPLIVE")
+	t.Setenv("PAIRING_CUSTOM_CODE_PAIRS", "")
+	t.Setenv("PAIRING_CUSTOM_CODE_PHONES", "919000000001")
+	t.Setenv("PAIRING_CUSTOM_CODE_BROKERS", "bA")
+	if !legacyFixedCodeApplies("bA", "919000000001") {
+		t.Fatal("legacy allowlist match must be detected")
+	}
+	if legacyFixedCodeApplies("bB", "919000000001") || legacyFixedCodeApplies("bA", "919000000009") {
+		t.Fatal("non-matching pair must not count as legacy")
+	}
+}

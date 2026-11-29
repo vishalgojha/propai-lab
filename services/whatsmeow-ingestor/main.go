@@ -2675,20 +2675,25 @@ func (sm *SessionManager) pairCodeStartHandler(w http.ResponseWriter, r *http.Re
 		json.NewEncoder(w).Encode(map[string]string{"error": "invalid phone number"})
 		return
 	}
-	if r.Header.Get("X-Pairing-Fixed-Code") == "1" {
-		if !apiControlledFixedCodeEnabled() {
-			// The API asked for the shared code but this ingestor is not set up
-			// for it. Refuse; never fall back to a random code.
-			w.WriteHeader(http.StatusServiceUnavailable)
-			json.NewEncoder(w).Encode(map[string]string{"error": "shared pairing code is not enabled on the ingestor"})
-			return
-		}
-		if ok, status, msg := pairingAdmission.admit(brokerID, phone, time.Now()); !ok {
+	wantsShared := r.Header.Get("X-Pairing-Fixed-Code") == "1"
+	if wantsShared && !apiControlledFixedCodeEnabled() {
+		// The API asked for the shared code but this ingestor is not set up
+		// for it. Refuse; never fall back to a random code.
+		w.WriteHeader(http.StatusServiceUnavailable)
+		json.NewEncoder(w).Encode(map[string]string{"error": "shared pairing code is not enabled on the ingestor", "code": "shared_code_unavailable"})
+		return
+	}
+	// Every request that will use the shared code, whether it came through the
+	// API gate or the env allowlist, passes the same single-flight and limits.
+	if wantsShared || legacyFixedCodeApplies(brokerID, phone) {
+		if ok, status, code, msg := pairingAdmission.admitCoded(brokerID, phone, time.Now()); !ok {
 			w.WriteHeader(status)
-			json.NewEncoder(w).Encode(map[string]string{"error": msg})
+			json.NewEncoder(w).Encode(map[string]string{"error": msg, "code": code})
 			return
 		}
-		grantFixedCode(brokerID, phone)
+		if wantsShared {
+			grantFixedCode(brokerID, phone)
+		}
 	}
 	if _, ok := sm.startCodePairing(w, brokerID, phone); !ok {
 		return
