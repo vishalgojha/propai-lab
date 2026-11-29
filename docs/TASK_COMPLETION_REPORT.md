@@ -1689,3 +1689,12 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: Existing database migration/table artifacts for historical DM designations remain for compatibility and cleanup; they are no longer exposed or honored by the application. Production behavior is not verified until the affected services are redeployed.
 - Next action: Commit and push this change, then redeploy `propai-lab:main-app`, `api`, and `ingestor` when authorized.
 
+### Make WhatsApp MCP search exact-first (2026-11-29)
+
+- Requested outcome: Make ChatGPT use reliable exact WhatsApp search before optional semantic search, matching the successful Claude workflow.
+- Files/services changed: `apps/mcp/src/prompts.ts` and `apps/mcp/src/tools/rawMessages.ts`; added this completion report entry. The prompt now instructs exact narrow-term search, alternate terms, and pagination first; semantic search is explicitly optional.
+- Verification performed: Source inspection confirmed the prompt and tool description no longer require semantic search first; `git diff --check` passed. Independent task-verifier second pass: **PASS** for the requested MCP guidance change.
+- Deployment/push status: Pending commit and push. The `mcp` Coolify application requires redeployment; no deployment was performed.
+- Known limitations or failures: This prevents clients from depending on unavailable embeddings, but exact database search can still be slow until the raw-message text index/query timeout is addressed separately.
+- Next action: Commit and push this change, then redeploy `mcp` and retry the same search in ChatGPT.
+
