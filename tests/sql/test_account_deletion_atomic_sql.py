@@ -56,7 +56,7 @@ def dsn(tmp_path_factory):
       create table mcp_oauth_codes(code text primary key, access_token text);
       alter table whatsapp_conversations add column conversation_jid text;
       create table broker_team_members(id serial primary key, broker_id uuid);
-      create table consent_like(id serial primary key, tenant_id uuid, confirmed_by uuid references auth.users(id));
+      create table consent_like(id serial primary key, tenant_id uuid references organizations(id) on delete cascade, confirmed_by uuid references auth.users(id));
       insert into auth.users values ('%s');
     """ % USER)
     for t, cs in ORGFK.items():
@@ -136,7 +136,6 @@ def test_transfer_required_and_user_reference_blockers_and_dry_run(dsn):
     assert "transfer_required" in str(e.value)
     cur.execute("delete from organization_members")
     cur.execute("insert into consent_like(tenant_id,confirmed_by) values (%s,%s)", (O2, USER))   # user's row in ANOTHER workspace
-    cur.execute("alter table consent_like add foreign key (tenant_id) references organizations(id)")
     with pytest.raises(psycopg2.Error) as e:
         call(cur, dry=True)
     assert "user_references_remain" in str(e.value) and "consent_like" in str(e.value)
@@ -196,10 +195,9 @@ def test_group_bookkeeping_jid_profiles_and_oauth_codes(dsn):
                 (rid("w1"), O1, rid("w2"), O1, rid("w3"), O2))
     for tbl, col in (("sync_jobs", "group_id"), ("source_sync_jobs", "group_id"), ("sync_checkpoints", "group_jid")):
         cur.execute(f"insert into {tbl}({col}) values ('g-own'),('g-shared'),('g-orphan-unowned')")
-    cur.execute("insert into jid_profiles(jid_key,message_count) values ('only-mine',1),('shared',2)")
+    cur.execute("insert into jid_profiles(jid_key,message_count) values ('only-mine',1)")
     cur.execute("insert into jid_aliases(jid_key) values ('only-mine')")
-    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('only-mine',%s),('shared',%s),('shared',%s)",
-                (rid("raw_messages", O1), rid("raw_messages", O1), rid("raw_messages", O2)))
+    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('only-mine',%s)", (rid("raw_messages", O1),))
     cur.execute("insert into mcp_oauth_codes values ('c1',%s),('c2',%s),('c3','garbage')", (jwt(USER), jwt(OTHER)))
     call(cur)
     for tbl in ("sync_jobs", "source_sync_jobs"):
@@ -208,6 +206,53 @@ def test_group_bookkeeping_jid_profiles_and_oauth_codes(dsn):
     assert n(cur, "select count(*) from sync_checkpoints where group_jid='g-own'") == 0
     assert n(cur, "select count(*) from jid_profiles where jid_key='only-mine'") == 0
     assert n(cur, "select count(*) from jid_aliases where jid_key='only-mine'") == 0
-    assert n(cur, "select message_count from jid_profiles where jid_key='shared'") == 1
     assert n(cur, "select count(*) from mcp_oauth_codes where code='c1'") == 0
     assert n(cur, "select count(*) from mcp_oauth_codes where code in ('c2','c3')") == 2
+
+
+def test_shared_contact_profile_fails_closed_and_nothing_changes(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("insert into jid_profiles(jid_key,message_count) values ('shared',2)")
+    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('shared',%s),('shared',%s)", (rid("raw_messages", O1), rid("raw_messages", O2)))
+    for dry in (True, False):
+        with pytest.raises(psycopg2.Error) as e:
+            call(cur, dry=dry)
+        assert "shared_profiles_unresolved" in str(e.value)
+    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1
+    assert n(cur, "select message_count from jid_profiles where jid_key='shared'") == 2
+
+
+def test_new_unregistered_org_keyed_table_is_detected_live(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("create table brand_new_feature(id serial primary key, tenant_id uuid)")      # no FK, not in registry
+    with pytest.raises(psycopg2.Error) as e:
+        call(cur, dry=True)
+    assert "brand_new_feature.tenant_id:unregistered" in str(e.value)
+    cur.execute("drop table brand_new_feature")
+    cur.execute("create table brand_new_ok(id serial primary key, organization_id uuid references organizations(id) on delete cascade)")
+    assert call(cur, dry=True)["ok"] is True                                                    # cascade FK is safe, not flagged
+    cur.execute("create table brand_new_noaction(id serial primary key, org_id uuid references organizations(id))")
+    with pytest.raises(psycopg2.Error) as e:
+        call(cur, dry=True)
+    assert "brand_new_noaction.org_id:unregistered" in str(e.value)
+
+
+def test_guard_overhead_and_null_and_update_paths(dsn):
+    import time
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("create table bench_plain(id serial primary key, tenant_id uuid)")
+    cur.execute("create table bench_guard(id serial primary key, tenant_id uuid)")
+    cur.execute("create trigger g before insert or update of tenant_id on bench_guard for each row execute function public._require_org_exists('tenant_id')")
+    res = {}
+    for t in ("bench_plain", "bench_guard"):
+        t0 = time.time()
+        cur.execute(f"insert into {t}(tenant_id) select %s from generate_series(1,100000)", (O2,))
+        res[t] = time.time() - t0
+    print("guard overhead per 100k single-org rows (s):", res)
+    assert res["bench_guard"] < res["bench_plain"] * 6 + 2
+    # legacy null key rows are allowed, update paths are guarded
+    cur.execute("insert into bench_guard(tenant_id) values (null)")
+    with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+        cur.execute("insert into bench_guard(tenant_id) values (%s)", (str(uuid.uuid4()),))
+    with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+        cur.execute("update bench_guard set tenant_id=%s where tenant_id is null", (str(uuid.uuid4()),))

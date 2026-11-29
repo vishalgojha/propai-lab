@@ -216,6 +216,18 @@ async def require_user(user: dict | None = Depends(get_current_user)) -> dict:
     return user
 
 
+def _auth_user_exists(user_id: str) -> bool:
+    """Fail closed: True only when Supabase admin confirms the login exists."""
+    if not user_id:
+        return False
+    try:
+        res = storage.client._http.get(f"{storage.client._base_url}/auth/v1/admin/users/{user_id}", timeout=10)
+        return res.status_code == 200
+    except Exception as exc:
+        print(f"[auth] user existence check failed, not provisioning: {exc}", flush=True)
+        return False
+
+
 def _resolve_user_organization_id(user: dict) -> str | None:
     try:
         orgs = storage.get_user_organizations(user["id"])
@@ -241,6 +253,11 @@ def _resolve_user_organization_id(user: dict) -> str | None:
             return None
     except Exception as exc:
         print(f"[auth] client account lookup failed, not provisioning: {exc}", flush=True)
+        return None
+
+    # A signed access token stays valid until it expires even after the login was deleted. Never auto-provision a
+    # workspace for a login that no longer exists (account deletion must not be undone by a stale token).
+    if not _auth_user_exists(str(user.get("id") or "")):
         return None
 
     import re as _re

@@ -435,7 +435,7 @@ def _build_account_deletion_deps(user_id: str):
                                               "p_dry_run": bool(dry_run)}).execute()
         except Exception as e:  # surface only the stable code, never row data
             msg = str(e)
-            for code in ("transfer_required", "user_references_remain", "unguarded_tables"):
+            for code in ("transfer_required", "user_references_remain", "unguarded_tables", "shared_profiles_unresolved"):
                 if code in msg:
                     raise RuntimeError(code) from None
             raise RuntimeError("function_unavailable" if "does not exist" in msg or "PGRST202" in msg else "atomic_failed") from None

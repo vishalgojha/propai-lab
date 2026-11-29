@@ -94,6 +94,33 @@ begin
   if array_length(v_unguarded, 1) > 0 then
     raise exception 'unguarded_tables: %', array_to_string(v_unguarded, ',') using errcode = 'P0001';
   end if;
+  -- Dynamic discovery: any public table with an org-key column that is neither in the registry nor FK-cascaded to
+  -- organizations (nor explicitly handled below) could hold orphan workspace data: refuse instead of guessing.
+  for r in
+    select cl.oid::regclass::text as tbl, a.attname as col
+    from pg_class cl join pg_namespace ns on ns.oid = cl.relnamespace and ns.nspname = 'public'
+    join pg_attribute a on a.attrelid = cl.oid and a.attname = any(v_orgcols) and not a.attisdropped and a.attnum > 0
+    where cl.relkind in ('r','p') and not cl.relispartition
+      and cl.relname <> all(array['organizations','organization_members','user_profiles','org_whatsapp_connections','billing_subscriptions'])
+      and not (p_tables ? cl.relname and (p_tables -> cl.relname) ? a.attname)
+      and not exists (select 1 from pg_constraint con join pg_attribute fa on fa.attrelid = con.conrelid and fa.attnum = any(con.conkey)
+                      where con.contype = 'f' and con.conrelid = cl.oid and fa.attname = a.attname
+                        and con.confrelid = 'public.organizations'::regclass and con.confdeltype in ('c','n'))
+  loop
+    v_unguarded := v_unguarded || (r.tbl || '.' || r.col || ':unregistered');
+  end loop;
+  if array_length(v_unguarded, 1) > 0 then
+    raise exception 'unguarded_tables: %', array_to_string(v_unguarded, ',') using errcode = 'P0001';
+  end if;
+  -- Shared contact profiles: derived fields (display_name, aliases, profile_json, top_*) mix contributions from many
+  -- workspaces and the builder is not in the repo, so removal of only this workspace's share cannot be proven. Refuse.
+  if not p_dry_run then lock table jid_message_index, jid_profiles in share row exclusive mode; end if;
+  select array_agg(distinct m.jid_key) into v_jids from jid_message_index m join raw_messages rm on rm.id = m.raw_message_id where rm.tenant_id = p_org;
+  if v_jids is not null and exists (
+       select 1 from jid_message_index m2 where m2.jid_key = any(v_jids)
+         and not exists (select 1 from raw_messages x where x.id = m2.raw_message_id and x.tenant_id = p_org)) then
+    raise exception 'shared_profiles_unresolved' using errcode = 'P0001';
+  end if;
   if p_dry_run then return jsonb_build_object('dry_run', true, 'ok', true); end if;
 
   -- Registry tables with no FK to organizations on their key column: block concurrent writers.
@@ -127,7 +154,6 @@ begin
     delete from sync_checkpoints where group_jid = any(v_groups);
   end if;
   -- Per-contact profiles are aggregates of messages from many workspaces. Provenance is jid_message_index.raw_message_id.
-  select array_agg(distinct m.jid_key) into v_jids from jid_message_index m join raw_messages rm on rm.id = m.raw_message_id where rm.tenant_id = p_org;
   update jid_profiles set last_message_id = null where last_message_id in (select id from raw_messages where tenant_id = p_org);
   -- Login-bound OAuth codes: the stored access token is a JWT; match its subject to this user.
   delete from mcp_oauth_codes where public._jwt_sub(access_token) = p_user::text;

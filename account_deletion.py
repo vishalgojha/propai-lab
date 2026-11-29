@@ -88,7 +88,7 @@ def _atomic_call(d: "Deps", org: str, bids: list, jids: list, dry: bool, receipt
         if "transfer_required" in m:
             raise DeletionError(409, "transfer_required",
                                 "Someone is a member of this workspace. Transfer ownership first. Nothing was deleted.", receipt)
-        if "unguarded_tables" in m or "function" in m.lower():
+        if "shared_profiles_unresolved" in m or "unguarded_tables" in m or "function" in m.lower():
             raise DeletionError(503, "deletion_unavailable", "Account deletion is not available right now. Nothing was deleted.", receipt)
         if "user_references_remain" in m:
             raise DeletionError(409, "blocked_by_shared_records",
