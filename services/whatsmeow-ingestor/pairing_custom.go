@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"strings"
+	"sync"
+	"time"
 )
 
 // Custom fixed pairing code, gated to an explicit phone allowlist.
@@ -17,8 +19,14 @@ import (
 // authenticated PropAI workspace session, so only the named test workspace can
 // trigger the fixed code.
 func customPairingCode(brokerID, phone string) string {
-	return customPairingCodeFor(brokerID, phone, os.Getenv("PAIRING_CUSTOM_CODE"),
-		os.Getenv("PAIRING_CUSTOM_CODE_PHONES"), os.Getenv("PAIRING_CUSTOM_CODE_BROKERS"))
+	if code := customPairingCodeFor(brokerID, phone, os.Getenv("PAIRING_CUSTOM_CODE"),
+		os.Getenv("PAIRING_CUSTOM_CODE_PHONES"), os.Getenv("PAIRING_CUSTOM_CODE_BROKERS")); code != "" {
+		return code
+	}
+	if consumeFixedCodeGrant(brokerID, time.Now()) {
+		return fixedCodeValue()
+	}
+	return ""
 }
 
 func customPairingCodeFor(brokerID, phone, code, allowlist, brokers string) string {
@@ -59,4 +67,55 @@ func digitsOnly(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// API-controlled grant. Default OFF. When PAIRING_CUSTOM_CODE_API_CONTROLLED=1
+// the PropAI API may send X-Pairing-Fixed-Code: 1 on /pair-code/start (the
+// route is internal-token only). The API sends it only after its own controls
+// pass (authenticated member, one pending request per number, rate limits).
+// The grant is single use, per broker id, and expires after two minutes.
+var fixedCodeGrants sync.Map // broker id -> time.Time
+
+const fixedCodeGrantTTL = 2 * time.Minute
+
+func apiControlledFixedCodeEnabled() bool {
+	return strings.TrimSpace(os.Getenv("PAIRING_CUSTOM_CODE_API_CONTROLLED")) == "1"
+}
+
+func grantFixedCode(brokerID string) bool {
+	brokerID = strings.TrimSpace(brokerID)
+	if brokerID == "" || !apiControlledFixedCodeEnabled() {
+		return false
+	}
+	fixedCodeGrants.Store(brokerID, time.Now())
+	return true
+}
+
+func consumeFixedCodeGrant(brokerID string, now time.Time) bool {
+	v, ok := fixedCodeGrants.LoadAndDelete(strings.TrimSpace(brokerID))
+	if !ok || !apiControlledFixedCodeEnabled() {
+		return false
+	}
+	at, _ := v.(time.Time)
+	return !at.IsZero() && now.Sub(at) <= fixedCodeGrantTTL
+}
+
+// fixedCodeValue returns the configured code only when it is well formed.
+func fixedCodeValue() string {
+	code := strings.TrimSpace(os.Getenv("PAIRING_CUSTOM_CODE"))
+	if len(code) != 8 || strings.ContainsAny(code, " \t\r\n") {
+		return ""
+	}
+	return code
+}
+
+// pairedPhoneMatches reports whether the number WhatsApp authenticated at
+// PairSuccess is the number the pairing request was started for. An empty
+// request means no code pairing was requested (QR), which is not checked here.
+func pairedPhoneMatches(requested, paired string) bool {
+	r := digitsOnly(requested)
+	if r == "" {
+		return true
+	}
+	return r == digitsOnly(paired)
 }

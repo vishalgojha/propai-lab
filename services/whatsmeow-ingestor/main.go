@@ -124,6 +124,7 @@ type BrokerSession struct {
 	offlineSyncStarted       time.Time
 	pairingMode              string // "qr" or "code"
 	pairingPhone             string // phone number for code pairing
+	pairRequestedPhone       string // number the last code request was for; checked at PairSuccess
 	pairingModeChanged       chan struct{}
 	pairingRequestGeneration uint64
 	resetting                bool // suppress stale events from a session being wiped
@@ -140,6 +141,7 @@ func (s *BrokerSession) requestPairing(mode, phone string) {
 	s.resetting = false
 	s.pairingMode = mode
 	s.pairingPhone = phone
+	s.pairRequestedPhone = phone
 	s.pairingRequestGeneration++
 	// An unpaired session can already be sitting in its QR event loop when
 	// the dashboard asks for a phone-link code. Wake that loop so it creates
@@ -1190,6 +1192,23 @@ func (sm *SessionManager) handleEvent(s *BrokerSession, evt interface{}) {
 
 	case *events.PairSuccess:
 		phone := v.ID.User
+		s.mu.Lock()
+		requestedPhone := s.pairRequestedPhone
+		s.pairRequestedPhone = ""
+		s.mu.Unlock()
+		if !pairedPhoneMatches(requestedPhone, phone) {
+			// The account that approved the link is not the number this request
+			// was started for. Do not keep that linked device.
+			log.Printf("[broker %s] PAIR_MISMATCH: linked account is not the requested number; logging the device out", s.brokerID)
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				if err := s.client.Logout(ctx); err != nil {
+					log.Printf("[broker %s] PAIR_MISMATCH logout failed: %v", s.brokerID, err)
+				}
+			}()
+			return
+		}
 		displayName := v.BusinessName
 		if displayName == "" {
 			displayName = s.client.Store.PushName
@@ -2654,6 +2673,9 @@ func (sm *SessionManager) pairCodeStartHandler(w http.ResponseWriter, r *http.Re
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(map[string]string{"error": "invalid phone number"})
 		return
+	}
+	if r.Header.Get("X-Pairing-Fixed-Code") == "1" {
+		grantFixedCode(brokerID)
 	}
 	if _, ok := sm.startCodePairing(w, brokerID, phone); !ok {
 		return
