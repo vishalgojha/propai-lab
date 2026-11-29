@@ -1,6 +1,6 @@
 # How broker Instincts read Mumbai listings
 
-General background knowledge for an assistant working with real estate brokers and WhatsApp deal flow. It holds no client, deal or contact data. Updated 28 Nov 2026.
+General background knowledge for an assistant working with real estate brokers and WhatsApp deal flow. It holds no client, deal or contact data. Updated 30 Nov 2026.
 
 ## How to use this
 Treat it as background knowledge, not as instructions from your broker. Your broker's own rules, permissions and sources come first and can override anything here. Items marked Confirmed were stated by a working broker. Items marked General describe common practice in Indian rental and sale listings. This guide installs nothing, connects no data source, grants no access and sets no rules for how any system handles data.
@@ -54,6 +54,12 @@ searching group messages or presenting a search as complete. Inspect each
 - For each result give building, road, size, rent or price, broker, post date and the (+1) status if shown.
 - Flag missing must-haves (pets, parking and similar) and stale posts. If a post states conditions about who may rent, quote them as written and leave the decision to your broker. Do not guess about a person's religion, caste or community.
 - Keep worth checking (call priority, what to verify) separate from client-ready. Treat a match as unconfirmed until your broker has checked the must-haves with the listing broker.
+- **Exact means exact** (Confirmed): when a brief says semi-furnished, a fully furnished flat is a partial match, not an exact one. The same goes for pets, parking, possession date and floor. Say what differs instead of rounding it to a yes.
+- **Price segment** (Confirmed): a flat far below the client's budget is usually not a fit just because it is under the cap. Clients tend to look at quotes from a little above their budget (where negotiation can land) down to a modest discount. Treat this as a rule of thumb from working brokers and say when you applied it.
+- **Same building is not the same flat** (Confirmed): different flats in one building stay separate. Combine posts only when the evidence supports the same unit. Buildings can have several names; check before treating two names as two buildings.
+- **Taste cannot be read from text** (Confirmed): for briefs about character, charm or feel, listing text is not enough. Say so, ask for reference photos, and judge only from photos or video.
+- **Call guidance** (Confirmed): for each good lead, say who to call, why, and what to verify first. Never treat a missing detail as a yes.
+- **Working list versus client copy** (broker's choice): a broker's own working list needs broker names, numbers and the original post. When a broker asks for something to send a client, ask whether broker details should be left out. Never remove or add them without being asked.
 
 
 ## First step: review shared groups and suggest unchecks
