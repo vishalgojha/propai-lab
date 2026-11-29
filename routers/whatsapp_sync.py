@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import pairing_fixed_code
 from storage import set_tenant_id, get_tenant_id
 from routers.common import (
     storage, require_user, get_tenant_context, _resolve_active_organization_id_async,
@@ -290,12 +291,14 @@ def _waba_signature_valid(body: bytes, signature: str | None) -> bool:
     return hmac.compare_digest(signature[7:], digest)
 
 
+
 @router.post("/api/business-api/webhook")
 async def business_api_webhook_receive(request: Request, x_hub_signature_256: str | None = Header(default=None)):
     body = await request.body()
     if not _waba_signature_valid(body, x_hub_signature_256):
         raise HTTPException(401, "Invalid WhatsApp webhook signature")
-    return await _process_business_api_webhook(json.loads(body or b"{}"))
+    payload = json.loads(body or b"{}")
+    return await _process_business_api_webhook(payload)
 
 
 @router.get("/api/whatsapp/cloud/webhook")
@@ -314,7 +317,8 @@ async def whatsapp_cloud_webhook_receive(request: Request, x_hub_signature_256: 
     body = await request.body()
     if not _waba_signature_valid(body, x_hub_signature_256):
         raise HTTPException(401, "Invalid WhatsApp webhook signature")
-    return await _process_business_api_webhook(json.loads(body or b"{}"))
+    payload = json.loads(body or b"{}")
+    return await _process_business_api_webhook(payload)
 
 
 @router.get("/api/whatsapp/cloud/webhook/{org_id}")
@@ -912,6 +916,33 @@ async def sync_status_update(request: Request):
         return {"ok": False, "error": str(e)}
 
 
+
+async def _authorize_fixed_pairing_code(user: dict, org_id: str, phone_id: int, broker_id: str, normalized_phone: str) -> bool:
+    """Shared pairing code gate. Refuses with a retry message, never a random code."""
+    holders = None
+    try:
+        rows = await asyncio.to_thread(storage.list_all_whatsapp_connections)
+        target = pairing_fixed_code.digits(normalized_phone)
+        holders = sum(
+            1 for row in rows
+            if str(row.get("organization_id") or "") != str(org_id)
+            and pairing_fixed_code.digits(row.get("phone_number")) == target
+        )
+    except Exception as exc:
+        _logger.error("Fixed pairing code number lookup failed: %s", exc)
+    # Per-number single-flight and rate limits are enforced by the ingestor (a
+    # single process). The API runs several worker processes, so only the
+    # stateless checks below are authoritative here.
+    try:
+        pairing_fixed_code.controls.authorize(
+            user_id=user.get("id"), org_id=org_id, broker_id=broker_id,
+            phone=normalized_phone, other_org_holders=holders,
+        )
+    except pairing_fixed_code.FixedCodeRefused as refused:
+        raise HTTPException(refused.status, refused.message) from refused
+    return True
+
+
 @router.post("/api/phones/{phone_id}/pair-code")
 async def pair_code_phone(
     phone_id: int,
@@ -974,6 +1005,11 @@ async def pair_code_phone(
             f"This WhatsApp number is already saved as {duplicate.get('instance_name') or 'another phone'}. "
             "Remove this empty phone card instead of pairing the same number twice.",
         )
+    fixed_code_ok = False
+    if pairing_fixed_code.enabled():
+        running_now = _phone_pair_tasks.get(phone_id)
+        if not (running_now and not running_now.done()):
+            fixed_code_ok = await _authorize_fixed_pairing_code(user, org_id, phone_id, broker_id, normalized_phone)
     fetch_func = _first_ingestor_response
     if fetch_func is None:
         raise HTTPException(502, "WhatsApp ingestor is not configured. Check PROPAI_INGESTOR_URL.")
@@ -997,7 +1033,7 @@ async def pair_code_phone(
                     await asyncio.sleep(_PAIR_START_RETRY_DELAY)
                 base_url, resp = await fetch_func(
                     "POST", "/pair-code/start", timeout=10,
-                    headers=_ingestor_broker_headers(broker_id),
+                    headers={**_ingestor_broker_headers(broker_id), **({"X-Pairing-Fixed-Code": "1"} if fixed_code_ok else {})},
                     json={"phone": phone_number},
                 )
                 if resp is None:
