@@ -43,6 +43,13 @@ test("hash matches the Python side and is tenant scoped", () => {
   assert.equal(textHash("t1", TEXT), textHash("t1", `  ${TEXT.replace(/ /g, "  ")}\n`));
 });
 
+test("row carries a workspace-unique message_uid because the live table requires it", () => {
+  const a: any = buildSubmittedRow("t1", TEXT);
+  const b: any = buildSubmittedRow("t2", TEXT);
+  assert.ok(String(a.message_uid).startsWith("BROKER_SUBMITTED::t1::"));
+  assert.notEqual(a.message_uid, b.message_uid);
+});
+
 test("row is private, unextracted, not a group row, phone only a claim", () => {
   const r: any = buildSubmittedRow("t1", TEXT, { posterPhone: "98200 00000" });
   assert.equal(r.source, "BROKER_SUBMITTED"); assert.equal(r.is_group, false); assert.equal(r.extraction_suppressed, true);

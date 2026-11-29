@@ -33,6 +33,8 @@ export function buildSubmittedRow(tenantId: string, text: string, opts: { poster
     sender: label(opts.posterName, 120) || "Unknown poster",
     message: clean,
     message_hash: textHash(tenantId, clean),
+    // raw_messages.message_uid is NOT NULL in the live table; unique per workspace and text.
+    message_uid: `${SUBMITTED_SOURCE}::${tenantId}::${textHash(tenantId, clean)}`,
     message_type: "text",
     timestamp: stamp,
     synced_at: stamp,
