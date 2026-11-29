@@ -1348,6 +1348,59 @@ def _process_single_raw(raw_id: int, ctx: dict):
     from extraction import process_raw_message
     process_raw_message(raw_id, ctx)
 
+def _group_rpc_payload(g: dict) -> dict | None:
+    jid = g.get("id") or g.get("remoteJid") or ""
+    if not jid:
+        return None
+    raw = g.get("participants", []) if isinstance(g.get("participants"), list) else []
+    members = []
+    for p in raw:
+        member_jid = str(p.get("lid") or p.get("id") or p.get("phone_jid") or "").strip() if isinstance(p, dict) else ""
+        if not member_jid:
+            continue
+        phone = str(p.get("phone_jid") or p.get("id") or "").strip()
+        members.append({
+            "member_jid": member_jid,
+            "member_phone": storage._normalize_phone(phone) or None,
+            "display_name": str(p.get("display_name") or "").strip() or None,
+            "is_admin": bool(p.get("is_admin") or p.get("is_super_admin")),
+        })
+    size = len(raw) if raw else g.get("size", 0)
+    return {"jid": jid, "name": g.get("name") or g.get("subject") or jid, "metadata": {"participants": size}, "participants": members}
+
+
+def _apply_group_directory_via_rpc(tenant_id, broker_id, instance, data, groups_list, is_full_refresh):
+    """Ordered, all-or-nothing write through one DB function (flag PROPAI_GROUP_DIRECTORY_RPC=1).
+
+    Raises on any failure so the caller returns 503 and the ingestor retries. A stale
+    snapshot is a successful no-op. Writes nothing for an empty payload.
+    """
+    import time as _time
+    payloads = [x for x in (_group_rpc_payload(g) for g in groups_list if isinstance(g, dict)) if x]
+    if not payloads:
+        return
+    seq = int(data.get("snapshot_seq") or _time.time_ns())
+    chunk_size = max(1, int(os.getenv("PROPAI_GROUP_DIRECTORY_CHUNK", "25")))
+    statuses = []
+    for start in range(0, len(payloads), chunk_size):
+        res = storage.client.rpc("apply_group_chunk", {
+            "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_instance": instance or "",
+            "p_groups": payloads[start:start + chunk_size]})
+        statuses.append((res or {}).get("status") if isinstance(res, dict) else None)
+        if statuses[-1] != "applied":
+            raise RuntimeError(f"group directory chunk not applied: {statuses[-1]}")
+    status = "applied"
+    if is_full_refresh:
+        res = storage.client.rpc("finalize_group_snapshot", {
+            "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_jids": [x["jid"] for x in payloads]})
+        status = (res or {}).get("status") if isinstance(res, dict) else None
+        if status not in {"applied", "stale"}:
+            raise RuntimeError(f"group directory snapshot not finalized: {status}")
+    print(f"[webhook] group directory rpc status={status} groups={len(payloads)} chunks={len(statuses)} full={is_full_refresh}", flush=True)
+    for item in payloads:
+        get_bus().publish("group.updated", {"instance": instance, "jid": item["jid"], "name": item["name"], "participants": item["metadata"]["participants"]})
+
+
 def _handle_system_event(event_class: str, event: str, data: dict, instance: str, tenant_id: str | None = None):
     if not tenant_id:
         print(f"[webhook] WARN: skipping system event {event} — no tenant resolved", flush=True)
@@ -1385,6 +1438,10 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
         directory_rows = []
         broker_id = (msg_data.get("broker_id","") if isinstance(msg_data,dict) else "") or "legacy"
         is_full_refresh = bool(data.get("groups"))
+        if os.getenv("PROPAI_GROUP_DIRECTORY_RPC", "").strip() == "1":
+            _apply_group_directory_via_rpc(tenant_id, broker_id, instance, data, groups_list, is_full_refresh)
+            return
+        persist_failed = False
         for g in groups_list:
             if not isinstance(g, dict):
                 continue
@@ -1410,13 +1467,15 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
             try:
                 storage.upsert_sync_job(source="whatsapp", instance=instance, group_id=jid, group_name=name, participants=participants, status="complete")
             except Exception as e:
+                persist_failed = True
                 print(f"  upsert sync job failed for {jid}: {e}")
             if participant_rows:
                 try:
                     storage.upsert_group_members(tenant_id, jid, participant_rows)
                 except Exception as exc:
+                    persist_failed = True
                     print(f"[webhook] group member persistence failed for {jid}: {exc}", flush=True)
-            if is_full_refresh:
+            if is_full_refresh and not persist_failed:
                 try:
                     removed_members = storage.prune_group_members(tenant_id=tenant_id, group_id=jid, keep_member_jids=participant_jids)
                     if removed_members:
@@ -1428,8 +1487,11 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
             try:
                 storage.upsert_whatsapp_conversations(tenant_id, broker_id, instance, directory_rows)
             except Exception as exc:
+                persist_failed = True
                 print(f"[webhook] group directory conversation persistence failed: {exc}", flush=True)
-        if is_full_refresh:
+        # Never delete previously known groups from a snapshot that did not
+        # persist completely; the ingestor retries on the error below.
+        if is_full_refresh and not persist_failed:
             try:
                 removed_conversations = storage.prune_whatsapp_conversations(
                     tenant_id=tenant_id,
@@ -1441,13 +1503,15 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
                     print(f"  Removed {removed_conversations} stale WhatsApp group conversations", flush=True)
             except Exception as exc:
                 print(f"[webhook] prune WhatsApp conversation directory failed: {exc}", flush=True)
-        if data.get("groups") and incoming_jids:
+        if data.get("groups") and incoming_jids and not persist_failed:
             try:
                 removed = storage.prune_sync_jobs(source="whatsapp", instance=instance, keep_jids=incoming_jids)
                 if removed:
                     print(f"  Removed {removed} stale groups for {instance}")
             except Exception as e:
                 print(f"  prune sync jobs failed: {e}")
+        if persist_failed and is_full_refresh:
+            raise RuntimeError("group directory snapshot not fully persisted")
     else:
         get_bus().publish("system.event", {"event": event, "instance": instance, "class": event_class})
 
@@ -1618,7 +1682,15 @@ async def webhook(request: Request):
         print(f"[webhook] classify error: {exc}", flush=True)
         event_class = "system"
     if event_class != "message":
-        if event_class in {"group", "conversation"}:
+        if event_class == "group" and data.get("groups"):
+            # A full directory snapshot is acknowledged only after it persisted,
+            # so the ingestor can retry a failed delivery instead of losing it.
+            try:
+                await asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id)
+            except Exception as exc:
+                print(f"[webhook] group directory snapshot failed: {exc}", flush=True)
+                raise HTTPException(503, "Group directory snapshot was not saved; retry")
+        elif event_class in {"group", "conversation"}:
             asyncio.create_task(asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id))
         else:
             await asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id)

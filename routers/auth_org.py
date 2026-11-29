@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from datetime import datetime, timezone
 from typing import Any
 
@@ -342,3 +343,154 @@ async def add_org_whatsapp(org_id: str, body: dict, user: dict = Depends(require
             except httpx.RequestError:
                 continue
     return result
+
+
+@router.get("/api/account/deletion-preview")
+async def account_deletion_preview(user: dict = Depends(require_user)):
+    """Read-only. Acts only on the authenticated caller; no id parameter."""
+    from account_deletion_preview import build_deletion_preview
+
+    def _load():
+        uid = user["id"]
+        rows = storage.client.table("organization_members").select("organization_id,user_id,role_id") \
+            .eq("user_id", uid).eq("is_active", True).execute().data or []
+        owner = storage.get_system_role("owner") or {}
+        members_by_org, conns = {}, {}
+        for r in rows:
+            oid = str(r["organization_id"])
+            members_by_org[oid] = storage.client.table("organization_members").select("user_id,role_id") \
+                .eq("organization_id", oid).eq("is_active", True).execute().data or []
+            conns[oid] = len(storage.list_org_whatsapp_connections(oid))
+        return build_deletion_preview(uid, rows, members_by_org, {owner.get("id")} - {None}, conns)
+
+    return await asyncio.to_thread(_load)
+
+
+class DeleteAccountRequest(BaseModel):
+    confirm: str = ""
+
+
+def _build_account_deletion_deps(user_id: str):
+    """Real dependencies for account_deletion.run_account_deletion. Acts only on user_id."""
+    from account_deletion import Deps, TABLES
+
+    c = storage.client
+    owner = storage.get_system_role("owner") or {}
+    rows = c.table("organization_members").select("organization_id,user_id,role_id") \
+        .eq("user_id", user_id).eq("is_active", True).execute().data or []
+    members_by_org, conns = {}, {}
+    for r in rows:
+        oid = str(r["organization_id"])
+        members_by_org[oid] = c.table("organization_members").select("user_id,role_id") \
+            .eq("organization_id", oid).eq("is_active", True).execute().data or []
+        conns[oid] = [{"id": x.get("id"), "broker_id": x.get("broker_id")}
+                      for x in storage.list_org_whatsapp_connections(oid)]
+
+    def subscription_for_org(org):
+        res = c.table("billing_subscriptions").select("razorpay_subscription_id,status") \
+            .eq("organization_id", org).limit(1).execute().data or []
+        return res[0] if res and res[0].get("razorpay_subscription_id") else None
+
+    def cancel_subscription(sub_id):
+        # Razorpay docs: POST /v1/subscriptions/:id/cancel with cancel_at_cycle_end=false cancels immediately and
+        # the status becomes `cancelled` (cannot be reactivated). The docs do not mention refunds: none is promised.
+        from routers.billing import _config
+        key_id, key_secret = _config()
+        r = httpx.post(f"https://api.razorpay.com/v1/subscriptions/{sub_id}/cancel",
+                       auth=(key_id, key_secret), json={"cancel_at_cycle_end": False}, timeout=20)
+        if r.status_code == 200:
+            return True
+        # A retry after an earlier partial run, or a state Razorpay refuses to cancel: re-read the real status.
+        g = httpx.get(f"https://api.razorpay.com/v1/subscriptions/{sub_id}", auth=(key_id, key_secret), timeout=20)
+        return g.status_code == 200 and (g.json() or {}).get("status") in {"cancelled", "completed", "expired"}
+
+    def reset_whatsapp(broker_id):
+        # /reset = remote logout + credential deletion (NOT /disconnect, which keeps credentials).
+        for base in _ingestor_urls():
+            try:
+                r = httpx.post(f"{base}/reset", timeout=30,
+                               headers={**_ingestor_auth_headers(), "X-Broker-Id": str(broker_id or "").strip()})
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                continue
+            except httpx.RequestError:
+                return {}
+            try:
+                return r.json() if r.status_code == 200 else {}
+            except ValueError:
+                return {}
+        return {}
+
+    def purge_table(table, col, org):
+        c.table(table).delete().eq(col, org).execute()
+
+    def device_jids_for(broker_ids):
+        if not broker_ids:
+            return []
+        rows = c.table("broker_whatsapp_devices").select("device_jid").in_("whatsapp_connection_key", broker_ids).execute().data or []
+        return [r["device_jid"] for r in rows if r.get("device_jid")]
+
+    def atomic_delete(org, broker_ids, device_jids, dry_run):
+        try:
+            c.rpc("delete_workspace_atomic", {"p_org": org, "p_user": user_id, "p_tables": TABLES,
+                                              "p_broker_ids": broker_ids, "p_device_jids": device_jids,
+                                              "p_dry_run": bool(dry_run)}).execute()
+        except Exception as e:  # surface only the stable code, never row data
+            msg = str(e)
+            for code in ("transfer_required", "user_references_remain", "unguarded_tables", "shared_profiles_unresolved"):
+                if code in msg:
+                    raise RuntimeError(code) from None
+            raise RuntimeError("function_unavailable" if "does not exist" in msg or "PGRST202" in msg else "atomic_failed") from None
+
+    def other_active_members(org, uid):
+        rows = c.table("organization_members").select("user_id").eq("organization_id", org).eq("is_active", True).execute().data or []
+        return len([r for r in rows if str(r.get("user_id")) != str(uid)])
+
+    def detach_profiles(org):
+        c.table("user_profiles").update({"tenant_id": None}).eq("tenant_id", org).execute()
+
+    def delete_org(org):
+        c.table("organizations").delete().eq("id", org).execute()
+
+    def remove_membership(org, uid):
+        c.table("organization_members").delete().eq("organization_id", org).eq("user_id", uid).execute()
+
+    def delete_profile(uid):
+        c.table("user_profiles").delete().eq("auth_user_id", uid).execute()
+
+    def delete_auth_user(uid):
+        res = c._http.delete(f"{c._base_url}/auth/v1/admin/users/{uid}", timeout=20)
+        if res.status_code not in (200, 204, 404):  # 404 = already deleted (retry after a partial run)
+            raise RuntimeError(f"auth user delete failed: {res.status_code}")
+
+    return Deps(user_id=user_id, memberships=rows, members_by_org=members_by_org,
+                owner_role_ids={owner.get("id")} - {None}, connections_by_org=conns,
+                subscription_for_org=subscription_for_org, cancel_subscription=cancel_subscription,
+                reset_whatsapp=reset_whatsapp, purge_table=purge_table, detach_profiles=detach_profiles, other_active_members=other_active_members, delete_org=delete_org,
+                remove_membership=remove_membership, delete_profile=delete_profile,
+                delete_auth_user=delete_auth_user,
+                atomic_delete=atomic_delete,
+                device_jids_for=device_jids_for)
+
+
+@router.delete("/api/account")
+async def delete_account(body: DeleteAccountRequest, request: Request, user: dict = Depends(require_user)):
+    """Permanently delete the CALLER's own account. No id parameter: the target is the verified token subject.
+    Requires typed DELETE and a sign-in within the last 5 minutes (checked from the token's amr claim)."""
+    from account_deletion import DeletionError, check_fresh_auth, run_account_deletion
+    from routers.common import verify_supabase_token
+
+    token = (request.headers.get("authorization") or "").split(" ", 1)[-1].strip()
+    claims = verify_supabase_token(token) or {}
+    if str(claims.get("sub") or "") != str(user.get("id") or "") or not user.get("id"):
+        raise HTTPException(401, "Authentication required")
+    try:
+        check_fresh_auth(claims)
+        if body.confirm != "DELETE":
+            raise DeletionError(400, "confirmation_required", "Type DELETE to confirm.")
+        deps = await asyncio.to_thread(_build_account_deletion_deps, user["id"])
+        receipt = await asyncio.to_thread(run_account_deletion, deps, body.confirm)
+        from routers import common as _common
+        _common._USER_STATE_CACHE[str(user["id"])] = ("deleted", time.time())  # this worker refuses the old token at once
+        return receipt
+    except DeletionError as exc:
+        raise HTTPException(exc.status, {"code": exc.code, "message": exc.message, "receipt": exc.receipt})

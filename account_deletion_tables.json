@@ -1,0 +1,354 @@
+{
+ "agent_audit_log": [
+  "tenant_id"
+ ],
+ "agent_browser_sessions": [
+  "tenant_id"
+ ],
+ "agent_browser_steps": [
+  "tenant_id"
+ ],
+ "ai_chat_messages": [
+  "tenant_id"
+ ],
+ "ai_chat_sessions": [
+  "tenant_id"
+ ],
+ "ai_suggestions": [
+  "tenant_id"
+ ],
+ "ai_usage_log": [
+  "tenant_id"
+ ],
+ "broker_aliases": [
+  "tenant_id"
+ ],
+ "broker_building_stats": [
+  "tenant_id"
+ ],
+ "broker_dm_capture_senders": [
+  "organization_id"
+ ],
+ "broker_market_contact_consents": [
+  "organization_id"
+ ],
+ "broker_market_mcp_reader_grants": [
+  "organization_id"
+ ],
+ "broker_market_raw_source_consents": [
+  "organization_id"
+ ],
+ "broker_market_stats": [
+  "tenant_id"
+ ],
+ "broker_observations": [
+  "tenant_id"
+ ],
+ "broker_outreach_marks": [
+  "organization_id"
+ ],
+ "broker_phones": [
+  "tenant_id"
+ ],
+ "broker_submitted_post_shares": [
+  "organization_id"
+ ],
+ "broker_teams": [
+  "tenant_id"
+ ],
+ "broker_usage_events": [
+  "tenant_id"
+ ],
+ "brokers": [
+  "tenant_id"
+ ],
+ "building_enrichment_jobs": [
+  "tenant_id"
+ ],
+ "building_name_aliases": [
+  "tenant_id"
+ ],
+ "buildings": [
+  "tenant_id"
+ ],
+ "client_aliases": [
+  "tenant_id"
+ ],
+ "client_notes": [
+  "tenant_id"
+ ],
+ "client_property_candidates": [
+  "tenant_id"
+ ],
+ "client_requirements": [
+  "tenant_id"
+ ],
+ "clients": [
+  "tenant_id"
+ ],
+ "commercial_rent_listings": [
+  "tenant_id"
+ ],
+ "commercial_rent_requirements": [
+  "tenant_id"
+ ],
+ "commercial_sale_listings": [
+  "tenant_id"
+ ],
+ "commercial_sale_requirements": [
+  "tenant_id"
+ ],
+ "crm_inventory": [
+  "tenant_id"
+ ],
+ "crm_inventory_attachments": [
+  "tenant_id"
+ ],
+ "crm_inventory_fields": [
+  "tenant_id"
+ ],
+ "enrichment_jobs": [
+  "tenant_id"
+ ],
+ "evaluations": [
+  "tenant_id"
+ ],
+ "external_agent_api_keys": [
+  "tenant_id"
+ ],
+ "external_agent_connect_sessions": [
+  "tenant_id"
+ ],
+ "external_agent_photo_audit_log": [
+  "tenant_id"
+ ],
+ "external_agent_write_approvals": [
+  "tenant_id"
+ ],
+ "external_agent_write_audit_log": [
+  "tenant_id"
+ ],
+ "extraction_attempt_log": [
+  "tenant_id"
+ ],
+ "extraction_cache": [
+  "tenant_id"
+ ],
+ "extraction_learning_examples": [
+  "tenant_id"
+ ],
+ "extraction_repair_jobs": [
+  "tenant_id"
+ ],
+ "extraction_reprocessing_jobs": [
+  "tenant_id"
+ ],
+ "follow_ups": [
+  "tenant_id"
+ ],
+ "google_drive_connections": [
+  "tenant_id"
+ ],
+ "google_drive_exports": [
+  "tenant_id"
+ ],
+ "google_drive_oauth_states": [
+  "tenant_id"
+ ],
+ "google_drive_sync_jobs": [
+  "tenant_id"
+ ],
+ "group_members": [
+  "tenant_id"
+ ],
+ "group_snapshot_state": [
+  "tenant_id"
+ ],
+ "inbound_lead_matches": [
+  "tenant_id"
+ ],
+ "inbound_leads": [
+  "tenant_id"
+ ],
+ "internal_notes": [
+  "tenant_id"
+ ],
+ "leads": [
+  "tenant_id"
+ ],
+ "listing_availability_verifications": [
+  "tenant_id"
+ ],
+ "listing_media_draft_items": [
+  "tenant_id"
+ ],
+ "listing_media_drafts": [
+  "tenant_id"
+ ],
+ "listing_photos": [
+  "tenant_id"
+ ],
+ "listings_legacy": [
+  "tenant_id"
+ ],
+ "llm_providers": [
+  "tenant_id"
+ ],
+ "locality_assignment_repair_audit": [
+  "tenant_id"
+ ],
+ "match_bucket_items": [
+  "tenant_id"
+ ],
+ "match_buckets": [
+  "tenant_id"
+ ],
+ "matching_item_approvals": [
+  "tenant_id"
+ ],
+ "mcp_save_requests": [
+  "tenant_id"
+ ],
+ "network_broker_group_presence": [
+  "organization_id"
+ ],
+ "observation_evidence": [
+  "tenant_id"
+ ],
+ "observations": [
+  "tenant_id"
+ ],
+ "operations_agent_memory": [
+  "tenant_id"
+ ],
+ "operations_agent_messages": [
+  "tenant_id"
+ ],
+ "operations_agent_runs": [
+  "tenant_id"
+ ],
+ "operations_agent_sessions": [
+  "tenant_id"
+ ],
+ "operations_agent_tasks": [
+  "tenant_id"
+ ],
+ "org_waba_connections": [
+  "organization_id"
+ ],
+ "org_whatsapp_phone_directory": [
+  "organization_id"
+ ],
+ "organization_group_connections": [
+  "organization_id"
+ ],
+ "parsed_output_legacy": [
+  "tenant_id"
+ ],
+ "public_market_publication_allowlist": [
+  "tenant_id"
+ ],
+ "raw_message_dedupe_claims": [
+  "tenant_id"
+ ],
+ "raw_message_splitter_cache": [
+  "tenant_id"
+ ],
+ "raw_messages": [
+  "tenant_id"
+ ],
+ "requirement_match_preferences": [
+  "tenant_id"
+ ],
+ "requirement_matches": [
+  "tenant_id"
+ ],
+ "residential_rent_listings": [
+  "tenant_id"
+ ],
+ "residential_rent_requirements": [
+  "tenant_id"
+ ],
+ "residential_sale_listings": [
+  "tenant_id"
+ ],
+ "residential_sale_requirements": [
+  "tenant_id"
+ ],
+ "resolver_decisions": [
+  "tenant_id"
+ ],
+ "roles": [
+  "organization_id"
+ ],
+ "saved_inbox_views": [
+  "tenant_id"
+ ],
+ "saved_market_searches": [
+  "tenant_id"
+ ],
+ "semantic_embedding_jobs": [
+  "tenant_id"
+ ],
+ "semantic_embeddings": [
+  "tenant_id"
+ ],
+ "semantic_retrieval_eval_cases": [
+  "tenant_id"
+ ],
+ "shared_extraction_claims": [
+  "tenant_id"
+ ],
+ "shared_extraction_observations": [
+  "tenant_id"
+ ],
+ "social_flow_approvals": [
+  "tenant_id"
+ ],
+ "social_flow_assets": [
+  "tenant_id"
+ ],
+ "social_flow_meta_mcp_connections": [
+  "tenant_id"
+ ],
+ "social_flow_meta_mcp_oauth_states": [
+  "tenant_id"
+ ],
+ "social_flow_meta_settings": [
+  "tenant_id"
+ ],
+ "team_members": [
+  "organization_id"
+ ],
+ "tenant_boundary_review_queue": [
+  "typed_tenant_id",
+  "raw_tenant_id"
+ ],
+ "user_subscriptions": [
+  "tenant_id"
+ ],
+ "whatsapp_conversations": [
+  "tenant_id"
+ ],
+ "whatsapp_events": [
+  "tenant_id"
+ ],
+ "whatsapp_group_selection_receipts": [
+  "organization_id"
+ ],
+ "workspace_ai_settings": [
+  "tenant_id"
+ ],
+ "workspace_blocked_brokers": [
+  "organization_id"
+ ],
+ "workspace_hidden_deals": [
+  "tenant_id"
+ ],
+ "workspace_market_candidates": [
+  "tenant_id"
+ ],
+ "workspace_market_preferences": [
+  "tenant_id"
+ ]
+}
