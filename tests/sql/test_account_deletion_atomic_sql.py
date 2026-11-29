@@ -17,7 +17,8 @@ for tok in (FIX / "live_schema_meta_20261130.txt").read_text().split():
         ORGFK[p[0]] = [x for x in p[2].split(",") if "->organizations:" in x]
 ACT = {"a": "NO ACTION", "c": "CASCADE", "n": "SET NULL", "r": "RESTRICT"}
 O1, O2, USER, OTHER = (str(uuid.uuid4()) for _ in range(4))
-RAW = {O1: 1001, O2: 2002}   # live raw_messages.id is bigint
+RAW = {O1: 1001, O2: 2002}
+GC = {O1: 5001, O2: 5002}   # live raw_messages.id is bigint
 DEV1, DEV2 = "111:5@s.whatsapp.net", "222:6@s.whatsapp.net"
 B1, B2 = "phone-aaa", "phone-bbb"
 
@@ -38,7 +39,7 @@ def dsn(tmp_path_factory):
     cur.execute("create table organization_members(id serial primary key, organization_id uuid not null references organizations(id), user_id uuid, is_active boolean default true)")
     cur.execute("create table user_profiles(id uuid primary key, auth_user_id uuid, tenant_id uuid references organizations(id))")
     for t, cols in ad.TABLES.items():
-        cur.execute(f'create table "{t}"(id {"bigint" if t == "raw_messages" else "uuid"} primary key, {", ".join(f"{x} uuid" for x in cols)})')
+        cur.execute(f'create table "{t}"(id {"bigint" if t in ("raw_messages", "organization_group_connections") else "uuid"} primary key, {", ".join(f"{x} uuid" for x in cols)})')
     # tables used by the function that are outside the registry
     cur.execute("""
       create table org_whatsapp_connections(id uuid primary key, organization_id uuid, broker_id text);
@@ -57,9 +58,11 @@ def dsn(tmp_path_factory):
         residential_count int default 0, commercial_count int default 0, sale_count int default 0, rental_count int default 0,
         first_seen_at timestamptz, last_seen_at timestamptz, last_message_id bigint, top_localities jsonb default '[]', top_buildings jsonb default '[]',
         top_groups jsonb default '[]', profile_json jsonb default '{}', updated_at timestamptz default now());
+      alter table organization_group_connections add column group_name text, add column is_active boolean default true, add column opted_out boolean default false, add column public_market_source boolean default true;
+      create table broker_market_source_consents(group_connection_id bigint primary key, revoked_at timestamptz);
       create table jid_aliases(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, alias text,
         observation_count int default 0, first_seen_at timestamptz, last_seen_at timestamptz);
-      alter table raw_messages add column sender_jid text, add column sender_phone text, add column sender text, add column group_name text, add column "timestamp" timestamptz;
+      alter table raw_messages add column is_group boolean default true, add column sender_jid text, add column sender_phone text, add column sender text, add column group_name text, add column "timestamp" timestamptz;
       create table mcp_oauth_codes(code text primary key, access_token text);
       alter table whatsapp_conversations add column conversation_jid text;
       create table broker_team_members(id serial primary key, broker_id uuid);
@@ -78,7 +81,7 @@ def dsn(tmp_path_factory):
     for o, dev, b in ((O1, DEV1, B1), (O2, DEV2, B2)):
         cur.execute("insert into organizations values (%s)", (o,))
         for t, cols in ad.TABLES.items():
-            cur.execute(f'insert into "{t}"(id,{",".join(cols)}) values (%s,{",".join(["%s"]*len(cols))})', [RAW[o] if t == "raw_messages" else rid(t, o)] + [o] * len(cols))
+            cur.execute(f'insert into "{t}"(id,{",".join(cols)}) values (%s,{",".join(["%s"]*len(cols))})', [RAW[o] if t == "raw_messages" else GC[o] if t == "organization_group_connections" else rid(t, o)] + [o] * len(cols))
         cur.execute("insert into org_whatsapp_connections values (%s,%s,%s)", (rid("c", o), o, b))
         cur.execute("insert into billing_subscriptions values (%s,%s)", (rid("b", o), o))
         cur.execute("insert into whatsmeow_device values (%s)", (dev,))
@@ -89,6 +92,8 @@ def dsn(tmp_path_factory):
         cur.execute("insert into whatsapp_webhook_outbox(broker_id) values (%s)", (b,))
         cur.execute("insert into whatsapp_conversations(id,tenant_id,conversation_jid) values (%s,%s,%s)", (rid("wc", o), o, "g-own-" + o[:4])) if False else None
         cur.execute("insert into user_profiles values (%s,%s,%s)", (rid("u", o), USER if o == O1 else OTHER, o))
+    cur.execute("update organization_group_connections set group_name='Kept Group' where id=%s", (GC[O2],))
+    cur.execute("insert into broker_market_source_consents(group_connection_id) values (%s)", (GC[O2],))
     yield uri
     c.close()
 
@@ -282,7 +287,7 @@ def test_contact_identifiers_come_only_from_remaining_messages(dsn):
     c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
     m1, m2 = RAW[O1], RAW[O2]
     cur.execute("update raw_messages set sender_jid='SECRETJID@lid', sender_phone='+91 99999 11111' where id=%s", (m1,))
-    cur.execute("update raw_messages set sender_jid='kept@s.whatsapp.net', sender_phone='+91 9000000000' where id=%s", (m2,))
+    cur.execute("update raw_messages set group_name='Kept Group', sender_jid='kept@s.whatsapp.net', sender_phone='+91 9000000000' where id=%s", (m2,))
     cur.execute("insert into jid_profiles(jid_key,jid,phone) values ('c','SECRETJID@lid','9999911111')")
     cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('c',%s),('c',%s)", (m1, m2))
     call(cur)
@@ -304,3 +309,25 @@ def test_retry_after_reset_removed_mapping_still_deletes_device_via_history_but_
     assert n(cur, "select count(*) from whatsmeow_device where jid='888:1@s.whatsapp.net'") == 1
     assert n(cur, "select count(*) from whatsmeow_privacy_tokens where our_jid='888:1@s.whatsapp.net'") == 1
     assert n(cur, "select count(*) from whatsmeow_device where jid=%s", DEV1) == 0
+
+
+def test_profile_rebuild_only_uses_market_consented_group_sources(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    m1, m2 = RAW[O1], RAW[O2]
+    cur.execute("update raw_messages set group_name='Kept Group', sender='Rahul K' where id=%s", (m2,))
+    cur.execute("insert into jid_profiles(jid_key,display_name) values ('p','Rahul K')")
+    cur.execute("insert into jid_message_index(jid_key,raw_message_id,group_name,message_kind) values ('p',%s,'x','listing'),('p',%s,'Kept Group','listing')", (m1, m2))
+    for label, sql in (("revoked", "update broker_market_source_consents set revoked_at=now()"),
+                       ("opted_out", "update organization_group_connections set opted_out=true"),
+                       ("not_public", "update organization_group_connections set public_market_source=false"),
+                       ("inactive", "update organization_group_connections set is_active=false"),
+                       ("dm", "update raw_messages set is_group=false where id=%s")):
+        cur.execute("begin")
+        cur.execute(sql, (m2,) if "%s" in sql else None)
+        call(cur)
+        assert n(cur, "select count(*) from jid_profiles where jid_key='p'") == 0, label     # nothing eligible remains: profile removed
+        cur.execute("rollback")
+    # a same-named ineligible sibling connection excludes the group (narrowing only)
+    cur.execute("insert into organization_group_connections(id,organization_id,group_name,public_market_source) values (9999,%s,'Kept Group',false)", (O2,))
+    call(cur)
+    assert n(cur, "select count(*) from jid_profiles where jid_key='p'") == 0

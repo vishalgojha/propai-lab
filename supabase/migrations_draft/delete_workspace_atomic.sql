@@ -15,41 +15,55 @@ end $g$;
 -- Every field is a function of remaining messages, so nothing from deleted messages survives. Same derivation as the
 -- original builder (storage/sqlite.py _refresh_jid_profile on branch codex-entity-profile-navigation): counts per
 -- message kind, top-8 localities/buildings/groups, canonical alias = most seen sender name.
+-- Scope of what may feed a global contact profile after a deletion: group messages from a source that is currently
+-- eligible for the cross-workspace market (active, not opted out, public market source) AND has a live (unrevoked)
+-- market source consent. Matching is by (workspace, group name) because raw_messages carries no group JID; if any
+-- same-named connection in that workspace is ineligible, its messages are excluded. This only ever narrows.
+create or replace view public._jid_index_eligible as
+select m.* from jid_message_index m join raw_messages rm on rm.id = m.raw_message_id
+where rm.is_group is true and coalesce(rm.group_name,'') <> ''
+  and exists (select 1 from organization_group_connections g join broker_market_source_consents c on c.group_connection_id = g.id and c.revoked_at is null
+              where g.organization_id = rm.tenant_id and g.group_name = rm.group_name and g.is_active and g.opted_out is not true and g.public_market_source is true)
+  and not exists (select 1 from organization_group_connections g2 where g2.organization_id = rm.tenant_id and g2.group_name = rm.group_name
+              and not (g2.is_active and g2.opted_out is not true and g2.public_market_source is true
+                       and exists (select 1 from broker_market_source_consents c2 where c2.group_connection_id = g2.id and c2.revoked_at is null)));
+revoke all on public._jid_index_eligible from public, anon, authenticated;
+
 create or replace function public._recompute_jid_profile(p_key text) returns void language plpgsql as $g$
 declare v_alias text;
 begin
   delete from jid_aliases where jid_key = p_key;
   insert into jid_aliases(jid_key, alias, observation_count, first_seen_at, last_seen_at)
     select p_key, btrim(rm.sender), count(*), min(rm.timestamp), max(rm.timestamp)
-    from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+    from (select distinct raw_message_id from _jid_index_eligible where jid_key = p_key) x
     join raw_messages rm on rm.id = x.raw_message_id
     where btrim(coalesce(rm.sender,'')) <> '' group by btrim(rm.sender);
   select alias into v_alias from jid_aliases where jid_key = p_key order by observation_count desc, length(alias) desc limit 1;
   update jid_profiles p set
     display_name = coalesce(v_alias, ''),
-    jid = coalesce((select rm.sender_jid from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+    jid = coalesce((select rm.sender_jid from (select distinct raw_message_id from _jid_index_eligible where jid_key = p_key) x
                     join raw_messages rm on rm.id = x.raw_message_id where coalesce(rm.sender_jid,'') <> ''
                     group by rm.sender_jid order by count(*) desc, rm.sender_jid limit 1), ''),
-    phone = coalesce((select right(regexp_replace(rm.sender_phone, '\D', '', 'g'), 10) from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+    phone = coalesce((select right(regexp_replace(rm.sender_phone, '\D', '', 'g'), 10) from (select distinct raw_message_id from _jid_index_eligible where jid_key = p_key) x
                     join raw_messages rm on rm.id = x.raw_message_id where regexp_replace(coalesce(rm.sender_phone,''), '\D', '', 'g') <> ''
                     group by right(regexp_replace(rm.sender_phone, '\D', '', 'g'), 10) order by count(*) desc limit 1), ''),
-    message_count = (select count(distinct raw_message_id) from jid_message_index where jid_key = p_key),
-    group_count = (select count(distinct nullif(group_name,'')) from jid_message_index where jid_key = p_key),
-    listing_count = (select count(*) from jid_message_index where jid_key = p_key and message_kind = 'listing'),
-    requirement_count = (select count(*) from jid_message_index where jid_key = p_key and message_kind = 'requirement'),
-    residential_count = (select count(*) from jid_message_index where jid_key = p_key and residential_commercial = 'residential'),
-    commercial_count = (select count(*) from jid_message_index where jid_key = p_key and residential_commercial = 'commercial'),
-    sale_count = (select count(*) from jid_message_index where jid_key = p_key and transaction_type = 'sale'),
-    rental_count = (select count(*) from jid_message_index where jid_key = p_key and transaction_type = 'rental'),
-    first_seen_at = (select min(timestamp) from jid_message_index where jid_key = p_key),
-    last_seen_at = (select max(timestamp) from jid_message_index where jid_key = p_key),
-    last_message_id = (select raw_message_id from jid_message_index where jid_key = p_key order by timestamp desc nulls last, raw_message_id desc limit 1),
+    message_count = (select count(distinct raw_message_id) from _jid_index_eligible where jid_key = p_key),
+    group_count = (select count(distinct nullif(group_name,'')) from _jid_index_eligible where jid_key = p_key),
+    listing_count = (select count(*) from _jid_index_eligible where jid_key = p_key and message_kind = 'listing'),
+    requirement_count = (select count(*) from _jid_index_eligible where jid_key = p_key and message_kind = 'requirement'),
+    residential_count = (select count(*) from _jid_index_eligible where jid_key = p_key and residential_commercial = 'residential'),
+    commercial_count = (select count(*) from _jid_index_eligible where jid_key = p_key and residential_commercial = 'commercial'),
+    sale_count = (select count(*) from _jid_index_eligible where jid_key = p_key and transaction_type = 'sale'),
+    rental_count = (select count(*) from _jid_index_eligible where jid_key = p_key and transaction_type = 'rental'),
+    first_seen_at = (select min(timestamp) from _jid_index_eligible where jid_key = p_key),
+    last_seen_at = (select max(timestamp) from _jid_index_eligible where jid_key = p_key),
+    last_message_id = (select raw_message_id from _jid_index_eligible where jid_key = p_key order by timestamp desc nulls last, raw_message_id desc limit 1),
     top_localities = coalesce((select jsonb_agg(jsonb_build_object('value', v, 'count', c) order by c desc, v) from
-        (select locality v, count(*) c from jid_message_index where jid_key = p_key and coalesce(locality,'') <> '' group by locality order by count(*) desc, locality limit 8) t), '[]'::jsonb),
+        (select locality v, count(*) c from _jid_index_eligible where jid_key = p_key and coalesce(locality,'') <> '' group by locality order by count(*) desc, locality limit 8) t), '[]'::jsonb),
     top_buildings = coalesce((select jsonb_agg(jsonb_build_object('value', v, 'count', c) order by c desc, v) from
-        (select building_name v, count(*) c from jid_message_index where jid_key = p_key and coalesce(building_name,'') <> '' group by building_name order by count(*) desc, building_name limit 8) t), '[]'::jsonb),
+        (select building_name v, count(*) c from _jid_index_eligible where jid_key = p_key and coalesce(building_name,'') <> '' group by building_name order by count(*) desc, building_name limit 8) t), '[]'::jsonb),
     top_groups = coalesce((select jsonb_agg(jsonb_build_object('value', v, 'count', c) order by c desc, v) from
-        (select rm.group_name v, count(*) c from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+        (select rm.group_name v, count(*) c from (select distinct raw_message_id from _jid_index_eligible where jid_key = p_key) x
            join raw_messages rm on rm.id = x.raw_message_id where coalesce(rm.group_name,'') <> '' group by rm.group_name order by count(*) desc, rm.group_name limit 8) t), '[]'::jsonb),
     profile_json = '{"source": "raw_messages", "metadata": "derived"}'::jsonb,
     updated_at = now()
@@ -226,7 +240,7 @@ begin
   -- Profiles whose every contributing message belonged to this workspace are removed (aliases cascade).
   -- Shared profiles keep other workspaces' contributions; their message_count is recomputed from remaining provenance rows.
   if v_jids is not null then
-    delete from jid_profiles p where p.jid_key = any(v_jids) and not exists (select 1 from jid_message_index m where m.jid_key = p.jid_key);
+    delete from jid_profiles p where p.jid_key = any(v_jids) and not exists (select 1 from _jid_index_eligible m where m.jid_key = p.jid_key);
     for c in select jid_key from jid_profiles where jid_key = any(v_jids) loop perform public._recompute_jid_profile(c); end loop;
   end if;
   delete from org_whatsapp_connections where organization_id = p_org;
