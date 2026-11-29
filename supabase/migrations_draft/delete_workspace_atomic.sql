@@ -1,5 +1,7 @@
 -- DRAFT, NOT APPLIED to any production database. Tested only on a local scratch Postgres
--- (tests/sql/test_account_deletion_atomic_sql.py). Additive: one function, no table changes.
+-- (tests/sql/test_account_deletion_atomic_sql.py). No table or column changes, but NOT just one function: it adds
+-- helper functions and (via install_org_guards, in the _guards file) BEFORE INSERT/UPDATE triggers on registry tables
+-- that have no foreign key to organizations. Rollback: supabase/rollback/20261130000000_delete_workspace_atomic_rollback.sql.
 -- Deletes one workspace and everything it owns in ONE transaction, behind a row lock on the organization.
 -- Barrier: SELECT ... FOR UPDATE on organizations(id) conflicts with the FOR KEY SHARE lock that every insert into a
 -- table with a foreign key to organizations (organization_members, raw_messages, ...) takes, so a new member or
@@ -72,7 +74,9 @@ end $g$;
 
 -- Gate for registry tables that have NO foreign key to organizations: a writer that waited on the delete lock must
 -- fail after commit instead of creating an orphan row. Takes FOR KEY SHARE on the org row exactly like an FK would.
-create or replace function public._require_org_exists() returns trigger language plpgsql as $g$
+-- SECURITY DEFINER on purpose: the check must see organizations regardless of the inserting role's grants or RLS
+-- (an authenticated writer must not get a false 'workspace no longer exists').
+create or replace function public._require_org_exists() returns trigger language plpgsql security definer set search_path = public, pg_temp as $g$
 declare v text := to_jsonb(new) ->> tg_argv[0];
 begin
   if v is not null and not exists (select 1 from public.organizations where id = v::uuid for key share) then
@@ -252,3 +256,10 @@ begin
 end $$;
 revoke all on function public.delete_workspace_atomic(uuid, uuid, jsonb, text[], text[], boolean) from public, anon, authenticated;
 grant execute on function public.delete_workspace_atomic(uuid, uuid, jsonb, text[], text[], boolean) to service_role;
+
+-- Helpers are internal: not callable through the API roles. Trigger firing does not need EXECUTE for the writer.
+revoke all on function public._jwt_sub(text) from public, anon, authenticated;
+revoke all on function public._recompute_jid_profile(text) from public, anon, authenticated;
+revoke all on function public._require_org_exists() from public, anon, authenticated;
+revoke all on function public.install_org_guards(jsonb) from public, anon, authenticated;
+grant execute on function public._jwt_sub(text), public._recompute_jid_profile(text), public.install_org_guards(jsonb) to service_role;

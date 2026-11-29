@@ -331,3 +331,35 @@ def test_profile_rebuild_only_uses_market_consented_group_sources(dsn):
     cur.execute("insert into organization_group_connections(id,organization_id,group_name,public_market_source) values (9999,%s,'Kept Group',false)", (O2,))
     call(cur)
     assert n(cur, "select count(*) from jid_profiles where jid_key='p'") == 0
+
+
+def test_guard_trigger_works_for_a_restricted_writer_role_under_rls(dsn):
+    """An API-role writer with no access to organizations (RLS, no grant) must not get a false 'workspace no longer exists'."""
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("create table rls_guard(id serial primary key, tenant_id uuid)")
+    cur.execute("create trigger g before insert on rls_guard for each row execute function public._require_org_exists('tenant_id')")
+    cur.execute("grant insert on rls_guard to authenticated; grant usage on sequence rls_guard_id_seq to authenticated")
+    cur.execute("revoke all on organizations from authenticated, anon; alter table organizations enable row level security")
+    cur.execute("set role authenticated")
+    cur.execute("insert into rls_guard(tenant_id) values (%s)", (O2,))
+    with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+        cur.execute("insert into rls_guard(tenant_id) values (%s)", (str(uuid.uuid4()),))
+    cur.execute("reset role")
+
+
+def test_helpers_are_not_callable_by_api_roles(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    for fn in ("public._jwt_sub('x')", "public._recompute_jid_profile('x')", "public.install_org_guards('{}'::jsonb)"):
+        cur.execute("set role anon")
+        with pytest.raises(psycopg2.errors.InsufficientPrivilege):
+            cur.execute("select " + fn)
+        cur.execute("reset role")
+
+
+def test_rollback_removes_every_guard_trigger_and_function(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    assert n(cur, "select count(*) from pg_trigger where tgname like 'zz_org_guard_%%'") > 0
+    cur.execute((ROOT / "supabase/rollback/20261130000000_delete_workspace_atomic_rollback.sql").read_text())
+    assert n(cur, "select count(*) from pg_trigger where tgname like 'zz_org_guard_%%'") == 0
+    assert n(cur, "select count(*) from pg_proc where proname in ('delete_workspace_atomic','install_org_guards','_require_org_exists','_recompute_jid_profile','_jwt_sub')") == 0
+    cur.execute("insert into organization_members(organization_id,user_id) values (%s,%s)", (O2, OTHER))  # normal writes still work
