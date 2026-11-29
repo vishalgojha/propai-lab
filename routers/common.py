@@ -7,6 +7,7 @@ Shared dependencies for all routers.
 - Other helpers used by 2+ routers
 """
 import asyncio
+import time
 import contextvars
 import math
 import hmac
@@ -192,6 +193,36 @@ def verify_supabase_token(token: str) -> dict | None:
         return None
 
 
+_USER_STATE_CACHE: dict[str, tuple[str, float]] = {}
+_USER_EXISTS_TTL_S = 300.0
+
+
+def _auth_user_state(user_id: str) -> str:
+    """'exists' | 'deleted' | 'unknown', from Supabase admin. A 404 means the login was deleted."""
+    if not user_id:
+        return "unknown"
+    now = time.time()
+    hit = _USER_STATE_CACHE.get(user_id)
+    if hit and (hit[0] == "deleted" or now - hit[1] < _USER_EXISTS_TTL_S):
+        return hit[0]
+    try:
+        res = storage.client._http.get(f"{storage.client._base_url}/auth/v1/admin/users/{user_id}", timeout=10)
+    except Exception as exc:
+        print(f"[auth] user existence check failed: {exc}", flush=True)
+        return "unknown"
+    state = "exists" if res.status_code == 200 else "deleted" if res.status_code == 404 else "unknown"
+    if state != "unknown":
+        if len(_USER_STATE_CACHE) > 20000:
+            _USER_STATE_CACHE.clear()
+        _USER_STATE_CACHE[user_id] = (state, now)
+    return state
+
+
+def _auth_user_exists(user_id: str) -> bool:
+    """Fail closed (provisioning): True only when Supabase confirms the login exists."""
+    return _auth_user_state(user_id) == "exists"
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Security(security_scheme),
 ) -> dict | None:
@@ -201,6 +232,9 @@ async def get_current_user(
     payload = verify_supabase_token(credentials.credentials)
     if payload is None:
         print(f"[auth] Token rejected (len={len(credentials.credentials)})", flush=True)
+        return None
+    if _auth_user_state(str(payload.get("sub") or "")) == "deleted":
+        print("[auth] Token rejected: login was deleted", flush=True)
         return None
     return {
         "id": payload.get("sub"),
@@ -241,6 +275,10 @@ def _resolve_user_organization_id(user: dict) -> str | None:
             return None
     except Exception as exc:
         print(f"[auth] client account lookup failed, not provisioning: {exc}", flush=True)
+        return None
+
+    # Never auto-provision a workspace unless Supabase confirms the login exists.
+    if not _auth_user_exists(str(user.get("id") or "")):
         return None
 
     import re as _re
