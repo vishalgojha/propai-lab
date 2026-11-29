@@ -3693,6 +3693,7 @@ class SupabaseStorage(Storage):
         for r in rows:
             r["owner_user_source"] = "workspace_record" if r.get("owner_user_id") else None
             r["owner_phone_source"] = "workspace_record" if r.get("owner_phone") else None
+            r["owner_email"] = None
         if not org_ids:
             return
         role_rows = self.client.table("roles").select("id").eq("slug", "owner").is_("organization_id", "null").execute().data or []
@@ -3712,12 +3713,14 @@ class SupabaseStorage(Storage):
             if not r.get("owner_user_id"):
                 r["owner_user_id"] = uid
                 r["owner_user_source"] = "owner_membership"
-            if r.get("owner_phone"):
-                continue
             if uid not in auth_cache:
                 resp = self._client._http.get(f"{self._client._base_url}/auth/v1/admin/users/{uid}", timeout=20)
                 auth_cache[uid] = resp.json() if resp.status_code == 200 else {}
             account = auth_cache[uid]
+            if account.get("email"):
+                r["owner_email"] = str(account["email"]).strip().lower()
+            if r.get("owner_phone"):
+                continue
             meta = account.get("user_metadata") if isinstance(account.get("user_metadata"), dict) else {}
             if account.get("phone"):
                 r["owner_phone"] = account["phone"]
@@ -3902,11 +3905,14 @@ class SupabaseStorage(Storage):
         organizations = {}
         for offset in range(0, len(organization_ids), 100):
             try:
-                labels = self.client.table("organizations").select("id,name,slug,is_active")\
+                labels = self.client.table("organizations").select("id,name,slug,is_active,owner_user_id,owner_phone")\
                     .in_("id", organization_ids[offset:offset + 100]).execute().data or []
                 organizations.update({str(label["id"]): label for label in labels})
             except Exception:
                 _logger.warning("Workspace labels unavailable for WhatsApp session list", exc_info=True)
+        organization_rows = list(organizations.values())
+        self._attach_admin_owner_details(organization_rows)
+        organizations.update({str(row["id"]): row for row in organization_rows if row.get("id")})
         return [{**row, "organizations": organizations.get(str(row.get("organization_id")))} for row in rows]
 
     def get_org_placeholder_whatsapp_connection(self, org_id: str) -> dict | None:

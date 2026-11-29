@@ -12,6 +12,7 @@ import re
 
 from routers.common import storage, require_user
 from storage import ProviderOutageEvent
+from config import FRONTEND_URL
 
 router = APIRouter(tags=["admin"])
 
@@ -176,6 +177,53 @@ async def admin_update_whatsapp_session(
                 "POST", "/disconnect", timeout=10, headers={"X-Broker-Id": broker_id}
             )
     return await _admin_whatsapp_session(result or phone)
+
+
+@router.post("/api/admin/whatsapp/sessions/{phone_id}/email-reminder")
+async def admin_email_whatsapp_reminder(phone_id: int, user: dict = Depends(require_user)):
+    """Email a workspace owner a direct link to reconnect WhatsApp."""
+    if not await asyncio.to_thread(storage.is_super_admin, user["id"]):
+        raise HTTPException(403, "Super admin access required")
+    all_phones = await asyncio.to_thread(storage.list_all_whatsapp_connections)
+    phone = next((row for row in all_phones if int(row.get("id") or 0) == phone_id), None)
+    if not phone:
+        raise HTTPException(404, "Phone not found")
+    if phone.get("connected"):
+        raise HTTPException(409, "This WhatsApp session is already connected")
+    organization = phone.get("organizations") or {}
+    recipient = str(organization.get("owner_email") or "").strip().lower()
+    if not recipient or "@" not in recipient:
+        raise HTTPException(409, "No workspace owner email is available")
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(503, "Email delivery is not configured")
+    workspace_name = str(organization.get("name") or "your PropAI workspace").strip()
+    connect_url = f"{FRONTEND_URL.rstrip('/')}/whatsapp?tab=numbers"
+    text = (
+        f"Hi,\n\nYour WhatsApp connection for {workspace_name} is currently not connected. "
+        "New WhatsApp messages cannot be captured until it is connected again.\n\n"
+        f"Reconnect it here: {connect_url}\n\n"
+        "Open the link, choose WhatsApp, and follow the connection steps.\n\n— PropAI"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "from": os.getenv("PROPAI_EMAIL_FROM", "PropAI <hello@propai.live>"),
+                    "to": [recipient], "subject": "Reconnect WhatsApp to PropAI", "text": text,
+                },
+            )
+        if response.status_code >= 400:
+            logging.getLogger(__name__).warning("WhatsApp reminder email failed: HTTP %s", response.status_code)
+            raise HTTPException(502, "Email delivery failed")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.getLogger(__name__).warning("WhatsApp reminder email failed: %s", exc)
+        raise HTTPException(502, "Email delivery failed") from exc
+    return {"ok": True, "message": f"Reminder sent to {recipient}"}
 
 
 @router.get("/api/admin/user-directory")

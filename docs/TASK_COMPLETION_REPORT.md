@@ -1748,3 +1748,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: Backend compatibility code still contains legacy WABA terminology and endpoints; this change removes it from the active workspace shell only.
 - Next action: Commit and push, redeploy `propai-lab:main-app`, and verify the status bar no longer shows WABA.
 
+### Email WhatsApp connection reminders (2026-11-29)
+
+- Requested outcome: Let a super admin email workspace owners whose WhatsApp session is disconnected, with a direct link to reconnect it.
+- Files/services changed: `routers/admin.py`, `storage/supabase.py`, `frontend/src/lib/api.ts`, `frontend/src/app/admin/whatsapp/page.tsx`, `deploy/coolify/docker-compose.yml`, and this report.
+- Behavior: Disconnected sessions show an `Email reminder` action. The API resolves the real workspace owner email from Supabase Auth, sends through Resend, and links to `https://app.propai.live/whatsapp?tab=numbers`. Connected sessions are not offered the action in the UI; missing email/provider configuration returns a clear error.
+- Verification performed: Python compilation and `git diff --check` passed. Targeted ESLint passed with only existing warnings in `api.ts`. Independent task-verifier second pass: **PARTIAL** — the full owner-email → Resend → reconnect-link path is source-verified, but production delivery and the Coolify secret configuration still require live verification.
+- Deployment/push status: Pending commit, push, and redeployment of `api` and `propai-lab:main-app`. The API requires `RESEND_API_KEY` to be present in Coolify; the compose mapping is included.
+- Known limitations or failures: This implementation does not yet record reminder history or enforce a send cooldown. The existing unrelated dirty/untracked files were not staged.
+- Next action: Commit only these task files, push, redeploy API and dashboard, then verify the button and one delivery with a real configured owner email.
+

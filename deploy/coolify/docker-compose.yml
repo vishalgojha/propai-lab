@@ -51,6 +51,8 @@ services:
       GOOGLE_DRIVE_REDIRECT_URI: ${GOOGLE_DRIVE_REDIRECT_URI:-https://app.propai.live/api/google-drive/callback}
       PROPAI_TOKEN_ENCRYPTION_KEY: ${PROPAI_TOKEN_ENCRYPTION_KEY:-}
       FRONTEND_URL: https://app.propai.live
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      PROPAI_EMAIL_FROM: ${PROPAI_EMAIL_FROM:-PropAI <hello@propai.live>}
       COMPANION_WEBHOOK_SECRET: ${COMPANION_WEBHOOK_SECRET:-}
       AGENT_BROWSER_ARGS: "--no-sandbox,--disable-dev-shm-usage"
       AGENT_BROWSER_EXECUTABLE_PATH: /usr/bin/chromium

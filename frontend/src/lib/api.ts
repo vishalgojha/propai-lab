@@ -2777,6 +2777,7 @@ export interface AdminWhatsAppSession extends Phone {
     name: string;
     slug: string;
     is_active: boolean;
+    owner_email?: string | null;
   } | null;
 }
 
@@ -2808,6 +2809,12 @@ export function updateAdminWhatsAppSession(
   return fetchJSON<AdminWhatsAppSession>(`/admin/whatsapp/sessions/${phoneId}`, {
     method: "PATCH",
     body: JSON.stringify(data),
+  });
+}
+
+export function emailAdminWhatsAppReminder(phoneId: number) {
+  return fetchJSON<{ ok: boolean; message: string }>(`/admin/whatsapp/sessions/${phoneId}/email-reminder`, {
+    method: "POST",
   });
 }
 

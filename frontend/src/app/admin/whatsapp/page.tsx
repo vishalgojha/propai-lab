@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Ban, Pause, RefreshCw, Search, Smartphone, Square } from "lucide-react";
+import { ArrowLeft, Ban, Mail, Pause, RefreshCw, Search, Smartphone, Square } from "lucide-react";
 import {
   getAdminWhatsAppSessions,
   getAdminWhatsAppIdentityMetrics,
   updateAdminWhatsAppSession,
+  emailAdminWhatsAppReminder,
   type AdminWhatsAppSession,
   type AdminWhatsAppIdentityMetrics,
 } from "@/lib/api";
@@ -73,6 +74,19 @@ export default function AdminWhatsAppPage() {
       setError(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not update extraction status");
+    } finally {
+      setActionKey(null);
+    }
+  }
+
+  async function sendReminder(session: AdminWhatsAppSession) {
+    const key = `${session.id}:email-reminder`;
+    setActionKey(key);
+    try {
+      const result = await emailAdminWhatsAppReminder(session.id);
+      setError(result.message);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not send email reminder");
     } finally {
       setActionKey(null);
     }
@@ -179,6 +193,7 @@ export default function AdminWhatsAppPage() {
                 <div className="flex flex-wrap justify-end gap-2">
                   <button type="button" disabled={busy || session.extraction_status !== "running"} onClick={() => void setExtractionStatus(session, "paused")} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-amber-500/30 px-3 text-xs font-semibold text-amber-300 hover:bg-amber-500/10 disabled:opacity-50"><Pause className="h-3.5 w-3.5" />Pause</button>
                   <button type="button" disabled={busy || session.extraction_status === "stopped"} onClick={() => { if (window.confirm("Stop extraction for this WhatsApp session? Queued messages will be preserved.")) void setExtractionStatus(session, "stopped"); }} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-red-500/30 px-3 text-xs font-semibold text-red-300 hover:bg-red-500/10 disabled:opacity-50"><Square className="h-3.5 w-3.5" />Stop</button>
+                  {!connected && <button type="button" disabled={busy} onClick={() => void sendReminder(session)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-sky-500/30 px-3 text-xs font-semibold text-sky-300 hover:bg-sky-500/10 disabled:opacity-50"><Mail className="h-3.5 w-3.5" />Email reminder</button>}
                   <button type="button" disabled={busy} onClick={() => { if (window.confirm(session.is_active !== false ? "Deactivate this WhatsApp session and disconnect it?" : "Restore this WhatsApp session?")) void updateSession(session, "is_active"); }} className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold disabled:opacity-50 ${session.is_active !== false ? "border-red-500/30 text-red-300 hover:bg-red-500/10" : "border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10"}`}><Ban className="h-3.5 w-3.5" />{session.is_active !== false ? "Deactivate" : "Restore"}</button>
                 </div>
               </section>
