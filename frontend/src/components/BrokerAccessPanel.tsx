@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AlertCircle, ArrowRight, CheckCircle, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { INSTINCT_SIGNUP_PROMPT } from "@/lib/instinctHandoff";
+import { INSTINCT_SIGNUP_PROMPT, INSTINCT_SIGNUP_WHATSAPP_URL } from "@/lib/instinctHandoff";
 import { sendPasswordReset, signInWithEmail, signInWithMagicLink, signUp } from "@/lib/auth";
 
 type AccessMode = "signin" | "signup";
@@ -160,11 +160,11 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
           <button type="submit" className="broker-button broker-button-large broker-access-submit" disabled={loading}>{loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <>{mode === "signin" ? "Open workspace" : "Create workspace"}<ArrowRight className="h-4 w-4" /></>}</button>
         </form>}
 
-        {mode === "signup" && !accountCreated && <div className="mt-5 rounded-lg border border-white/10 p-3 text-left">
+        {mode === "signup" && !accountCreated && <div className="mt-5 rounded-lg border border-white/10 p-4 text-center">
           <p className="text-sm font-semibold">Use Instinct instead?</p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">Paste this into your Instinct and it will help you create the account and connect it. You still link WhatsApp and choose groups yourself.</p>
-          <p className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/20 p-2 text-xs leading-5" data-testid="signup-instinct-prompt">{INSTINCT_SIGNUP_PROMPT}</p>
-          <button type="button" className="broker-access-magic mt-2" onClick={copySignupPrompt}>{promptCopied ? "Copied" : "Copy prompt"}</button>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">Opens WhatsApp with a ready message. Press send and Instinct helps you create the account and connect it. You still link WhatsApp and choose groups yourself.</p>
+          <a href={INSTINCT_SIGNUP_WHATSAPP_URL} target="_blank" rel="noreferrer" data-testid="signup-open-instinct" className="broker-button broker-button-large mt-3 w-full justify-center">Open in Instinct <ArrowRight className="h-4 w-4" /></a>
+          <button type="button" className="broker-access-magic mt-3" onClick={copySignupPrompt}>{promptCopied ? "Copied" : "Copy the message instead"}</button>
         </div>}
 
         {mode === "signin" && <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
