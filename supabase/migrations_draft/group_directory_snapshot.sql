@@ -48,6 +48,9 @@ create or replace function public.apply_group_directory_snapshot(
 declare v_last bigint; g jsonb; v_jids text[];
 begin
   perform pg_advisory_xact_lock(hashtextextended(p_tenant::text || ':' || p_broker, 0));
+  if p_seq > (extract(epoch from clock_timestamp()) * 1000000000)::bigint + 60000000000 then
+    return jsonb_build_object('status','rejected_future');  -- producer clock >60s ahead: never trust or store it
+  end if;
   if jsonb_typeof(p_groups) <> 'array' or jsonb_array_length(p_groups) = 0 then
     return jsonb_build_object('status','empty_ignored');   -- never prunes, never advances state
   end if;
@@ -73,6 +76,9 @@ create or replace function public.apply_group_event(
 declare v_last bigint; v_exists boolean;
 begin
   perform pg_advisory_xact_lock(hashtextextended(p_tenant::text || ':' || p_broker, 0));
+  if p_seq > (extract(epoch from clock_timestamp()) * 1000000000)::bigint + 60000000000 then
+    return jsonb_build_object('status','rejected_future');  -- producer clock >60s ahead: never trust or store it
+  end if;
   select last_seq into v_last from group_snapshot_state where tenant_id = p_tenant and broker_id = p_broker;
   select exists(select 1 from whatsapp_conversations where tenant_id = p_tenant and broker_id = p_broker
                  and conversation_jid = g->>'jid') into v_exists;
@@ -84,6 +90,8 @@ begin
   return jsonb_build_object('status','applied');
 end $$;
 
-revoke all on function public.apply_group_directory_snapshot(uuid,text,bigint,text,jsonb) from public;
-revoke all on function public.apply_group_event(uuid,text,bigint,text,jsonb) from public;
-revoke all on function public._apply_group_row(uuid,text,bigint,text,jsonb) from public;
+revoke all on function public.apply_group_directory_snapshot(uuid,text,bigint,text,jsonb) from public, anon, authenticated;
+revoke all on function public.apply_group_event(uuid,text,bigint,text,jsonb) from public, anon, authenticated;
+revoke all on function public._apply_group_row(uuid,text,bigint,text,jsonb) from public, anon, authenticated;
+grant execute on function public.apply_group_directory_snapshot(uuid,text,bigint,text,jsonb) to service_role;
+grant execute on function public.apply_group_event(uuid,text,bigint,text,jsonb) to service_role;

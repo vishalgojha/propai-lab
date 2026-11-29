@@ -15,6 +15,10 @@ def dsn(tmp_path_factory):
     uri = srv.get_uri()
     con = psycopg2.connect(uri); con.autocommit = True
     cur = con.cursor()
+    for r in ("anon", "authenticated", "service_role"):
+        cur.execute(f"do $$ begin if not exists (select 1 from pg_roles where rolname='{r}') then create role {r} nologin; end if; end $$")
+    cur.execute("alter default privileges in schema public grant execute on functions to anon, authenticated, service_role")
+    cur.execute("grant usage on schema public to anon, authenticated, service_role")
     cur.execute("create table organizations(id uuid primary key)")
     # Minimal copies of the real tables (columns/constraints from supabase/migrations/20260722032226 and 20260722040000);
     # the real files need Supabase-only objects (auth.uid, roles) that a plain Postgres lacks.
@@ -95,3 +99,60 @@ def test_many_concurrent_snapshots_highest_seq_wins(dsn):
     [t.start() for t in ts]; [t.join() for t in ts]
     assert {r[0] for r in rows(dsn, "select conversation_jid from whatsapp_conversations")} == {"g1019@g.us"}
     assert rows(dsn, "select last_seq from group_snapshot_state")[0][0] == 1019
+
+
+import time
+
+NOW_NS = lambda: time.time_ns()
+
+
+def test_clock_ahead_beyond_limit_is_rejected_and_stores_nothing(dsn):
+    before = rows(dsn, "select last_seq from group_snapshot_state")[0][0]
+    r = call(dsn, "apply_group_directory_snapshot", NOW_NS() + 3600 * 10**9, [grp("future@g.us", "m")])
+    assert r["status"] == "rejected_future"
+    assert rows(dsn, "select last_seq from group_snapshot_state")[0][0] == before
+    assert not rows(dsn, "select 1 from whatsapp_conversations where conversation_jid='future@g.us'")
+    r = call(dsn, "apply_group_event", NOW_NS() + 3600 * 10**9, grp("future2@g.us", "m"))
+    assert r["status"] == "rejected_future"
+
+
+def test_clock_behind_after_step_back_is_ignored_without_deleting(dsn):
+    good = NOW_NS()
+    assert call(dsn, "apply_group_directory_snapshot", good, [grp("keep1@g.us", "m"), grp("keep2@g.us", "m")])["status"] == "applied"
+    stepped_back = good - 10 * 10**9           # producer clock stepped back 10s, snapshot lacks keep2
+    assert call(dsn, "apply_group_directory_snapshot", stepped_back, [grp("keep1@g.us", "m")])["status"] == "stale"
+    assert {r[0] for r in rows(dsn, "select conversation_jid from whatsapp_conversations")} == {"keep1@g.us", "keep2@g.us"}
+    # recovers once the producer clock passes the stored seq again
+    assert call(dsn, "apply_group_directory_snapshot", good + 10**9, [grp("keep1@g.us", "m")])["status"] == "applied"
+
+
+def test_ahead_within_limit_can_outrank_a_real_newer_snapshot_documented_bound(dsn):
+    """Known bound: a producer clock <60s ahead can make its OLDER snapshot outrank a newer one from a
+    differently-skewed producer. The ingestor is a single producer, so this needs two producers with skewed clocks."""
+    base = NOW_NS()
+    call(dsn, "apply_group_directory_snapshot", base + 30 * 10**9, [grp("skewA@g.us", "m")])          # ahead 30s
+    r = call(dsn, "apply_group_directory_snapshot", base + 1 * 10**9, [grp("skewB@g.us", "m")])       # truly newer, ignored
+    assert r["status"] == "stale"
+
+
+def test_grants_only_service_role(dsn):
+    con = psycopg2.connect(dsn); con.autocommit = True; cur = con.cursor()
+    for fn in ("apply_group_directory_snapshot(uuid,text,bigint,text,jsonb)", "apply_group_event(uuid,text,bigint,text,jsonb)", "_apply_group_row(uuid,text,bigint,text,jsonb)"):
+        cur.execute("select has_function_privilege('anon', %s, 'execute'), has_function_privilege('authenticated', %s, 'execute'), has_function_privilege('service_role', %s, 'execute')", (f"public.{fn}",) * 3)
+        anon, auth, svc = cur.fetchone()
+        assert not anon and not auth
+        if not fn.startswith("_"):
+            assert svc
+    con.close()
+
+
+def test_representative_volume(dsn):
+    import time as t
+    groups = [grp(f"vol{i}@g.us", *[f"p{i}_{j}@s.whatsapp.net" for j in range(200)]) for i in range(600)]  # 120k members
+    seq = NOW_NS() + 50 * 10**9
+    t0 = t.time(); r = call(dsn, "apply_group_directory_snapshot", seq, groups); first = t.time() - t0
+    t0 = t.time(); r2 = call(dsn, "apply_group_directory_snapshot", seq + 1, groups); second = t.time() - t0
+    n = rows(dsn, "select count(*) from group_members where group_id like 'vol%'")[0][0]
+    print(f"VOLUME first={first:.1f}s rerun={second:.1f}s members={n} payload_mb={len(json.dumps(groups))/1e6:.1f}")
+    assert r["status"] == "applied" and r2["status"] == "applied" and n == 120000
+    assert first < 60 and second < 60
