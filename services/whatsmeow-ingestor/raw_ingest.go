@@ -401,15 +401,23 @@ func jsonDocument(value []byte, fallback string) string {
 // fireWebhook delivers a non-message event directly to the API via HTTP POST.
 // No outbox, no retry — these events are low-volume and informational.
 func fireWebhook(payload map[string]interface{}) {
+	fireWebhookResult(payload, 10*time.Second)
+}
+
+// fireWebhookResult is fireWebhook with a caller-chosen timeout that reports
+// whether the API accepted the event (2xx), so callers that must not silently
+// lose a delivery (the group directory) can retry.
+func fireWebhookResult(payload map[string]interface{}, timeout time.Duration) (ok bool, size int, took time.Duration) {
+	started := time.Now()
 	encoded, err := json.Marshal(payload)
 	if err != nil {
-		return
+		return false, 0, 0
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, webhookURL, bytes.NewReader(encoded))
 	if err != nil {
-		return
+		return false, len(encoded), 0
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if token := strings.TrimSpace(os.Getenv("PROPAI_INTERNAL_TOKEN")); token != "" {
@@ -420,13 +428,15 @@ func fireWebhook(payload map[string]interface{}) {
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		log.Printf("webhook POST failed: %v", err)
-		return
+		return false, len(encoded), time.Since(started)
 	}
+	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		log.Printf("webhook returned %d: %s", resp.StatusCode, string(body))
+		return false, len(encoded), time.Since(started)
 	}
-	resp.Body.Close()
+	return true, len(encoded), time.Since(started)
 }
 
 // triggerExtraction POSTs to /trigger-extraction so the Python API immediately
