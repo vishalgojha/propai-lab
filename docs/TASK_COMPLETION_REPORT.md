@@ -1758,3 +1758,23 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: This implementation does not yet record reminder history or enforce a send cooldown. The existing unrelated dirty/untracked files were not staged.
 - Next action: Commit only these task files, push, redeploy API and dashboard, then verify the button and one delivery with a real configured owner email.
 
+### Update PropAI subscription pricing (2026-11-29)
+
+- Requested outcome: Change the displayed monthly plans to ₹799, ₹999, and ₹1,299.
+- Files/services changed: `frontend/src/app/BrokerLandingClient.tsx`, `frontend/src/app/profile/billing/page.tsx`, `routers/billing.py`, `deploy/coolify/README.md`, and this report.
+- Behavior: Public pricing, authenticated billing fallback, and API-reported plan amounts now use the requested prices.
+- Verification performed: Source search confirms the old plan amounts are removed from the active pricing/configuration paths; `git diff --check` and Python compilation will be run before deployment. Independent task-verifier: pending.
+- Deployment/push status: Pending commit, push, and redeployment of `api` and `propai-lab:main-app`.
+- Known limitations or failures: Existing Razorpay plan IDs must be replaced with Razorpay monthly plans priced at ₹799/₹999/₹1,299 before checkout can charge the new amounts; changing local metadata alone does not change an existing Razorpay plan.
+- Next action: Create/update the three Razorpay plan IDs, configure them in Coolify, then deploy and verify both pricing surfaces.
+
+### Show owner emails in admin usage (2026-11-29)
+
+- Requested outcome: Make each workspace owner email visible on `/admin/usage`.
+- Files/services changed: `routers/usage.py`, `frontend/src/app/admin/usage/page.tsx`, and this report.
+- Behavior: The super-admin usage response resolves the workspace owner email from Auth and the card displays it beneath the workspace name; workspace search now matches email too.
+- Verification performed: Python compilation, diff checks, targeted ESLint, and independent task-verifier second pass pending.
+- Deployment/push status: Will ship together with the requested pricing update; API and dashboard redeployment required.
+- Known limitations or failures: Workspaces without an owner membership or Auth email show `Email unavailable`.
+- Next action: Commit, push, redeploy, and verify `/admin/usage`.
+

@@ -6,7 +6,7 @@ import { fetchJSON } from "@/lib/api";
 
 type CountBlock = { searches_last_7_days: number; last_at: string | null };
 type BrokerUsage = {
-  tenant_id: string; org_name: string | null; setup_stage: string;
+  tenant_id: string; org_name: string | null; owner_email: string | null; setup_stage: string;
   last_real_search_at: string | null; searches_last_7_days: number;
   days_with_real_search_last_30_days: number;
   automation: CountBlock; assistant_unlabeled: CountBlock;
@@ -32,7 +32,7 @@ export default function BrokerUsagePage() {
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const rows = data?.tenants.filter(t => `${t.org_name || ""} ${t.tenant_id}`.toLowerCase().includes(query.toLowerCase())) || [];
+  const rows = data?.tenants.filter(t => `${t.org_name || ""} ${t.owner_email || ""} ${t.tenant_id}`.toLowerCase().includes(query.toLowerCase())) || [];
   return <main className="mx-auto max-w-6xl space-y-6 p-4 pb-28 sm:p-8 sm:pb-24">
     <Link href="/admin" className="text-sm text-[var(--text-secondary)] hover:underline">Back to Admin</Link>
     <header className="flex flex-wrap items-start justify-between gap-4">
@@ -53,7 +53,7 @@ export default function BrokerUsagePage() {
       </div>
       {!rows.length && <p className="rounded-xl border border-[var(--border)] p-6 text-sm">{data.tenants.length ? "No matching workspaces." : "No workspaces were returned."}</p>}
       <div className="space-y-4">{rows.map(t => <article key={t.tenant_id} className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 className="break-words text-lg font-semibold">{t.org_name || "Unnamed workspace"}</h2><p className="mt-1 break-all text-xs text-[var(--text-secondary)]">{t.tenant_id}</p></div><span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs">{stages[t.setup_stage] || "Stage unavailable"}</span></div>
+        <div className="flex flex-wrap items-start justify-between gap-2"><div className="min-w-0"><h2 className="break-words text-lg font-semibold">{t.org_name || "Unnamed workspace"}</h2><p className="mt-1 break-all text-sm text-[var(--text-secondary)]">{t.owner_email || "Email unavailable"}</p><p className="mt-1 break-all text-xs text-[var(--text-secondary)]">{t.tenant_id}</p></div><span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs">{stages[t.setup_stage] || "Stage unavailable"}</span></div>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <section className="rounded-lg bg-[var(--surface-raised)] p-3"><h3 className="text-sm font-semibold">App searches</h3><p className="mt-2 text-2xl font-semibold">{t.searches_last_7_days}<span className="ml-2 text-xs font-normal">last 7 days</span></p><p className="mt-2 text-xs text-[var(--text-secondary)]">{t.days_with_real_search_last_30_days} active days / 30 days</p><p className="mt-1 text-xs text-[var(--text-secondary)]">Last: {date(t.last_real_search_at)}</p></section>
           <section className="rounded-lg border border-[var(--border)] p-3"><h3 className="text-sm font-semibold">Assistant / API</h3><p className="mt-2 text-2xl font-semibold">{t.assistant_unlabeled.searches_last_7_days}<span className="ml-2 text-xs font-normal">last 7 days</span></p><p className="mt-2 text-xs text-[var(--text-secondary)]">Initiator unknown, not added to app usage</p><p className="mt-1 text-xs text-[var(--text-secondary)]">Last in 30 days: {date(t.assistant_unlabeled.last_at)}</p></section>

@@ -119,9 +119,9 @@ export function BillingPage() {
         {message && <div className="mb-4 rounded-lg border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-sm text-amber-100" role="status">{message}</div>}
         <div className="grid gap-3 py-6 sm:grid-cols-3">
           {(plans.length ? plans : [
-            { key: "solo", label: "Solo", amount: 1299, numbers: 1 },
-            { key: "two_numbers", label: "2 numbers", amount: 1499, numbers: 2 },
-            { key: "three_numbers", label: "3 numbers", amount: 2599, numbers: 3 },
+            { key: "solo", label: "Solo", amount: 799, numbers: 1 },
+            { key: "two_numbers", label: "2 numbers", amount: 999, numbers: 2 },
+            { key: "three_numbers", label: "3 numbers", amount: 1299, numbers: 3 },
           ]).map((plan) => <div key={plan.key} className="rounded-xl border border-white/10 bg-black/10 p-4">
             <Network className="h-5 w-5 text-emerald-300" />
             <p className="mt-3 text-xs font-medium uppercase tracking-wide text-zinc-500">{plan.label}</p>

@@ -59,7 +59,7 @@ Set these on each service in Coolify:
 | `EXTRACTION_PROVIDER_TIMEOUT_SECONDS` | Optional extraction provider request timeout; defaults to `180` seconds and is clamped to a minimum of `30`. |
 | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Server-only Razorpay Test or Live API credentials. Never expose the secret to the browser. |
 | `RAZORPAY_WEBHOOK_SECRET` | Separate server-only secret configured for Razorpay webhook signature verification. |
-| `RAZORPAY_PLAN_SOLO` / `RAZORPAY_PLAN_TWO_NUMBERS` / `RAZORPAY_PLAN_THREE_NUMBERS` | Razorpay monthly plan IDs matching ₹1,299, ₹1,499, and ₹2,599. Create these in the same Razorpay mode as the API keys. |
+| `RAZORPAY_PLAN_SOLO` / `RAZORPAY_PLAN_TWO_NUMBERS` / `RAZORPAY_PLAN_THREE_NUMBERS` | Razorpay monthly plan IDs matching ₹799, ₹999, and ₹1,299. Create these in the same Razorpay mode as the API keys. |
 | `RAZORPAY_TRIAL_DAYS` | Optional trial length in days; defaults to `15`. |
 | `DOUBLEWORD_EMBEDDING_MODEL` | Exact embedding model ID, if the MCP embedding service is enabled |
 | `FRONTEND_URL` | `https://app.propai.live` |

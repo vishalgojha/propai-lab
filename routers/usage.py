@@ -86,6 +86,7 @@ async def admin_broker_usage(user: dict = Depends(require_user)):
             orgs.extend(page)
             if len(page) < 500:
                 break
+        storage._attach_admin_owner_details(orgs)
         # Usage needs only setup facts, not the global admin helper's embedded
         # organizations relation (which can be ambiguous with multiple FKs).
         connections = []
@@ -135,6 +136,7 @@ async def admin_broker_usage(user: dict = Depends(require_user)):
         tenants.append({
             "tenant_id": tid,
             "org_name": org.get("name"),
+            "owner_email": org.get("owner_email"),
             "org_created_at": org.get("created_at"),
             "setup_stage": _stage(len(app_days), bool(app_events or latest.get(tid)), tid in connected_tenants),
             "last_real_search_at": latest.get(tid) or max((str(e.get("created_at")) for e in app_events), default=None),

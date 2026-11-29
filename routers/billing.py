@@ -20,9 +20,9 @@ from routers.common import (
 router = APIRouter(tags=["billing"])
 
 PLANS = {
-    "solo": {"label": "Solo", "amount": 1299, "numbers": 1, "tier": "starter", "env": "RAZORPAY_PLAN_SOLO"},
-    "two_numbers": {"label": "2 numbers", "amount": 1499, "numbers": 2, "tier": "growth", "env": "RAZORPAY_PLAN_TWO_NUMBERS"},
-    "three_numbers": {"label": "3 numbers", "amount": 2599, "numbers": 3, "tier": "scale", "env": "RAZORPAY_PLAN_THREE_NUMBERS"},
+    "solo": {"label": "Solo", "amount": 799, "numbers": 1, "tier": "starter", "env": "RAZORPAY_PLAN_SOLO"},
+    "two_numbers": {"label": "2 numbers", "amount": 999, "numbers": 2, "tier": "growth", "env": "RAZORPAY_PLAN_TWO_NUMBERS"},
+    "three_numbers": {"label": "3 numbers", "amount": 1299, "numbers": 3, "tier": "scale", "env": "RAZORPAY_PLAN_THREE_NUMBERS"},
 }
 
 
