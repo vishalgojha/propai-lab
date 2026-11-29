@@ -968,7 +968,15 @@ sessionLoop:
 				// WhatsApp validates both fields and rejects unknown/non-browser
 				// identities with a 400. Keep this aligned with WhatsMeow's
 				// documented `Browser (OS)` contract.
-				code, err := s.client.PairPhone(ctx, phone, true, whatsmeow.PairClientChrome, "Chrome (Windows)")
+				custom := customPairingCode(phone)
+				if custom != "" && !patchedPairing {
+					log.Printf("[broker %s] custom pairing code configured but this build lacks the patch; using the random code", s.brokerID)
+					custom = ""
+				}
+				if custom != "" {
+					log.Printf("[broker %s] using custom pairing code for allowlisted number", s.brokerID)
+				}
+				code, err := pairPhone(ctx, s.client, phone, custom)
 				if err != nil {
 					log.Printf("[broker %s] PairPhone failed: %v", s.brokerID, err)
 					s.failCodePairing(pairingErrorMessage(err))

@@ -1,0 +1,40 @@
+diff -u a/pair-code.go b/pair-code.go
+--- a/pair-code.go	2026-11-30 00:17:16.553643757 +0530
++++ b/pair-code.go	2026-11-30 00:17:16.553643757 +0530
+@@ -56,12 +56,15 @@
+ 	pairingRef  string
+ }
+ 
+-func generateCompanionEphemeralKey() (ephemeralKeyPair *keys.KeyPair, ephemeralKey []byte, encodedLinkingCode string) {
++func generateCompanionEphemeralKey(custom string) (ephemeralKeyPair *keys.KeyPair, ephemeralKey []byte, encodedLinkingCode string) {
+ 	ephemeralKeyPair = keys.NewKeyPair()
+ 	salt := random.Bytes(32)
+ 	iv := random.Bytes(16)
+ 	linkingCode := random.Bytes(5)
+ 	encodedLinkingCode = linkingBase32.EncodeToString(linkingCode)
++	if custom != "" {
++		encodedLinkingCode = custom
++	}
+ 	linkCodeKey := pbkdf2.Key([]byte(encodedLinkingCode), salt, 2<<16, 32, sha256.New)
+ 	linkCipherBlock, _ := aes.NewCipher(linkCodeKey)
+ 	encryptedPubkey := ephemeralKeyPair.Pub[:]
+@@ -90,10 +93,18 @@
+ //
+ // See https://faq.whatsapp.com/1324084875126592 for more info
+ func (cli *Client) PairPhone(ctx context.Context, phone string, showPushNotification bool, clientType PairClientType, clientDisplayName string) (string, error) {
++	return cli.PairPhoneWithCode(ctx, phone, showPushNotification, clientType, clientDisplayName, "")
++}
++
++// PairPhoneWithCode is PairPhone with an optional fixed 8-char code (TEST PATCH).
++func (cli *Client) PairPhoneWithCode(ctx context.Context, phone string, showPushNotification bool, clientType PairClientType, clientDisplayName string, custom string) (string, error) {
++	if custom != "" && len(custom) != 8 {
++		return "", fmt.Errorf("custom pairing code must be exactly 8 chars")
++	}
+ 	if cli == nil {
+ 		return "", ErrClientIsNil
+ 	}
+-	ephemeralKeyPair, ephemeralKey, encodedLinkingCode := generateCompanionEphemeralKey()
++	ephemeralKeyPair, ephemeralKey, encodedLinkingCode := generateCompanionEphemeralKey(custom)
+ 	phone = notNumbers.ReplaceAllString(phone, "")
+ 	if len(phone) <= 6 {
+ 		return "", ErrPhoneNumberTooShort
