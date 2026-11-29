@@ -110,7 +110,7 @@ def result_item(row, key):
         "verified_inventory": False,
     }
     if row.get("_submitted"):
-        result["provenance"] = "Posted by a PropAI broker through their assistant and shared with other brokers. Not a WhatsApp group message; poster identity and contacts are not provided."
+        result["provenance"] = "Posted by a PropAI broker through their assistant and shared with other brokers. Not a WhatsApp group message. The poster's identity is not provided, and numbers in the text stay hidden unless the broker confirms interest in this option."
     # Missing/unknown grant metadata always retains the existing masked policy.
     if row.get("automatic_contacts") is True:
         result["contact_policy"] = "source_opted_in_automatic"
