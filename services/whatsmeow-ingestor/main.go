@@ -2675,7 +2675,14 @@ func (sm *SessionManager) pairCodeStartHandler(w http.ResponseWriter, r *http.Re
 		json.NewEncoder(w).Encode(map[string]string{"error": "invalid phone number"})
 		return
 	}
-	if r.Header.Get("X-Pairing-Fixed-Code") == "1" && apiControlledFixedCodeEnabled() {
+	if r.Header.Get("X-Pairing-Fixed-Code") == "1" {
+		if !apiControlledFixedCodeEnabled() {
+			// The API asked for the shared code but this ingestor is not set up
+			// for it. Refuse; never fall back to a random code.
+			w.WriteHeader(http.StatusServiceUnavailable)
+			json.NewEncoder(w).Encode(map[string]string{"error": "shared pairing code is not enabled on the ingestor"})
+			return
+		}
 		if ok, status, msg := pairingAdmission.admit(brokerID, phone, time.Now()); !ok {
 			w.WriteHeader(status)
 			json.NewEncoder(w).Encode(map[string]string{"error": msg})
