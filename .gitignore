@@ -75,3 +75,8 @@ apps/mcp/package-lock.json
 
 # OS files
 .DS_Store
+
+# Generated reports contain raw group messages and contact numbers; never commit
+local_reports/
+locality_backfill_report.csv
+*_backfill_report.csv

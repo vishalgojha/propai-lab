@@ -155,7 +155,7 @@ def _open_audit_csv(path: str) -> tuple[csv.DictWriter, "io.TextIOBase"]:
 # dry-run path (kept identical to the original behaviour)
 # ──────────────────────────────────────────────────────────────────
 
-def run_backfill(batch_size: int = 2000, output_path: str = "locality_backfill_report.csv"):
+def run_backfill(batch_size: int = 2000, output_path: str = "local_reports/locality_backfill_report.csv"):
     print("Initializing storage...")
     storage = SupabaseStorage()
     db = storage.client
@@ -314,6 +314,7 @@ def run_backfill(batch_size: int = 2000, output_path: str = "locality_backfill_r
     if mismatches:
         mismatches.sort(key=lambda m: (m["source"], m["listing_id"]))
 
+        os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
         with open(output_path, "w", newline="") as f:
             writer = csv.DictWriter(
                 f,
@@ -776,7 +777,7 @@ def main():
         description="Re-resolve or back-fill localities for typed listing/parsed projections."
     )
     parser.add_argument("--batch-size", type=int, default=2000)
-    parser.add_argument("--output", type=str, default="locality_backfill_report.csv")
+    parser.add_argument("--output", type=str, default="local_reports/locality_backfill_report.csv")
 
     parser.add_argument(
         "--apply", action="store_true",
