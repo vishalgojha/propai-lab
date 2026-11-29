@@ -1348,6 +1348,52 @@ def _process_single_raw(raw_id: int, ctx: dict):
     from extraction import process_raw_message
     process_raw_message(raw_id, ctx)
 
+def _group_rpc_payload(g: dict) -> dict | None:
+    jid = g.get("id") or g.get("remoteJid") or ""
+    if not jid:
+        return None
+    raw = g.get("participants", []) if isinstance(g.get("participants"), list) else []
+    members = []
+    for p in raw:
+        member_jid = str(p.get("lid") or p.get("id") or p.get("phone_jid") or "").strip() if isinstance(p, dict) else ""
+        if not member_jid:
+            continue
+        phone = str(p.get("phone_jid") or p.get("id") or "").strip()
+        members.append({
+            "member_jid": member_jid,
+            "member_phone": storage._normalize_phone(phone) or None,
+            "display_name": str(p.get("display_name") or "").strip() or None,
+            "is_admin": bool(p.get("is_admin") or p.get("is_super_admin")),
+        })
+    size = len(raw) if raw else g.get("size", 0)
+    return {"jid": jid, "name": g.get("name") or g.get("subject") or jid, "metadata": {"participants": size}, "participants": members}
+
+
+def _apply_group_directory_via_rpc(tenant_id, broker_id, instance, data, groups_list, is_full_refresh):
+    """Ordered, all-or-nothing write through one DB function (flag PROPAI_GROUP_DIRECTORY_RPC=1).
+
+    Raises on any failure so the caller returns 503 and the ingestor retries. A stale
+    snapshot is a successful no-op. Writes nothing for an empty payload.
+    """
+    import time as _time
+    payloads = [x for x in (_group_rpc_payload(g) for g in groups_list if isinstance(g, dict)) if x]
+    if not payloads:
+        return
+    seq = int(data.get("snapshot_seq") or _time.time_ns())
+    if is_full_refresh:
+        res = storage.client.rpc("apply_group_directory_snapshot", {
+            "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_instance": instance or "", "p_groups": payloads})
+    else:
+        res = None
+        for item in payloads:
+            res = storage.client.rpc("apply_group_event", {
+                "p_tenant": tenant_id, "p_broker": broker_id, "p_seq": seq, "p_instance": instance or "", "g": item})
+    status = (res or {}).get("status") if isinstance(res, dict) else None
+    print(f"[webhook] group directory rpc status={status} groups={len(payloads)} full={is_full_refresh}", flush=True)
+    for item in payloads:
+        get_bus().publish("group.updated", {"instance": instance, "jid": item["jid"], "name": item["name"], "participants": item["metadata"]["participants"]})
+
+
 def _handle_system_event(event_class: str, event: str, data: dict, instance: str, tenant_id: str | None = None):
     if not tenant_id:
         print(f"[webhook] WARN: skipping system event {event} — no tenant resolved", flush=True)
@@ -1385,6 +1431,9 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
         directory_rows = []
         broker_id = (msg_data.get("broker_id","") if isinstance(msg_data,dict) else "") or "legacy"
         is_full_refresh = bool(data.get("groups"))
+        if os.getenv("PROPAI_GROUP_DIRECTORY_RPC", "").strip() == "1":
+            _apply_group_directory_via_rpc(tenant_id, broker_id, instance, data, groups_list, is_full_refresh)
+            return
         persist_failed = False
         for g in groups_list:
             if not isinstance(g, dict):
