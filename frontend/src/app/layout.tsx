@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import "./globals.css";
 import "./zone-contract.css";
 import { isNeverPairedPhone } from "@/lib/connectionHealth";
-import { getPhones, getAuthMe, getBusinessApiConfig, BusinessApiConfig, getProfile, getWhatsAppStatus, fetchJSON, isLiveWhatsAppConnection, getSoundPreferences as getSavedSoundPreferences, saveSoundPreferences, type Phone, type WhatsAppStatus } from "@/lib/api";
+import { getPhones, getAuthMe, getBusinessApiConfig, getProfile, getWhatsAppStatus, fetchJSON, isLiveWhatsAppConnection, getSoundPreferences as getSavedSoundPreferences, saveSoundPreferences, type Phone, type WhatsAppStatus } from "@/lib/api";
 import {
   MessageSquare,
   MessageSquareText,
@@ -122,7 +122,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const [phones, setPhones] = useState<Phone[]>([]);
   const [offline, setOffline] = useState(false);
   const [profile, setProfile] = useState<{ auth_user_id?: string; phone: string; first_name: string; last_name?: string; email?: string; city?: string } | null>(null);
-  const [wabaConfig, setWabaConfig] = useState<BusinessApiConfig | null>(null);
   const [liveStatus, setLiveStatus] = useState<WhatsAppStatus | null>(null);
   const [liveStatusFailed, setLiveStatusFailed] = useState(false);
   const [extractionHealth, setExtractionHealth] = useState<{ pending: number; recentlyProcessed1h: number } | null>(null);
@@ -459,15 +458,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (authLoading || !user) return;
     const phoneCacheKey = `propai_phones:${user.id}`;
-    const wabaCacheKey = `propai_waba:${user.id}`;
     const hydrateTimer = window.setTimeout(() => {
       try {
         const cachedPhones = JSON.parse(localStorage.getItem(phoneCacheKey) || "[]") as Phone[];
         if (cachedPhones.length > 0) setPhones(cachedPhones);
-        // WABA responses may contain admin-only previews. Never retain them in
-        // browser storage across users, role changes, or workspace switches.
-        localStorage.removeItem(wabaCacheKey);
-        setWabaConfig(null);
       } catch {
         // Ignore invalid snapshots and continue with live status checks.
       }
@@ -515,7 +509,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
       }
     };
     void getBusinessApiConfig(15000).then((config) => {
-      setWabaConfig(config);
       // /auth/me and /business-api/config are both server-side role checks.
       // Keep the admin navigation visible if either trusted response confirms
       // the role; a slow auth-me request must not hide platform tools.
@@ -736,7 +729,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
           {!sidebarCollapsed && <div className="min-w-0 flex-1">
             <div className="truncate text-[11px] font-semibold text-zinc-200">{whatsappLabel}</div>
             <div className="truncate font-mono text-[10px] text-zinc-400">{awaitingPairing ? "Not linked yet" : (waPhone || "No number connected")}</div>
-            <div className={`truncate text-[10px] ${captureHealth === "error" ? "text-red-300" : "text-zinc-500"}`}>{captureLabel}{wabaConfig?.outbound_allowed ? " · WABA Connected" : ""}</div>
+            <div className={`truncate text-[10px] ${captureHealth === "error" ? "text-red-300" : "text-zinc-500"}`}>{captureLabel}</div>
           </div>}
           {!sidebarCollapsed && <RefreshCw className="h-3 w-3 shrink-0 text-zinc-500" aria-hidden="true" />}
         </a>
@@ -1013,12 +1006,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
                   {waPhone}
                 </a>
               )}
-              {(wabaConfig?.outbound_allowed || wabaConfig?.shared_waba_number) && (
-                <a href="/waba" className="flex shrink-0 items-center gap-1 text-[10px] font-semibold text-accent transition-colors hover:text-accent-hover lg:text-[11px]" title={wabaConfig?.outbound_allowed ? "Workspace WABA connected" : "Message the PropAI assistant on WhatsApp"}>
-                  <span className="h-1.5 w-1.5 rounded-full bg-accent lg:h-2 lg:w-2" />
-                  <span>{wabaConfig?.outbound_allowed ? "WABA Connected" : "PropAI WABA"}</span>
-                </a>
-              )}
             </div>
             {mobileStatusExpanded && !isFocusedWorkspace && (
               <div className="absolute left-2 right-2 top-12 z-40 rounded-lg border border-border bg-zinc-950 px-3 py-2 text-[10px] text-zinc-400 shadow-xl lg:hidden">
@@ -1027,7 +1014,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
                   <a href="/whatsapp?tab=numbers" className="font-semibold text-accent">Manage</a>
                 </div>
                 <div className={`mt-1 ${captureHealth === "error" ? "text-red-300" : "text-zinc-500"}`}>{captureLabel}</div>
-                {wabaConfig?.outbound_allowed && <div className="mt-1 text-accent">WABA connected</div>}
               </div>
             )}
             <div className="flex-1" />

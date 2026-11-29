@@ -1738,3 +1738,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: The public search exposes typed public listing projections, not raw WhatsApp messages or private requirements. Existing rows may need visibility re-evaluation after the migration if their typed visibility was not updated when sharing was confirmed.
 - Next action: Apply the migration to the production Supabase project, then redeploy `api` and verify a known shared group listing through the public search endpoint.
 
+### Remove stale WABA status from workspace shell (2026-11-29)
+
+- Requested outcome: Stop displaying “WABA Connected” because the active workspace connection is WhatsMeow, not WhatsApp Business API.
+- Files/services changed: `frontend/src/app/layout.tsx` and this report. Legacy WABA backend routes and the separate legacy page were left intact for compatibility.
+- Behavior: Removed WABA status text, sidebar link, and mobile status entry from the active workspace shell; WhatsApp capture status remains visible.
+- Verification performed: `git diff --check` passed; source inspection confirmed the WABA UI state is no longer rendered while the existing super-admin role check remains available. Independent task-verifier second pass: **PARTIAL** — source verification passes, but browser verification after redeploy remains pending.
+- Deployment/push status: Pending commit and push; `propai-lab:main-app` requires redeployment. No deployment was performed for this UI change yet.
+- Known limitations or failures: Backend compatibility code still contains legacy WABA terminology and endpoints; this change removes it from the active workspace shell only.
+- Next action: Commit and push, redeploy `propai-lab:main-app`, and verify the status bar no longer shows WABA.
+
