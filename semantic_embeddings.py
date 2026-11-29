@@ -199,6 +199,7 @@ def normalize_vector(values: Iterable[float], dimensions: int = DEFAULT_DIMENSIO
     return [value / norm for value in vector]
 
 
+SARVAM_ALLOWED_ENTITY_TYPES = ("raw_message",)
 SARVAM_QUERY_PREFIX = "task: search result | query: "
 SARVAM_DOCUMENT_PREFIX = "title: none | text: "
 
@@ -453,15 +454,21 @@ class SemanticIndexWorker:
         client = getattr(self, "client", None)
         return bool(client and is_sarvam(getattr(client.config, "base_url", "")))
 
+    def _scope_unset_logged(self) -> bool:
+        if not getattr(self, "_scope_warned", False):
+            log.error("sarvam_scope_not_configured: SEMANTIC_ALLOWED_TENANT_IDS is empty; third-party indexing is paused")
+            self._scope_warned = True
+        return True
+
     def _scope(self) -> tuple[list[str], list[str]] | None:
         """Activation fence for third-party providers. Fail closed: no tenant allowlist, no fetch."""
         if not self._third_party():
             return None
         tenants = [t.strip() for t in os.getenv("SEMANTIC_ALLOWED_TENANT_IDS", "").split(",") if t.strip()]
-        types = [t.strip() for t in os.getenv("SEMANTIC_ALLOWED_ENTITY_TYPES", "raw_message").split(",") if t.strip()]
         if not tenants:
-            raise RuntimeError("sarvam_scope_not_configured: set SEMANTIC_ALLOWED_TENANT_IDS before enabling this provider")
-        return tenants, types
+            self._scope_unset_logged()
+            return ()  # unset allowlist: safe pause (empty tuple), never an exception loop
+        return tenants, list(SARVAM_ALLOWED_ENTITY_TYPES)  # fixed in code: env cannot widen the rollout
 
     def _scoped_query(self, scope):
         return (
@@ -502,6 +509,8 @@ class SemanticIndexWorker:
 
     def _fetch_jobs(self) -> list[dict[str, Any]]:
         scope = self._scope()
+        if scope == ():
+            return []
         if scope:
             return self._fetch_scoped_jobs(scope)
         return self._fetch_unscoped_jobs()
@@ -579,6 +588,9 @@ class SemanticIndexWorker:
         if time.time() < getattr(self, "_provider_paused_until", 0.0):
             self.last_run_stats = {"attempted": 0, "succeeded": 0, "failed": 0, "provider_paused": 1}
             return 0
+        if self._third_party() and self._scope() == ():
+            self.last_run_stats = {"attempted": 0, "succeeded": 0, "failed": 0, "scope_not_configured": 1}
+            return 0
         jobs = self._fetch_jobs()
         if not jobs and self._third_party():
             self.last_run_stats = {"attempted": 0, "succeeded": 0, "failed": 0}
@@ -611,6 +623,10 @@ class SemanticIndexWorker:
                     self.storage.client.table("semantic_embeddings").delete().eq("source_table", job["source_table"]).eq("source_id", job["source_id"]).execute()
                     self._mark(job["id"], status="completed", completed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
                     continue
+                if self._third_party() and (str(row.get("tenant_id")) != str(job.get("tenant_id")) or row.get("is_group") is not True):
+                    self._fail(job, RuntimeError("sarvam_scope_mismatch: row tenant or group flag differs from job"))
+                    failed += 1
+                    continue
                 content, metadata = build_semantic_document(job["entity_type"], row)
                 if not content:
                     raise ValueError("entity produced empty semantic content")
@@ -622,6 +638,18 @@ class SemanticIndexWorker:
             self.last_run_stats = {"attempted": attempted, "succeeded": 0, "failed": failed}
             return 0
         try:
+            if self._third_party():
+                keep = []
+                for item in prepared:
+                    if estimated_input_tokens(item[2]) > SARVAM_MAX_INPUT_TOKENS:
+                        self._fail(item[0], InputTooLong("sarvam_input_too_long"))  # only the offending job
+                        failed += 1
+                    else:
+                        keep.append(item)
+                prepared = keep
+                if not prepared:
+                    self.last_run_stats = {"attempted": attempted, "succeeded": 0, "failed": failed}
+                    return 0
             vectors = budgeted_embed(self.storage.client, self.client, [item[2] for item in prepared], input_type="search_document")
         except InputTooLong as exc:
             for job, *_ in prepared:
@@ -679,6 +707,8 @@ class SemanticIndexWorker:
 def semantic_search(storage: Any, query: str, *, entity_types: list[str] | None = None,
                     tenant_id: str | None = None, limit: int = 20,
                     min_similarity: float = 0.25) -> list[dict[str, Any]]:
+    if not tenant_id:
+        return []  # fail closed: a missing tenant must never reach the matcher (or the provider)
     client = EmbeddingClient()
     vector = budgeted_embed(storage.client, client, [query], input_type="search_query")[0]
     result = _rpc_data(storage.client, "match_semantic_embeddings", {

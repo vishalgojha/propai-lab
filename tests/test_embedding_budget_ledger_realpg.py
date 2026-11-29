@@ -4,7 +4,7 @@ import pytest
 
 pgserver = pytest.importorskip("pgserver")
 psycopg2 = pytest.importorskip("psycopg2")
-SQL = pathlib.Path(__file__).resolve().parents[1] / "supabase/migrations/20261130060000_embedding_budget_ledger.sql"
+SQL = pathlib.Path(__file__).resolve().parents[1] / "supabase/migrations_draft/embedding_budget_ledger.sql"
 
 
 @pytest.fixture(scope="module")

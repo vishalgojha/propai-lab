@@ -69,12 +69,30 @@ def test_provider_failure_leaves_reservation_counted(monkeypatch):
     assert [n for n, _ in rpc.calls] == ["reserve_embedding_budget"]
 
 
-def test_scope_requires_tenant_allowlist(monkeypatch):
-    monkeypatch.delenv("SEMANTIC_ALLOWED_TENANT_IDS", raising=False)
+def _worker():
     w = se.SemanticIndexWorker.__new__(se.SemanticIndexWorker)
     w.client = sarvam_client()
-    with pytest.raises(RuntimeError, match="sarvam_scope_not_configured"):
-        w._scope()
+    return w
+
+
+def test_unset_allowlist_pauses_safely(monkeypatch):
+    monkeypatch.delenv("SEMANTIC_ALLOWED_TENANT_IDS", raising=False)
+    w = _worker()
+    assert w._scope() == ()          # no exception, no fetch
+    assert w._fetch_jobs() == []
+
+
+def test_entity_types_cannot_be_widened_by_env(monkeypatch):
+    monkeypatch.setenv("SEMANTIC_ALLOWED_TENANT_IDS", "t1")
+    monkeypatch.setenv("SEMANTIC_ALLOWED_ENTITY_TYPES", "listing,requirement,raw_message")
+    assert _worker()._scope() == (["t1"], ["raw_message"])
+
+
+def test_semantic_search_without_tenant_fails_closed():
+    class Boom:
+        def __getattr__(self, n): raise AssertionError("must not touch storage or provider")
+    assert se.semantic_search(Boom(), "q", entity_types=["raw_message"], tenant_id=None) == []
+    assert se.semantic_search(Boom(), "q", tenant_id="") == []
 
 
 def test_invalid_usage_never_calls_settle(monkeypatch):
@@ -109,3 +127,38 @@ def test_overlong_input_is_rejected_before_reservation(monkeypatch):
         se.budgeted_embed(rpc, sarvam_client(), ["\u0905" * 60000], input_type="search_document")
     assert rpc.calls == []
     assert se.token_upper_bound(["x"], "search_document") == len((se.SARVAM_DOCUMENT_PREFIX + "x").encode()) + 4  # prefix overhead counted
+
+
+class FakeQuery:
+    def __init__(self, jobs, log): self.jobs, self.log, self.cur = jobs, log, 0
+    def __getattr__(self, name):
+        def f(*a, **k):
+            if name == "gt": self.cur = a[1]
+            if name in ("update", "upsert", "delete", "insert"): self.log.append(name)
+            return self
+        return f
+    def execute(self):
+        rows = [j for j in self.jobs if j["id"] > self.cur][:2]
+        return SimpleNamespace(data=rows)
+
+
+class FakeStorage:
+    def __init__(self, jobs, public_ids):
+        self.log, self.jobs, self.public = [], jobs, public_ids
+        outer = self
+        class C:
+            def table(self, _n): return FakeQuery(outer.jobs, outer.log)
+            def rpc(self, name, params):
+                outer.log.append(("rpc", name))
+                return SimpleNamespace(execute=lambda: SimpleNamespace(data=params["p_raw_message_id"] in outer.public))
+        self.client = C()
+
+
+def test_scoped_selection_skips_excluded_jobs_without_writing(monkeypatch):
+    monkeypatch.setenv("SEMANTIC_ALLOWED_TENANT_IDS", "t1")
+    jobs = [{"id": i, "source_id": i, "entity_type": "raw_message"} for i in range(1, 7)]
+    w = _worker(); w.batch_size = 2; w.max_attempts = 3
+    w.storage = FakeStorage(jobs, public_ids={2, 5})
+    got = w._fetch_jobs()
+    assert [j["source_id"] for j in got] == [2, 5]
+    assert not [x for x in w.storage.log if x in ("update", "upsert", "delete", "insert")]  # excluded jobs never written
