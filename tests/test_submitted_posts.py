@@ -24,6 +24,10 @@ class Q:
         self.filters[col] = val; return self
 
     def order(self, *_a, **_k): return self
+    def in_(self, col, vals):
+        self.filters[col + '__in'] = list(vals); return self
+    def ilike(self, col, pat):
+        self.filters[col + '__ilike'] = pat.strip('%').lower(); return self
     def limit(self, *_a, **_k): return self
 
     def execute(self):
@@ -35,13 +39,25 @@ class Q:
         if self.mode == "insert":
             row = {**self.payload, "id": 501}
             db.rows.append(row); return type("R", (), {"data": [row]})()
-        data = [r for r in db.rows if all(r.get(k) == v for k, v in self.filters.items())]
+        def ok(r):
+            for k, v in self.filters.items():
+                if k.endswith('__in'):
+                    if r.get(k[:-4]) not in v: return False
+                elif k.endswith('__ilike'):
+                    if v not in str(r.get(k[:-7]) or '').lower(): return False
+                elif r.get(k) != v: return False
+            return True
+        if self.table == "broker_submitted_post_shares":
+            return type("R", (), {"data": [r for r in db.shares if ok(r)]})()
+        if self.table == "organization_members":
+            return type("R", (), {"data": [{"user_id": "u1"}]})()
+        data = [r for r in db.rows if ok(r)]
         return type("R", (), {"data": data})()
 
 
 class DB:
     def __init__(self):
-        self.rows, self.audit = [], []
+        self.rows, self.audit, self.shares, self.rpcs = [], [], [], []
 
     def table(self, name):
         return Q(self, name)
@@ -58,6 +74,24 @@ KEY = {"tenant_id": "t1", "label": "assistant", "scopes": ["raw_messages:submit"
 TEXT = "2BHK for rent Bandra West, 85k, furnished. Call for details."
 
 
+@pytest.fixture
+def market(monkeypatch, db):
+    from routers import broker_market
+    monkeypatch.setattr(broker_market, "enabled", lambda: None)
+    async def fake_rpc(name, params):
+        db.rpcs.append((name, params))
+        if name == "broker_submitted_post_set_share":
+            db.shares[:] = [r for r in db.shares if r["raw_message_id"] != params["p_raw"]]
+            db.shares.append({"raw_message_id": params["p_raw"], "organization_id": params["p_tenant"],
+                              "revoked_at": None if params["p_shared"] else "now"})
+        return True
+    monkeypatch.setattr(broker_market, "rpc", fake_rpc)
+    return db
+
+
+KEY2 = {**KEY, "created_by": "u1"}
+
+
 def run(coro):
     return asyncio.run(coro)
 
@@ -66,7 +100,6 @@ def test_build_row_is_private_unextracted_not_group():
     row = sp.build_row("t1", TEXT, poster_name="Raj", poster_phone="98200 00000", key_label="x")
     assert row["source"] == "BROKER_SUBMITTED" and row["is_group"] is False
     assert row["extraction_suppressed"] is True and row["processed"] is False
-    assert row["raw_payload"]["share_scope"] == "private"
     assert "sender_phone" not in row  # claimed phone is never stored as a verified sender
     assert row["raw_payload"]["claimed_poster_phone"] == "98200 00000"
 
@@ -111,5 +144,75 @@ def test_list_is_own_tenant_and_submitted_only(db):
     run(external_agent.external_submit_post(external_agent.SubmittedPostCreate(text=TEXT, confirmed=True), KEY))
     db.rows.append({"id": 9, "tenant_id": "t1", "source": "WHATSAPP", "message": "group post", "sender": "g"})
     db.rows.append({"id": 10, "tenant_id": "t2", "source": "BROKER_SUBMITTED", "message": "other", "sender": "o"})
-    out = run(external_agent.external_list_submitted_posts(20, KEY))
+    out = run(external_agent.external_list_submitted_posts(20, "", KEY))
     assert out["count"] == 1 and out["posts"][0]["text"] == TEXT
+
+
+def test_default_share_is_private_and_calls_no_share_rpc(db, market):
+    out = run(external_agent.external_submit_post(external_agent.SubmittedPostCreate(text=TEXT, confirmed=True), KEY2))
+    assert out["post"]["share_scope"] == "private" and market.rpcs == []
+
+
+def test_share_with_brokers_records_the_share_for_this_post_only(db, market):
+    body = external_agent.SubmittedPostCreate(text=TEXT, confirmed=True, share="brokers")
+    out = run(external_agent.external_submit_post(body, KEY2))
+    assert out["post"]["share_scope"] == "brokers" and out["post"]["private"] is False
+    name, params = market.rpcs[0]
+    assert name == "broker_submitted_post_set_share" and params["p_shared"] is True
+    assert params["p_tenant"] == "t1" and params["p_raw"] == out["post"]["id"] and params["p_actor"] == "u1"
+    assert params["p_version"] == "broker-submitted-post-share-v1"
+
+
+def test_share_failure_leaves_post_private_and_says_so(db, market, monkeypatch):
+    from routers import broker_market
+    def off():
+        raise HTTPException(503, "off")
+    monkeypatch.setattr(broker_market, "enabled", off)
+    body = external_agent.SubmittedPostCreate(text=TEXT, confirmed=True, share="brokers")
+    with pytest.raises(HTTPException):
+        run(external_agent.external_submit_post(body, KEY2))
+    assert db.rows == []  # refused before saving anything
+
+
+def test_replay_never_changes_sharing(db, market):
+    run(external_agent.external_submit_post(external_agent.SubmittedPostCreate(text=TEXT, confirmed=True), KEY2))
+    again = run(external_agent.external_submit_post(
+        external_agent.SubmittedPostCreate(text=TEXT, confirmed=True, share="brokers"), KEY2))
+    assert again["idempotent_replay"] is True and again["post"]["share_scope"] == "private" and market.rpcs == []
+
+
+def test_share_endpoint_needs_scope_confirmation_and_own_post(db, market):
+    run(external_agent.external_submit_post(external_agent.SubmittedPostCreate(text=TEXT, confirmed=True), KEY2))
+    with pytest.raises(HTTPException) as e:
+        run(external_agent.external_share_submitted_post(501, external_agent.SubmittedPostShare(shared=True), KEY2))
+    assert e.value.status_code == 409
+    with pytest.raises(HTTPException) as e:
+        run(external_agent.external_share_submitted_post(
+            501, external_agent.SubmittedPostShare(shared=True, confirmed=True), {**KEY2, "scopes": ["raw_messages:read"]}))
+    assert e.value.status_code == 403
+    with pytest.raises(HTTPException) as e:
+        run(external_agent.external_share_submitted_post(
+            501, external_agent.SubmittedPostShare(shared=True, confirmed=True), {**KEY2, "tenant_id": "t2"}))
+    assert e.value.status_code == 404
+    assert market.rpcs == []
+
+
+def test_unshare_and_list_reflects_state(db, market):
+    run(external_agent.external_submit_post(external_agent.SubmittedPostCreate(text=TEXT, confirmed=True, share="brokers"), KEY2))
+    listed = run(external_agent.external_list_submitted_posts(20, "", KEY2))
+    assert listed["posts"][0]["share_scope"] == "brokers"
+    run(external_agent.external_share_submitted_post(501, external_agent.SubmittedPostShare(shared=False, confirmed=True), KEY2))
+    assert db.rpcs[-1][1]["p_shared"] is False
+    listed = run(external_agent.external_list_submitted_posts(20, "", KEY2))
+    assert listed["posts"][0]["share_scope"] == "private"
+    assert run(external_agent.external_list_submitted_posts(20, "bandra", KEY2))["count"] == 1
+    assert run(external_agent.external_list_submitted_posts(20, "zzzz", KEY2))["count"] == 0
+
+
+def test_market_result_labels_submitted_posts(db, monkeypatch):
+    from routers import broker_market
+    monkeypatch.setattr(broker_market, "storage", type("S", (), {"client": db})())
+    db.rows.append({"id": 7, "tenant_id": "t9", "source": "BROKER_SUBMITTED", "message": "x"})
+    db.rows.append({"id": 8, "tenant_id": "t9", "source": "WHATSAPP", "message": "y"})
+    rows = run(broker_market.label_provenance([{"raw_id": 7}, {"raw_id": 8}]))
+    assert rows[0]["_submitted"] is True and rows[1]["_submitted"] is False

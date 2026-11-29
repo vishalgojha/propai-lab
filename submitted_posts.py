@@ -17,6 +17,8 @@ SUBMITTED_GROUP_LABEL = "Submitted by you"
 MIN_TEXT = 10
 MAX_TEXT = 8000
 SHARE_PRIVATE = "private"
+SHARE_BROKERS = "brokers"
+SHARE_VERSION = "broker-submitted-post-share-v1"
 
 
 def normalize_text(text: str) -> str:
@@ -60,7 +62,6 @@ def build_row(tenant_id: str, text: str, *, poster_name=None, poster_phone=None,
         "extraction_suppressed": True,
         "raw_payload": {
             "submitted": True,
-            "share_scope": SHARE_PRIVATE,
             # Claimed by the submitting assistant, not verified, never used as the sender identity.
             "claimed_poster_phone": clean_label(poster_phone, 32),
             "note": clean_label(note, 500),
@@ -69,13 +70,13 @@ def build_row(tenant_id: str, text: str, *, poster_name=None, poster_phone=None,
     }
 
 
-def public_post(row: dict, *, include_text: bool = True) -> dict:
+def public_post(row: dict, *, include_text: bool = True, shared: bool = False) -> dict:
     payload = row.get("raw_payload") if isinstance(row.get("raw_payload"), dict) else {}
     out = {
         "id": row.get("id"),
         "source": "broker_submitted",
-        "private": True,
-        "share_scope": payload.get("share_scope") or SHARE_PRIVATE,
+        "private": not shared,
+        "share_scope": SHARE_BROKERS if shared else SHARE_PRIVATE,
         "extraction": "off" if row.get("extraction_suppressed") else "requested",
         "submitted_at": row.get("timestamp"),
         "poster_name": row.get("sender"),

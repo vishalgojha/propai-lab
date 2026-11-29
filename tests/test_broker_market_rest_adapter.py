@@ -35,6 +35,8 @@ def rig(monkeypatch):
                 return httpx.Response(204)
             reply = state['by_name'].get(path.rsplit('/', 1)[1], state['reply'])
             return httpx.Response(200, content=json.dumps(reply), headers={'Content-Type': 'application/json'})
+        if path.endswith('/raw_messages'):
+            return httpx.Response(200, json=state.get('raw_sources', []))
         if path.endswith('/org_whatsapp_connections'):
             return httpx.Response(200, json=[{'id': 225, 'broker_id': 'phone-owner'}])
         if path.endswith('/whatsapp_conversations'):

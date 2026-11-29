@@ -48,6 +48,7 @@ import { registerIntelligenceTools } from "./tools/intelligence.ts";
 import { reportMarketResultAnomalies, reportMcpParserError } from "./anomalies.ts";
 import { registerContactTools } from "./tools/contact.ts";
 import { registerRawMessageTools } from "./tools/rawMessages.ts";
+import { registerSubmittedPostTools } from "./tools/submittedPosts.ts";
 import type { ToolContext } from "./types.js";
 import { deprecatedAlias } from "./compat.ts";
 export const MCP_TOOL_NAMES = [
@@ -81,6 +82,9 @@ export const MCP_TOOL_NAMES = [
   "raw_message_semantic_search",
   "raw_message_get",
   "raw_message_whatsapp_link",
+  "raw_post_submit",
+  "raw_post_list",
+  "raw_post_share",
   "raw_message_context",
   "draft_conversation_reply",
   "intel_ask",
@@ -189,6 +193,7 @@ export function createMcpServer(context: ToolContext = {}) {
   registerGeographyTools(server, context);
   registerInboxTools(server, context);
   registerRawMessageTools(server, context);
+  registerSubmittedPostTools(server, context);
   registerIntelligenceTools(server, context);
   registerContactTools(server, context);
 

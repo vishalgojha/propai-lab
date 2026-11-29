@@ -413,6 +413,7 @@ async def external_agent_capabilities(key: dict = Depends(external_auth)):
         ("create_inventory", "inventory:write"),
         ("create_requirement", "requirements:write"),
         ("submit_raw_post", SUBMIT_POST_SCOPE),
+        ("share_submitted_post", SUBMIT_POST_SCOPE),
     ]
     return {
         "contract": EXTERNAL_AGENT_CONTRACT_NAME,
@@ -749,12 +750,47 @@ class SubmittedPostCreate(BaseModel):
     poster_phone: str | None = Field(default=None, max_length=64)
     note: str | None = Field(default=None, max_length=1000)
     confirmed: bool = False
+    # "private" (default) or "brokers": share with other PropAI brokers through the shared search.
+    share: str = Field(default="private", pattern="^(private|brokers)$")
+
+
+class SubmittedPostShare(BaseModel):
+    shared: bool
+    confirmed: bool = False
+
+
+async def _set_submitted_share(key: dict, raw_id: int, shared: bool) -> None:
+    """Record or end a per-post share. Needs the shared search feature on and a workspace member."""
+    import submitted_posts as sp
+    from routers.broker_market import enabled as market_enabled, rpc as market_rpc
+    tenant_id = str(key["tenant_id"])
+    actor = str(key.get("created_by") or "")
+    if shared:
+        market_enabled()
+        def member():
+            return storage.client.table("organization_members").select("user_id").eq(
+                "organization_id", tenant_id).eq("user_id", actor).limit(1).execute().data
+        if not actor or not await asyncio.to_thread(member):
+            raise HTTPException(403, "Key owner is no longer a member of this workspace")
+    await market_rpc("broker_submitted_post_set_share", {
+        "p_tenant": tenant_id, "p_raw": raw_id, "p_actor": actor or None,
+        "p_version": sp.SHARE_VERSION, "p_shared": shared})
+
+
+async def _shared_ids(tenant_id: str, ids: list) -> set:
+    if not ids:
+        return set()
+    def read():
+        return storage.client.table("broker_submitted_post_shares").select("raw_message_id,revoked_at").eq(
+            "organization_id", tenant_id).in_("raw_message_id", ids).execute().data or []
+    rows = await asyncio.to_thread(read)
+    return {r["raw_message_id"] for r in rows if not r.get("revoked_at")}
 
 
 @router.post("/posts")
 async def external_submit_post(body: SubmittedPostCreate, key: dict = Depends(external_auth)):
-    """Save one raw post the broker pasted to their own assistant. Private to this
-    workspace, no extraction, no sharing. Not WhatsApp capture."""
+    """Save one raw post the broker pasted to their own assistant. Private unless the broker
+    chooses to share it with other PropAI brokers. No extraction. Not WhatsApp capture."""
     import submitted_posts as sp
     _require_scope(key, SUBMIT_POST_SCOPE)
     if not body.confirmed:
@@ -772,10 +808,15 @@ async def external_submit_post(body: SubmittedPostCreate, key: dict = Depends(ex
         "message_hash", row["message_hash"]).limit(1).execute()
     found = (existing.data or [None])[0] if existing else None
     if found:
-        return {"ok": True, "idempotent_replay": True, "post": sp.public_post(found, include_text=False)}
+        # A repeat never changes sharing: use PUT /posts/{id}/share for that.
+        shared = bool(await _shared_ids(tenant_id, [found["id"]]))
+        return {"ok": True, "idempotent_replay": True, "post": sp.public_post(found, include_text=False, shared=shared)}
+    if body.share == sp.SHARE_BROKERS:
+        from routers.broker_market import enabled as market_enabled
+        market_enabled()  # fail before saving anything if sharing cannot take effect
     audit_id = _write_audit_start(
         key, "create", "raw_message_submitted",
-        {"text_length": len(row["message"]), "text_sha256": row["message_hash"]}, [])
+        {"text_length": len(row["message"]), "text_sha256": row["message_hash"], "share": body.share}, [])
     try:
         result = storage.client.table("raw_messages").insert(row).execute()
     except Exception:
@@ -785,21 +826,53 @@ async def external_submit_post(body: SubmittedPostCreate, key: dict = Depends(ex
     if not saved:
         _write_audit_finish(audit_id, "failed", error_code="submitted_post_insert_empty")
         raise HTTPException(503, "The post could not be saved")
-    _write_audit_finish(audit_id, "succeeded", entity_id=str(saved.get("id") or ""), result={"private": True})
-    return {"ok": True, "idempotent_replay": False, "post": sp.public_post({**row, **saved}, include_text=False)}
+    shared = False
+    if body.share == sp.SHARE_BROKERS:
+        try:
+            await _set_submitted_share(key, int(saved["id"]), True)
+            shared = True
+        except HTTPException:
+            # Saved privately; the broker can retry sharing. Never report it as shared.
+            _write_audit_finish(audit_id, "succeeded", entity_id=str(saved.get("id") or ""), result={"private": True, "share_failed": True})
+            return {"ok": True, "idempotent_replay": False, "share_failed": True,
+                    "post": sp.public_post({**row, **saved}, include_text=False)}
+    _write_audit_finish(audit_id, "succeeded", entity_id=str(saved.get("id") or ""), result={"private": not shared})
+    return {"ok": True, "idempotent_replay": False, "post": sp.public_post({**row, **saved}, include_text=False, shared=shared)}
+
+
+@router.put("/posts/{post_id}/share")
+async def external_share_submitted_post(post_id: int, body: SubmittedPostShare, key: dict = Depends(external_auth)):
+    """Share one of this workspace's submitted posts with other PropAI brokers, or stop sharing it."""
+    import submitted_posts as sp
+    _require_scope(key, SUBMIT_POST_SCOPE)
+    if not body.confirmed:
+        raise HTTPException(409, "Changing who can see a post requires the broker's explicit confirmation")
+    tenant_id = str(key["tenant_id"])
+    result = storage.client.table("raw_messages").select("id").eq("tenant_id", tenant_id).eq(
+        "source", sp.SUBMITTED_SOURCE).eq("id", post_id).limit(1).execute()
+    if not (result.data or []):
+        raise HTTPException(404, "Submitted post not found in this workspace")
+    await _set_submitted_share(key, post_id, body.shared)
+    return {"ok": True, "post_id": post_id, "share_scope": sp.SHARE_BROKERS if body.shared else sp.SHARE_PRIVATE}
 
 
 @router.get("/posts")
-async def external_list_submitted_posts(limit: int = Query(20, ge=1, le=50), key: dict = Depends(external_auth)):
-    """The workspace's own submitted posts, newest first. Group capture rows are never returned here."""
+async def external_list_submitted_posts(
+    limit: int = Query(20, ge=1, le=50), q: str = Query("", max_length=100), key: dict = Depends(external_auth),
+):
+    """The workspace's own submitted posts (optional text filter), newest first. Group capture rows are never returned."""
     import submitted_posts as sp
     _require_scope(key, "raw_messages:read")
-    result = storage.client.table("raw_messages").select(
+    tenant_id = str(key["tenant_id"])
+    query = storage.client.table("raw_messages").select(
         "id,sender,message,timestamp,raw_payload,extraction_suppressed"
-    ).eq("tenant_id", str(key["tenant_id"])).eq("source", sp.SUBMITTED_SOURCE).order(
-        "id", desc=True).limit(limit).execute()
-    rows = (result.data or []) if result else []
-    return {"posts": [sp.public_post(r) for r in rows], "count": len(rows), "private": True}
+    ).eq("tenant_id", tenant_id).eq("source", sp.SUBMITTED_SOURCE)
+    term = re.sub(r"[%_\\,()]", " ", q).strip()
+    if term:
+        query = query.ilike("message", f"%{term}%")
+    rows = (query.order("id", desc=True).limit(limit).execute().data or [])
+    shared = await _shared_ids(tenant_id, [r["id"] for r in rows])
+    return {"posts": [sp.public_post(r, shared=r["id"] in shared) for r in rows], "count": len(rows)}
 
 
 @router.post("/messages/{raw_message_id}/extract")

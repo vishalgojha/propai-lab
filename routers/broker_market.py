@@ -84,13 +84,33 @@ def source_hash(row):
     return hashlib.sha256((str(row["body"])+"|"+str(row.get("sender_phone") or "")+"|"+str(row.get("sender_jid") or "")).encode()).hexdigest()
 
 
+async def label_provenance(rows):
+    """Mark pool rows that are broker-submitted posts, so they are never presented as group messages."""
+    ids = [r["raw_id"] for r in rows if r.get("raw_id") is not None]
+    if not ids:
+        return rows
+    def read():
+        return storage.client.table("raw_messages").select("id,source").in_("id", ids).execute().data or []
+    try:
+        submitted = {r["id"] for r in await asyncio.to_thread(read) if r.get("source") == "BROKER_SUBMITTED"}
+    except Exception as exc:
+        # Cannot tell group from submitted: fail closed rather than mislabel.
+        raise HTTPException(503, "Broker market source access is temporarily unavailable") from exc
+    for r in rows:
+        r["_submitted"] = r.get("raw_id") in submitted
+    return rows
+
+
 def result_item(row, key):
     result = {
         "option": seal({"kind": "option", "reader": reader_of(key), "id": row["raw_id"], "hash": source_hash(row),
                         "exp": int(time.time()) + 1800}, secret()),
         "text": redact_contacts(row["body"]), "timestamp": row["posted_at"],
-        "source": "consented_property_group_message", "verified_inventory": False,
+        "source": "broker_submitted_shared_post" if row.get("_submitted") else "consented_property_group_message",
+        "verified_inventory": False,
     }
+    if row.get("_submitted"):
+        result["provenance"] = "Posted by a PropAI broker through their assistant and shared with other brokers. Not a WhatsApp group message; poster identity and contacts are not provided."
     # Missing/unknown grant metadata always retains the existing masked policy.
     if row.get("automatic_contacts") is True:
         result["contact_policy"] = "source_opted_in_automatic"
@@ -125,7 +145,7 @@ async def search(body: PropertySearch, key: dict = Depends(market_key), x_propai
         "p_since": since, "p_until": until, "p_limit": body.limit + 1,
         "p_last_id": last_id, "p_last_at": last_at,
     }) or []
-    page = rows[:body.limit]
+    page = await label_provenance(rows[:body.limit])
     next_cursor = None
     if len(rows) > body.limit:
         last = page[-1]
@@ -152,7 +172,7 @@ async def get_option(body: OptionRequest, key: dict = Depends(market_key)):
     rows = await rpc("broker_market_get_with_contacts", {"p_raw_id": value["id"]}) or []
     if not rows or source_hash(rows[0]) != value.get("hash"):
         raise HTTPException(404, "This option is no longer available for cross-search")
-    return result_item(rows[0], key)
+    return result_item((await label_provenance(rows[:1]))[0], key)
 
 
 class ConsentRequest(BaseModel):
