@@ -30,7 +30,6 @@ class FakeStorage:
 
     def prune_whatsapp_conversations(self, **k):
         self.pruned.append(("conversations", sorted(k["keep_jids"])))
-        self.seen_before = k.get("seen_before")
         return 0
 
     def prune_sync_jobs(self, **k):
@@ -83,30 +82,3 @@ def test_empty_snapshot_never_prunes(monkeypatch):
     infra._handle_system_event("group", "GROUPS_REFRESHED", {"groups": [], "data": {"broker_id": "b1"}}, "inst", "t1")
     assert st.pruned == []
 
-
-def test_prune_receives_snapshot_start_so_newer_rows_survive(monkeypatch):
-    st = FakeStorage()
-    _run(monkeypatch, st)
-    assert st.seen_before  # prune is told to skip rows written by a newer/concurrent snapshot
-
-
-def test_prune_skips_rows_seen_after_snapshot_start():
-    """Real prune logic against a fake client: late old snapshot must not delete newer rows."""
-    from storage.supabase import SupabaseStorage as S
-
-    class Q:
-        def __init__(s, rows, deleted): s.rows, s.deleted = rows, deleted
-        def select(s, *a, **k): return s
-        def eq(s, c, v):
-            if c == "id": s.deleted.append(v)
-            return s
-        def in_(s, *a): return s
-        def delete(s): return s
-        def execute(s): return type("R", (), {"data": s.rows})()
-    deleted = []
-    rows = [{"id": 1, "conversation_jid": "old@g.us", "last_seen_at": "2026-11-30T01:00:00+00:00"},
-            {"id": 2, "conversation_jid": "new@g.us", "last_seen_at": "2026-11-30T01:05:00+00:00"}]
-    obj = S.__new__(S)
-    obj._client = type("C", (), {"table": lambda self, n: Q(rows, deleted)})()
-    n = S.prune_whatsapp_conversations(obj, "t", "b", set(), {"group"}, seen_before="2026-11-30T01:02:00+00:00")
-    assert n == 1 and deleted == [1]

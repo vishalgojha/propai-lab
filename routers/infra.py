@@ -1386,7 +1386,6 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
         broker_id = (msg_data.get("broker_id","") if isinstance(msg_data,dict) else "") or "legacy"
         is_full_refresh = bool(data.get("groups"))
         persist_failed = False
-        snapshot_started = datetime.now(timezone.utc).isoformat()
         for g in groups_list:
             if not isinstance(g, dict):
                 continue
@@ -1443,7 +1442,6 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
                     broker_id=broker_id,
                     keep_jids=incoming_jids,
                     conversation_types={"group"},
-                    seen_before=snapshot_started,
                 )
                 if removed_conversations:
                     print(f"  Removed {removed_conversations} stale WhatsApp group conversations", flush=True)
