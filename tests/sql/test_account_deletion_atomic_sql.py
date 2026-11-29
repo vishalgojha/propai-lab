@@ -373,3 +373,14 @@ def test_guard_installer_skips_missing_objects_and_text_columns_accept_non_uuid_
     cur.execute("insert into txt_guard(tenant_id) values ('not-a-uuid'), (NULL), (%s)", (O2,))
     with pytest.raises(psycopg2.errors.ForeignKeyViolation):
         cur.execute("insert into txt_guard(tenant_id) values (%s)", (str(uuid.uuid4()),))
+
+
+def test_guard_rejects_every_uuid_spelling_of_a_deleted_org(dsn):
+    c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
+    cur.execute("create table spell_guard(id serial primary key, tenant_id text)")
+    cur.execute("select public.install_org_guards(%s::jsonb)", (json.dumps({"spell_guard": ["tenant_id"]}),))
+    gone = str(uuid.uuid4())
+    for form in (gone, gone.upper(), gone.replace("-", ""), "{" + gone + "}"):
+        with pytest.raises(psycopg2.errors.ForeignKeyViolation):
+            cur.execute("insert into spell_guard(tenant_id) values (%s)", (form,))
+    cur.execute("insert into spell_guard(tenant_id) values ('not-a-uuid')")

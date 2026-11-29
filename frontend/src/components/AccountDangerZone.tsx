@@ -94,7 +94,7 @@ export function AccountDangerZone({ initialPreview }: { initialPreview?: Deletio
         <li>This is immediate and permanent. There is no waiting period and it cannot be undone.</li>
         <li>Your own workspace and its stored data (messages, listings, requirements, settings) are deleted.</li>
         {numbers > 0 && <li>{numbers} linked WhatsApp number{numbers === 1 ? "" : "s"} will be logged out and their saved sessions removed.</li>}
-        <li>Any paid subscription on your workspace is cancelled immediately.</li>
+        <li>If your workspace has an active paid subscription, it is cancelled immediately and cannot be reactivated. No refund is promised.</li>
         {others.length > 0 && <li>Workspaces owned by others are not touched. You are only removed from {others.length} of them.</li>}
         <li>You can sign up again later with a new account; deleted data does not come back.</li>
       </ul>

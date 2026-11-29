@@ -77,11 +77,13 @@ end $g$;
 -- SECURITY DEFINER on purpose: the check must see organizations regardless of the inserting role's grants or RLS
 -- (an authenticated writer must not get a false 'workspace no longer exists').
 create or replace function public._require_org_exists() returns trigger language plpgsql security definer set search_path = public, pg_temp as $g$
-declare v text := to_jsonb(new) ->> tg_argv[0];
+declare v text := to_jsonb(new) ->> tg_argv[0]; u uuid;
 begin
-  -- A value that is not a UUID cannot reference any organization: let it through instead of raising a cast error.
-  if v is not null and v ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-     and not exists (select 1 from public.organizations where id = v::uuid for key share) then
+  if v is null then return new; end if;
+  -- Same parse Postgres uses for ::uuid (accepts braces and unhyphenated forms), so no spelling of an org id bypasses the check.
+  -- A value that is not parseable as a UUID cannot equal any organizations.id, so it is let through instead of raising.
+  begin u := v::uuid; exception when invalid_text_representation then return new; end;
+  if not exists (select 1 from public.organizations where id = u for key share) then
     raise foreign_key_violation using message = 'workspace no longer exists';
   end if;
   return new;
