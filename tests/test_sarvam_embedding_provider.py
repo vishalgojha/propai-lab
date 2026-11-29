@@ -162,3 +162,12 @@ def test_scoped_selection_skips_excluded_jobs_without_writing(monkeypatch):
     got = w._fetch_jobs()
     assert [j["source_id"] for j in got] == [2, 5]
     assert not [x for x in w.storage.log if x in ("update", "upsert", "delete", "insert")]  # excluded jobs never written
+
+
+def test_sarvam_payload_is_message_text_only():
+    row = {"message": "3bhk bandra 2.5cr call 9820012345 Rohan", "group_name": "SECRET GROUP", "sender": "Some Broker",
+           "message_type": "text", "raw_payload": {"data": {"conversationName": "SECRET GROUP"}}}
+    out = se.sarvam_message_text(row)
+    assert "SECRET GROUP" not in out and "Some Broker" not in out and "text" != out
+    assert "3bhk bandra 2.5cr" in out and "Rohan" in out and "9820012345" not in out
+    assert se.sarvam_message_text({"message": None}) == ""

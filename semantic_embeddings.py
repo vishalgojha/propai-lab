@@ -287,6 +287,13 @@ def settle_budget(client: Any, reservation: int | None, actual_tokens: Any) -> N
         raise BudgetExhausted("semantic_budget_halted_usage_exceeded_bound")
 
 
+def sarvam_message_text(row: dict[str, Any]) -> str:
+    """The only text sent to Sarvam for a raw message: the message body itself (phone-like digit runs stripped by the
+    same pattern the local document uses). Chat name, sender and type labels are not sent. Names or numbers written
+    inside the message text are NOT redacted."""
+    return _RAW_PHONE_RE.sub(" ", str(row.get("message") or "")).strip()
+
+
 def budgeted_embed(storage_client: Any, client: "EmbeddingClient", texts: list[str], *, input_type: str) -> list[list[float]]:
     """Every provider call goes through here. Sarvam calls reserve budget first (fail closed) and settle afterwards."""
     if not is_sarvam(getattr(client.config, "base_url", "")):
@@ -628,6 +635,8 @@ class SemanticIndexWorker:
                     failed += 1
                     continue
                 content, metadata = build_semantic_document(job["entity_type"], row)
+                if self._third_party():
+                    content = sarvam_message_text(row)  # message text only: no chat name, sender or labels leave the system
                 if not content:
                     raise ValueError("entity produced empty semantic content")
                 prepared.append((job, row, content, metadata, content_hash(content)))
