@@ -5,7 +5,7 @@ name: Platina (BKC, Wadhwa)
 area_side: BKC (Wadhwa Group page)
 use: commercial
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-26
+last_refreshed: 2026-11-29
 ---
 # Platina (BKC, Wadhwa)
 
@@ -13,6 +13,9 @@ last_refreshed: 2026-11-26
 
 ## Building facts
 - Wadhwa Group office building in BKC (Wadhwa page).
+
+## Amenities as stated by the developer
+- Food and beverage outlets, ATM, gymnasium (Wadhwa Group commercial page, opened 29 Nov 2026). The page lists nothing else. Marketing claims, not checked on site.
 
 ## Caveats and look-alikes
 - HOMONYM: a different "Platina" exists on East Avenue Road, Santacruz West (residential; not verified here). Do not merge the two.
