@@ -1728,3 +1728,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: This reduces per-query scan scope but does not yet add database query timing telemetry or collapse duplicate posts with identical content. The existing full-text and tenant/time indexes were found in migrations.
 - Next action: Commit and push, redeploy `mcp`, then retry the same ChatGPT search; if it still times out, inspect the live query plan before adding more indexes.
 
+### Fix public shared-group payload matching (2026-11-29)
+
+- Requested outcome: Make groups explicitly added to public sharing available to the public search on `www.propai.live`.
+- Files/services changed: `supabase/migrations/20261129143000_fix_public_group_source_payload_path.sql`, `architecture.md`, and this report. The migration updates only the public-source eligibility function; it does not broaden private workspace access.
+- Behavior: The public gate now reads the current WhatsMeow path `raw_payload.data.key.remoteJid`, with legacy top-level paths as fallbacks, while still requiring active, non-opted-out, `public_market_source` group consent and the connection publication allowlist.
+- Verification performed: Source inspection matched the ingestor payload construction and the public view gate; `git diff --check` passed. Independent task-verifier second pass: **PARTIAL** — the SQL is source-verified, but production migration application and a live public search result remain pending.
+- Deployment/push status: Pending commit and push. The API/public projection needs the migration applied; Coolify redeployment alone does not prove Supabase migration state.
+- Known limitations or failures: The public search exposes typed public listing projections, not raw WhatsApp messages or private requirements. Existing rows may need visibility re-evaluation after the migration if their typed visibility was not updated when sharing was confirmed.
+- Next action: Apply the migration to the production Supabase project, then redeploy `api` and verify a known shared group listing through the public search endpoint.
+

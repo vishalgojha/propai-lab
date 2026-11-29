@@ -265,7 +265,10 @@ and a connection-level publication allowlist before releasing the raw row to
 the existing extraction worker. It cannot write typed listings or visibility
 directly. The anonymous projection re-checks the same connection gate, so a
 tenant with multiple WhatsApp connections cannot publish evidence from the
-wrong account.
+wrong account. The public-source gate reads the current WhatsMeow payload path
+(`raw_payload.data.key.remoteJid`) and accepts legacy payload paths only as
+fallbacks; a selected group marked `public_market_source` is therefore eligible
+for the public projection once its typed row is `shared_market`.
 
 ### Plan entitlements
 
