@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-11-28.4`
+Contract revision: `2026-11-29.1`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -192,3 +192,9 @@ Present one entry per evidence-supported flat, with each source-specific broker 
 Automatic labelled in-post contacts are permitted only for results carrying a current separate source-owner contact-disclosure grant. Existing source grants are never widened. Legacy sources retain their selected-option interest/label flow. Keep contacts private to the requesting broker's property work; requested private shortlist Excel is allowed, public/client-facing disclosure and contact harvesting are not. Ownership remains unverified.
 
 Source-post contact scope: each API option is a whole original message, not a parsed flat. `contact_scope=source_post` and per-contact `association=unverified` preserve that boundary. A digest may contain several flats and unrelated numbers. Show ambiguous numbers once in a separate "Source-post contacts" section with their original redacted context. Put a broker under an individual flat only when the post explicitly links them; state that this is a source claim, not verified ownership. Never copy all post numbers under each matched flat. Excel must preserve the same distinction. Nearby labels alone are not a semantic association.
+
+## One-tap WhatsApp lead hand-off
+
+When a result is a broker's requirement or offer that the person may want to answer, offer a one-tap WhatsApp link. Draft the reply, then call `POST /messages/{raw_message_id}/whatsapp-link` with `{"reply": "<the draft>"}`. It returns `whatsapp_link`, which opens WhatsApp to the poster with the poster's original message quoted first and the reply after it, exactly as shown in `prefilled_text`. Show the draft and the link together. The person reviews and taps Send in WhatsApp; PropAI and the assistant send nothing (`sent` is always false).
+
+Rules: only for a group message the key can already read; the number is the one already on that message and remains the poster's claim, not verified ownership; no link is built when the post has no usable phone number. A long original is cut with an ellipsis and `original_truncated=true`. Never edit the quoted words. State known mismatches in the reply (budget, size, area, missing facts) instead of hiding them. Do not build links for numbers taken from other sources, and do not use this for bulk outreach: one link per message the person chose.

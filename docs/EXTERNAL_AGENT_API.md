@@ -112,6 +112,7 @@ Read endpoints:
 | `GET /followups` | List private follow-ups | None |
 | `GET /messages/search` | Search captured WhatsApp source messages | `q`, `scope`, `since`, `until`, `limit`, `offset` |
 | `GET /messages/{raw_message_id}` | Fetch one full source message | `raw_message_id` from search results |
+| `POST /messages/{raw_message_id}/whatsapp-link` | Build a one-tap WhatsApp link: the poster's original message, then the supplied reply, prefilled. Sends nothing | body `reply` (max 1500 chars) |
 | `GET /connection-status` | Owner UI: bound assistant connection's effective capabilities | owner app session |
 | `GET /trial-status` | Read the workspace's exact free-period state and remaining days | None |
 
