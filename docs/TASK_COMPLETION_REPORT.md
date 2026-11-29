@@ -1698,3 +1698,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: This prevents clients from depending on unavailable embeddings, but exact database search can still be slow until the raw-message text index/query timeout is addressed separately.
 - Next action: Commit and push this change, then redeploy `mcp` and retry the same search in ChatGPT.
 
+### Normalize Indian signup mobile numbers (2026-11-29)
+
+- Requested outcome: Allow a 10-digit Indian mobile number during workspace signup and automatically include `+91`.
+- Files/services changed: `frontend/src/components/BrokerAccessPanel.tsx` and this report. No database or authentication validation rules were changed.
+- Behavior: A valid 10-digit number is formatted as `+91 XXXXX XXXXX` on blur and submitted as `+91XXXXXXXXXX`; explicit `+91` and leading-zero input remain accepted.
+- Verification performed: `git diff --check` passed; source review confirms validation, display formatting, and signup payload normalization use the same 10-digit canonical value. Frontend `tsc --noEmit` remains blocked by unrelated pre-existing errors in generated Next types and other routes. Independent task-verifier second pass: **PARTIAL** — local source checks pass, but authenticated browser verification and production rendering remain pending.
+- Deployment/push status: Pending commit and push; `propai-lab:main-app` requires redeployment to publish the signup change. No deployment was performed.
+- Known limitations or failures: The deployed screenshot may continue showing the old validation copy until the dashboard is redeployed. Existing unrelated frontend TypeScript/lint issues were not changed.
+- Next action: Commit and push this change, redeploy `propai-lab:main-app`, then verify signup with `9876543210` in the browser.
+

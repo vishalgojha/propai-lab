@@ -15,6 +15,13 @@ function normalizeIndianMobile(value: string): string {
   return digits;
 }
 
+function formatIndianMobile(value: string): string {
+  const digits = normalizeIndianMobile(value);
+  return /^[6-9]\d{9}$/.test(digits)
+    ? `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`
+    : value;
+}
+
 // The short assistant-connection code (not a secret). Carried in the account's
 // signup metadata so confirming the email on another device still returns to it.
 function connectCodeFromNext(nextPath?: string): string | undefined {
@@ -71,7 +78,7 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
         `${window.location.origin}/auth/callback`,
         fullName.trim(),
         workspaceName.trim() || undefined,
-        phoneDigits,
+        `+91${phoneDigits}`,
         connectCodeFromNext(nextPath),
       );
       setAccountCreated(true);
@@ -153,7 +160,7 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
           {mode === "signup" && <>
             <label><span><User className="h-3.5 w-3.5" /> Your name</span><input value={fullName} onChange={(event) => setFullName(event.target.value)} required autoComplete="name" placeholder="Vishal Ojha" /></label>
             <label><span>Brokerage or workspace <small>optional</small></span><input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} autoComplete="organization" placeholder="Your brokerage" /></label>
-            <label><span>WhatsApp number</span><input value={phone} onChange={(event) => setPhone(event.target.value)} required inputMode="tel" autoComplete="tel" placeholder="98765 43210" aria-describedby="signup-phone-help" /><small id="signup-phone-help">Use a 10-digit Indian mobile number, or include +91.</small></label>
+            <label><span>WhatsApp number</span><input value={phone} onChange={(event) => setPhone(event.target.value)} onBlur={() => setPhone((value) => formatIndianMobile(value))} required inputMode="tel" autoComplete="tel" placeholder="98765 43210" aria-describedby="signup-phone-help" /><small id="signup-phone-help">Enter 10 digits; we’ll add +91 automatically. You can also include +91.</small></label>
           </>}
           <label><span><Mail className="h-3.5 w-3.5" /> Email</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" placeholder="you@brokerage.com" /></label>
           <label><span><Lock className="h-3.5 w-3.5" /> Password</span><div className="broker-access-password"><input type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder="At least 8 characters" /><button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</button></div></label>
