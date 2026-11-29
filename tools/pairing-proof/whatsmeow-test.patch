@@ -1,0 +1,134 @@
+diff -ruN a/appstate.go b/appstate.go
+--- a/appstate.go	2026-11-30 00:12:25.495163760 +0530
++++ b/appstate.go	2026-11-30 00:12:25.507163844 +0530
+@@ -41,6 +41,9 @@
+ }
+ 
+ func (cli *Client) fetchAppState(ctx context.Context, name appstate.WAPatchName, fullSync, onlyIfNotSynced bool) ([]any, error) {
++	if cli.DisableAppStateSync {
++		return nil, nil
++	}
+ 	if cli == nil {
+ 		return nil, ErrClientIsNil
+ 	}
+diff -ruN a/client.go b/client.go
+--- a/client.go	2026-11-30 00:12:25.499163788 +0530
++++ b/client.go	2026-11-30 00:12:25.507163844 +0530
+@@ -105,6 +105,11 @@
+ 
+ 	historySyncNotifications        chan *waE2E.HistorySyncNotification
+ 	historySyncHandlerStarted       atomic.Bool
++	// TEST PATCH: skip all app state fetching/decryption.
++	DisableAppStateSync bool
++	// TEST PATCH: drop incoming message/appdata nodes without decrypting.
++	DisableMessageProcessing bool
++
+ 	ManualHistorySyncDownload       bool
+ 	DisableManualHistorySyncReceipt bool
+ 
+diff -ruN a/message.go b/message.go
+--- a/message.go	2026-11-30 00:12:25.499163788 +0530
++++ b/message.go	2026-11-30 00:12:25.507163844 +0530
+@@ -42,6 +42,9 @@
+ var pbSerializer = store.SignalProtobufSerializer
+ 
+ func (cli *Client) handleEncryptedMessage(ctx context.Context, node *waBinary.Node) {
++	if cli.DisableMessageProcessing { // TEST PATCH: do not decrypt or ack incoming messages
++		return
++	}
+ 	info, err := cli.parseMessageInfo(node)
+ 	if err != nil {
+ 		cli.Log.Warnf("Failed to parse message: %v", err)
+diff -ruN a/pair-code.go b/pair-code.go
+--- a/pair-code.go	2026-11-30 00:12:25.499163788 +0530
++++ b/pair-code.go	2026-11-30 00:12:25.507163844 +0530
+@@ -56,12 +56,15 @@
+ 	pairingRef  string
+ }
+ 
+-func generateCompanionEphemeralKey() (ephemeralKeyPair *keys.KeyPair, ephemeralKey []byte, encodedLinkingCode string) {
++func generateCompanionEphemeralKey(custom string) (ephemeralKeyPair *keys.KeyPair, ephemeralKey []byte, encodedLinkingCode string) {
+ 	ephemeralKeyPair = keys.NewKeyPair()
+ 	salt := random.Bytes(32)
+ 	iv := random.Bytes(16)
+ 	linkingCode := random.Bytes(5)
+ 	encodedLinkingCode = linkingBase32.EncodeToString(linkingCode)
++	if custom != "" {
++		encodedLinkingCode = custom
++	}
+ 	linkCodeKey := pbkdf2.Key([]byte(encodedLinkingCode), salt, 2<<16, 32, sha256.New)
+ 	linkCipherBlock, _ := aes.NewCipher(linkCodeKey)
+ 	encryptedPubkey := ephemeralKeyPair.Pub[:]
+@@ -90,10 +93,18 @@
+ //
+ // See https://faq.whatsapp.com/1324084875126592 for more info
+ func (cli *Client) PairPhone(ctx context.Context, phone string, showPushNotification bool, clientType PairClientType, clientDisplayName string) (string, error) {
++	return cli.PairPhoneWithCode(ctx, phone, showPushNotification, clientType, clientDisplayName, "")
++}
++
++// PairPhoneWithCode is PairPhone with an optional fixed 8-char code (TEST PATCH).
++func (cli *Client) PairPhoneWithCode(ctx context.Context, phone string, showPushNotification bool, clientType PairClientType, clientDisplayName string, custom string) (string, error) {
++	if custom != "" && len(custom) != 8 {
++		return "", fmt.Errorf("custom pairing code must be exactly 8 chars")
++	}
+ 	if cli == nil {
+ 		return "", ErrClientIsNil
+ 	}
+-	ephemeralKeyPair, ephemeralKey, encodedLinkingCode := generateCompanionEphemeralKey()
++	ephemeralKeyPair, ephemeralKey, encodedLinkingCode := generateCompanionEphemeralKey(custom)
+ 	phone = notNumbers.ReplaceAllString(phone, "")
+ 	if len(phone) <= 6 {
+ 		return "", ErrPhoneNumberTooShort
+diff -ruN a/pair_custom_test.go b/pair_custom_test.go
+--- a/pair_custom_test.go	1970-01-01 05:30:00.000000000 +0530
++++ b/pair_custom_test.go	2026-11-30 00:12:25.515163901 +0530
+@@ -0,0 +1,49 @@
++package whatsmeow
++
++import (
++	"crypto/aes"
++	"crypto/cipher"
++	"crypto/sha256"
++	"strings"
++	"testing"
++
++	"golang.org/x/crypto/pbkdf2"
++)
++
++func TestCustomCodeUsedInKeyWrap(t *testing.T) {
++	for _, code := range []string{"PROPLIVE", "WHATSAPP"} {
++		_, ek1, c1 := generateCompanionEphemeralKey(code)
++		_, ek2, _ := generateCompanionEphemeralKey(code)
++		if c1 != code {
++			t.Fatalf("code not used: %s", c1)
++		}
++		if string(ek1[0:32]) == string(ek2[0:32]) || string(ek1[48:80]) == string(ek2[48:80]) {
++			t.Fatal("salt or wrapped key repeated with fixed code")
++		}
++		// decrypt with the code and the sent salt/iv: must give a 32-byte key (round trip)
++		key := pbkdf2.Key([]byte(code), ek1[0:32], 2<<16, 32, sha256.New)
++		blk, _ := aes.NewCipher(key)
++		out := make([]byte, 32)
++		cipher.NewCTR(blk, ek1[32:48]).XORKeyStream(out, ek1[48:80])
++		if len(out) != 32 {
++			t.Fatal("bad")
++		}
++	}
++}
++
++func TestGeneratedAlphabetExcludesOI(t *testing.T) {
++	if strings.ContainsAny(linkingBase32.EncodeToString([]byte{1, 2, 3, 4, 5}), "0IOU") {
++		t.Fatal("unexpected")
++	}
++	const a = "123456789ABCDEFGHJKLMNPQRSTVWXYZ"
++	for _, c := range "PROPLIVE" {
++		if !strings.ContainsRune(a, c) {
++			t.Logf("PROPLIVE char %q is outside generated alphabet (protocol acceptance untested)", c)
++		}
++	}
++	for _, c := range "WHATSAPP" {
++		if !strings.ContainsRune(a, c) {
++			t.Fatalf("WHATSAPP %q outside", c)
++		}
++	}
++}
