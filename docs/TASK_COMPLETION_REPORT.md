@@ -1708,3 +1708,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: The deployed screenshot may continue showing the old validation copy until the dashboard is redeployed. Existing unrelated frontend TypeScript/lint issues were not changed.
 - Next action: Commit and push this change, redeploy `propai-lab:main-app`, then verify signup with `9876543210` in the browser.
 
+### Distill Instinct connection page (2026-11-29)
+
+- Requested outcome: Reduce the excessive copy on `/workspace/instinct` and keep the prefilled Instinct button as the primary path.
+- Files/services changed: `frontend/src/app/workspace/instinct/page.tsx` and this report. No connection, approval, or WhatsApp behavior changed.
+- Behavior: The page now has two compact steps—WhatsApp capture selection and Instinct approval—with one primary prefilled WhatsApp action. Capability lists, example prompts, troubleshooting copy, alternate-channel copy, and policy essays were removed from the main flow; technical API setup remains collapsed under Advanced connection settings.
+- Verification performed: `git diff --check` passed; source review confirms the WhatsApp setup link, prefilled Instinct URL, and advanced manual setup remain available. The Impeccable context command ran; its detector script is not present in this repository checkout. Independent task-verifier second pass: **PARTIAL** — source-level simplification passes, but browser visual verification and production rendering remain pending.
+- Deployment/push status: Pending commit and push; `propai-lab:main-app` requires redeployment. No deployment was performed for this UI change.
+- Known limitations or failures: The pre-existing unrelated dirty change in `apps/mcp/src/publicTools.ts` and unrelated untracked files were not staged.
+- Next action: Commit and push this page change, redeploy `propai-lab:main-app`, and visually verify `/workspace/instinct` at desktop and mobile widths.
+
