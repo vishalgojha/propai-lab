@@ -51,8 +51,14 @@ def dsn(tmp_path_factory):
       create table sync_jobs(id serial primary key, group_id text);
       create table source_sync_jobs(id serial primary key, group_id text);
       create table sync_checkpoints(id serial primary key, group_jid text);
-      create table jid_profiles(id serial primary key, jid_key text unique, last_message_id uuid, message_count int default 0);
-      create table jid_aliases(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade);
+      create table jid_profiles(id serial primary key, jid_key text unique, jid text default '', phone text default '', display_name text default '',
+        message_count int default 0, group_count int default 0, listing_count int default 0, requirement_count int default 0,
+        residential_count int default 0, commercial_count int default 0, sale_count int default 0, rental_count int default 0,
+        first_seen_at timestamptz, last_seen_at timestamptz, last_message_id uuid, top_localities jsonb default '[]', top_buildings jsonb default '[]',
+        top_groups jsonb default '[]', profile_json jsonb default '{}', updated_at timestamptz default now());
+      create table jid_aliases(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, alias text,
+        observation_count int default 0, first_seen_at timestamptz, last_seen_at timestamptz);
+      alter table raw_messages add column sender text, add column group_name text, add column "timestamp" timestamptz;
       create table mcp_oauth_codes(code text primary key, access_token text);
       alter table whatsapp_conversations add column conversation_jid text;
       create table broker_team_members(id serial primary key, broker_id uuid);
@@ -65,7 +71,7 @@ def dsn(tmp_path_factory):
             if t in ad.TABLES and col in ad.TABLES[t]:
                 cur.execute(f'alter table "{t}" add foreign key ("{col}") references organizations(id) on delete {ACT[rest.split(":")[1]]}')
     cur.execute("alter table jid_profiles add foreign key (last_message_id) references raw_messages(id)")
-    cur.execute("create table jid_message_index(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, raw_message_id uuid references raw_messages(id) on delete cascade)")
+    cur.execute("create table jid_message_index(id serial primary key, jid_key text references jid_profiles(jid_key) on delete cascade, raw_message_id uuid references raw_messages(id) on delete cascade, group_name text default '', timestamp timestamptz, message_kind text, residential_commercial text, transaction_type text, locality text, building_name text)")
     cur.execute((ROOT / "supabase/migrations_draft/delete_workspace_atomic.sql").read_text())
     cur.execute("select public.install_org_guards(%s::jsonb)", (json.dumps(ad.TABLES),))
     for o, dev, b in ((O1, DEV1, B1), (O2, DEV2, B2)):
@@ -210,16 +216,29 @@ def test_group_bookkeeping_jid_profiles_and_oauth_codes(dsn):
     assert n(cur, "select count(*) from mcp_oauth_codes where code in ('c2','c3')") == 2
 
 
-def test_shared_contact_profile_fails_closed_and_nothing_changes(dsn):
+def test_shared_contact_profile_is_rebuilt_only_from_remaining_messages(dsn):
     c = psycopg2.connect(dsn); c.autocommit = True; cur = c.cursor()
-    cur.execute("insert into jid_profiles(jid_key,message_count) values ('shared',2)")
-    cur.execute("insert into jid_message_index(jid_key,raw_message_id) values ('shared',%s),('shared',%s)", (rid("raw_messages", O1), rid("raw_messages", O2)))
-    for dry in (True, False):
-        with pytest.raises(psycopg2.Error) as e:
-            call(cur, dry=dry)
-        assert "shared_profiles_unresolved" in str(e.value)
-    assert n(cur, "select count(*) from organizations where id=%s", O1) == 1
-    assert n(cur, "select message_count from jid_profiles where jid_key='shared'") == 2
+    m1, m2 = rid("raw_messages", O1), rid("raw_messages", O2)
+    cur.execute("update raw_messages set sender='SECRET-NAME-FROM-DELETED-WS', group_name='SECRET-GROUP-DELETED', \"timestamp\"='2026-01-01' where id=%s", (m1,))
+    cur.execute("update raw_messages set sender='Rahul K', group_name='Kept Group', \"timestamp\"='2026-02-01' where id=%s", (m2,))
+    cur.execute("insert into jid_profiles(jid_key,display_name,message_count,top_groups,top_localities,profile_json,last_message_id) values ('shared','SECRET-NAME-FROM-DELETED-WS',2,'[{\"value\":\"SECRET-GROUP-DELETED\",\"count\":1}]','[{\"value\":\"SECRET-LOC\",\"count\":1}]','{\"x\":\"SECRET\"}',%s)", (m1,))
+    cur.execute("insert into jid_aliases(jid_key,alias,observation_count) values ('shared','SECRET-NAME-FROM-DELETED-WS',1),('shared','Rahul K',1)")
+    cur.execute("insert into jid_message_index(jid_key,raw_message_id,group_name,\"timestamp\",message_kind,residential_commercial,transaction_type,locality,building_name) values "
+                "('shared',%s,'SECRET-GROUP-DELETED','2026-01-01','listing','residential','sale','SECRET-LOC','SECRET-BLDG'),"
+                "('shared',%s,'Kept Group','2026-02-01','requirement','commercial','rental','Andheri','Tower A')", (m1, m2))
+    assert call(cur, dry=True)["ok"] is True
+    call(cur)
+    cur.execute("select to_jsonb(p)::text from jid_profiles p where jid_key='shared'")
+    prof = cur.fetchone()[0]
+    cur.execute("select coalesce(string_agg(alias,','),'') from jid_aliases where jid_key='shared'")
+    aliases = cur.fetchone()[0]
+    assert "SECRET" not in prof and "SECRET" not in aliases, (prof, aliases)
+    cur.execute("select display_name,message_count,group_count,listing_count,requirement_count,commercial_count,rental_count,sale_count,top_localities::text,top_groups::text,last_message_id from jid_profiles where jid_key='shared'")
+    r = cur.fetchone()
+    assert r[0] == "Rahul K" and r[1] == 1 and r[2] == 1 and r[3] == 0 and r[4] == 1 and r[5] == 1 and r[6] == 1 and r[7] == 0
+    assert "Andheri" in r[8] and "Kept Group" in r[9] and str(r[10]) == m2
+    assert aliases == "Rahul K"
+    assert n(cur, "select count(*) from organizations where id=%s", O2) == 1
 
 
 def test_new_unregistered_org_keyed_table_is_detected_live(dsn):

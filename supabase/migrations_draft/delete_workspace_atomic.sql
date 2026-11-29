@@ -11,6 +11,45 @@ begin
 exception when others then return null;
 end $g$;
 
+-- Rebuild one contact profile ONLY from the messages that remain (provenance: jid_message_index -> raw_messages).
+-- Every field is a function of remaining messages, so nothing from deleted messages survives. Same derivation as the
+-- original builder (storage/sqlite.py _refresh_jid_profile on branch codex-entity-profile-navigation): counts per
+-- message kind, top-8 localities/buildings/groups, canonical alias = most seen sender name.
+create or replace function public._recompute_jid_profile(p_key text) returns void language plpgsql as $g$
+declare v_alias text;
+begin
+  delete from jid_aliases where jid_key = p_key;
+  insert into jid_aliases(jid_key, alias, observation_count, first_seen_at, last_seen_at)
+    select p_key, btrim(rm.sender), count(*), min(rm.timestamp), max(rm.timestamp)
+    from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+    join raw_messages rm on rm.id = x.raw_message_id
+    where btrim(coalesce(rm.sender,'')) <> '' group by btrim(rm.sender);
+  select alias into v_alias from jid_aliases where jid_key = p_key order by observation_count desc, length(alias) desc limit 1;
+  update jid_profiles p set
+    display_name = coalesce(v_alias, ''),
+    message_count = (select count(distinct raw_message_id) from jid_message_index where jid_key = p_key),
+    group_count = (select count(distinct nullif(group_name,'')) from jid_message_index where jid_key = p_key),
+    listing_count = (select count(*) from jid_message_index where jid_key = p_key and message_kind = 'listing'),
+    requirement_count = (select count(*) from jid_message_index where jid_key = p_key and message_kind = 'requirement'),
+    residential_count = (select count(*) from jid_message_index where jid_key = p_key and residential_commercial = 'residential'),
+    commercial_count = (select count(*) from jid_message_index where jid_key = p_key and residential_commercial = 'commercial'),
+    sale_count = (select count(*) from jid_message_index where jid_key = p_key and transaction_type = 'sale'),
+    rental_count = (select count(*) from jid_message_index where jid_key = p_key and transaction_type = 'rental'),
+    first_seen_at = (select min(timestamp) from jid_message_index where jid_key = p_key),
+    last_seen_at = (select max(timestamp) from jid_message_index where jid_key = p_key),
+    last_message_id = (select raw_message_id from jid_message_index where jid_key = p_key order by timestamp desc nulls last, raw_message_id desc limit 1),
+    top_localities = coalesce((select jsonb_agg(jsonb_build_object('value', v, 'count', c) order by c desc, v) from
+        (select locality v, count(*) c from jid_message_index where jid_key = p_key and coalesce(locality,'') <> '' group by locality order by count(*) desc, locality limit 8) t), '[]'::jsonb),
+    top_buildings = coalesce((select jsonb_agg(jsonb_build_object('value', v, 'count', c) order by c desc, v) from
+        (select building_name v, count(*) c from jid_message_index where jid_key = p_key and coalesce(building_name,'') <> '' group by building_name order by count(*) desc, building_name limit 8) t), '[]'::jsonb),
+    top_groups = coalesce((select jsonb_agg(jsonb_build_object('value', v, 'count', c) order by c desc, v) from
+        (select rm.group_name v, count(*) c from (select distinct raw_message_id from jid_message_index where jid_key = p_key) x
+           join raw_messages rm on rm.id = x.raw_message_id where coalesce(rm.group_name,'') <> '' group by rm.group_name order by count(*) desc, rm.group_name limit 8) t), '[]'::jsonb),
+    profile_json = '{"source": "raw_messages", "metadata": "derived"}'::jsonb,
+    updated_at = now()
+  where p.jid_key = p_key;
+end $g$;
+
 -- Gate for registry tables that have NO foreign key to organizations: a writer that waited on the delete lock must
 -- fail after commit instead of creating an orphan row. Takes FOR KEY SHARE on the org row exactly like an FK would.
 create or replace function public._require_org_exists() returns trigger language plpgsql as $g$
@@ -115,12 +154,6 @@ begin
   -- Shared contact profiles: derived fields (display_name, aliases, profile_json, top_*) mix contributions from many
   -- workspaces and the builder is not in the repo, so removal of only this workspace's share cannot be proven. Refuse.
   if not p_dry_run then lock table jid_message_index, jid_profiles in share row exclusive mode; end if;
-  select array_agg(distinct m.jid_key) into v_jids from jid_message_index m join raw_messages rm on rm.id = m.raw_message_id where rm.tenant_id = p_org;
-  if v_jids is not null and exists (
-       select 1 from jid_message_index m2 where m2.jid_key = any(v_jids)
-         and not exists (select 1 from raw_messages x where x.id = m2.raw_message_id and x.tenant_id = p_org)) then
-    raise exception 'shared_profiles_unresolved' using errcode = 'P0001';
-  end if;
   if p_dry_run then return jsonb_build_object('dry_run', true, 'ok', true); end if;
 
   -- Registry tables with no FK to organizations on their key column: block concurrent writers.
@@ -154,6 +187,7 @@ begin
     delete from sync_checkpoints where group_jid = any(v_groups);
   end if;
   -- Per-contact profiles are aggregates of messages from many workspaces. Provenance is jid_message_index.raw_message_id.
+  select array_agg(distinct m.jid_key) into v_jids from jid_message_index m join raw_messages rm on rm.id = m.raw_message_id where rm.tenant_id = p_org;
   update jid_profiles set last_message_id = null where last_message_id in (select id from raw_messages where tenant_id = p_org);
   -- Login-bound OAuth codes: the stored access token is a JWT; match its subject to this user.
   delete from mcp_oauth_codes where public._jwt_sub(access_token) = p_user::text;
@@ -178,7 +212,7 @@ begin
   -- Shared profiles keep other workspaces' contributions; their message_count is recomputed from remaining provenance rows.
   if v_jids is not null then
     delete from jid_profiles p where p.jid_key = any(v_jids) and not exists (select 1 from jid_message_index m where m.jid_key = p.jid_key);
-    update jid_profiles p set message_count = (select count(*) from jid_message_index m where m.jid_key = p.jid_key) where p.jid_key = any(v_jids);
+    for c in select jid_key from jid_profiles where jid_key = any(v_jids) loop perform public._recompute_jid_profile(c); end loop;
   end if;
   delete from org_whatsapp_connections where organization_id = p_org;
   delete from billing_subscriptions where organization_id = p_org;
