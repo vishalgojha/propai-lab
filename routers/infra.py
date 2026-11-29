@@ -1385,6 +1385,8 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
         directory_rows = []
         broker_id = (msg_data.get("broker_id","") if isinstance(msg_data,dict) else "") or "legacy"
         is_full_refresh = bool(data.get("groups"))
+        persist_failed = False
+        snapshot_started = datetime.now(timezone.utc).isoformat()
         for g in groups_list:
             if not isinstance(g, dict):
                 continue
@@ -1410,13 +1412,15 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
             try:
                 storage.upsert_sync_job(source="whatsapp", instance=instance, group_id=jid, group_name=name, participants=participants, status="complete")
             except Exception as e:
+                persist_failed = True
                 print(f"  upsert sync job failed for {jid}: {e}")
             if participant_rows:
                 try:
                     storage.upsert_group_members(tenant_id, jid, participant_rows)
                 except Exception as exc:
+                    persist_failed = True
                     print(f"[webhook] group member persistence failed for {jid}: {exc}", flush=True)
-            if is_full_refresh:
+            if is_full_refresh and not persist_failed:
                 try:
                     removed_members = storage.prune_group_members(tenant_id=tenant_id, group_id=jid, keep_member_jids=participant_jids)
                     if removed_members:
@@ -1428,26 +1432,32 @@ def _handle_system_event(event_class: str, event: str, data: dict, instance: str
             try:
                 storage.upsert_whatsapp_conversations(tenant_id, broker_id, instance, directory_rows)
             except Exception as exc:
+                persist_failed = True
                 print(f"[webhook] group directory conversation persistence failed: {exc}", flush=True)
-        if is_full_refresh:
+        # Never delete previously known groups from a snapshot that did not
+        # persist completely; the ingestor retries on the error below.
+        if is_full_refresh and not persist_failed:
             try:
                 removed_conversations = storage.prune_whatsapp_conversations(
                     tenant_id=tenant_id,
                     broker_id=broker_id,
                     keep_jids=incoming_jids,
                     conversation_types={"group"},
+                    seen_before=snapshot_started,
                 )
                 if removed_conversations:
                     print(f"  Removed {removed_conversations} stale WhatsApp group conversations", flush=True)
             except Exception as exc:
                 print(f"[webhook] prune WhatsApp conversation directory failed: {exc}", flush=True)
-        if data.get("groups") and incoming_jids:
+        if data.get("groups") and incoming_jids and not persist_failed:
             try:
                 removed = storage.prune_sync_jobs(source="whatsapp", instance=instance, keep_jids=incoming_jids)
                 if removed:
                     print(f"  Removed {removed} stale groups for {instance}")
             except Exception as e:
                 print(f"  prune sync jobs failed: {e}")
+        if persist_failed and is_full_refresh:
+            raise RuntimeError("group directory snapshot not fully persisted")
     else:
         get_bus().publish("system.event", {"event": event, "instance": instance, "class": event_class})
 
@@ -1618,7 +1628,15 @@ async def webhook(request: Request):
         print(f"[webhook] classify error: {exc}", flush=True)
         event_class = "system"
     if event_class != "message":
-        if event_class in {"group", "conversation"}:
+        if event_class == "group" and data.get("groups"):
+            # A full directory snapshot is acknowledged only after it persisted,
+            # so the ingestor can retry a failed delivery instead of losing it.
+            try:
+                await asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id)
+            except Exception as exc:
+                print(f"[webhook] group directory snapshot failed: {exc}", flush=True)
+                raise HTTPException(503, "Group directory snapshot was not saved; retry")
+        elif event_class in {"group", "conversation"}:
             asyncio.create_task(asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id))
         else:
             await asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id)

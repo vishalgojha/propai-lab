@@ -11484,8 +11484,13 @@ class SupabaseStorage(SupabaseStorage):
         broker_id: str,
         keep_jids: set[str],
         conversation_types: set[str] | None = None,
+        seen_before: str | None = None,
     ) -> int:
         """Remove directory entries absent from a complete WhatsApp refresh.
+
+        seen_before (ISO time the snapshot began processing): rows seen at or
+        after it were written by a newer or concurrent snapshot and are kept,
+        so an older snapshot finishing late cannot delete them.
 
         A joined-group directory is authoritative. Retaining rows after a
         complete refresh made groups that the user had left remain visible in
@@ -11493,7 +11498,7 @@ class SupabaseStorage(SupabaseStorage):
         """
         if not tenant_id or not broker_id:
             return 0
-        query = self.client.table("whatsapp_conversations").select("id,conversation_jid").eq(
+        query = self.client.table("whatsapp_conversations").select("id,conversation_jid,last_seen_at").eq(
             "tenant_id", tenant_id
         ).eq("broker_id", broker_id)
         if conversation_types:
@@ -11501,6 +11506,8 @@ class SupabaseStorage(SupabaseStorage):
         removed = 0
         keep = {str(jid).strip() for jid in keep_jids if str(jid).strip()}
         for row in query.execute().data or []:
+            if seen_before and str(row.get("last_seen_at") or "") >= seen_before:
+                continue
             if str(row.get("conversation_jid") or "") not in keep:
                 self.client.table("whatsapp_conversations").delete().eq("id", row["id"]).execute()
                 removed += 1
