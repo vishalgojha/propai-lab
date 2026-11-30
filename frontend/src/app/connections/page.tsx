@@ -1867,6 +1867,21 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
         </p>
       </div>
 
+      {data && !hasUnpersistedSelection && marketSharing.available && (() => {
+        const unsharedProperty = Array.from(selectedGroups).filter((jid) => marketSharing.shareClassByJid[jid] === "property" && !marketSharing.activeJids.has(jid));
+        if (persistedSelectedCount === 0 || unsharedProperty.length === 0) return null;
+        return (
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-sky-400/40 bg-sky-500/[0.08] px-3 py-2.5" data-testid="share-property-groups">
+            <span className="min-w-0 flex-1 text-xs leading-5 text-sky-100">
+              {unsharedProperty.length} selected property group{unsharedProperty.length === 1 ? " is" : "s are"} not shared yet. Shared property groups contribute to PropAI's shared pool and benefit all users. Other groups stay private.
+            </span>
+            <button type="button" disabled={savingSharing || activeControl !== null} onClick={() => void confirmSharing(unsharedProperty, []).then((result) => { if (result.ok) setMessage(`Sharing is on for ${unsharedProperty.length} selected property group${unsharedProperty.length === 1 ? "" : "s"}.`); })} className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40">
+              <Check className="h-3 w-3" /> {savingSharing ? "Sharing..." : `Share ${unsharedProperty.length} property group${unsharedProperty.length === 1 ? "" : "s"}`}
+            </button>
+          </div>
+        );
+      })()}
+
       {data && hasUnpersistedSelection && (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-400/40 bg-emerald-500/[0.08] px-3 py-2.5" data-testid="visible-confirm-selection">
           <span className="min-w-0 flex-1 text-xs leading-5 text-emerald-100">
@@ -2244,7 +2259,7 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <div className="min-w-0">
-                <p className="mt-1 text-xs leading-5 text-zinc-400">PropAI will save messages from the {selectedGroups.size} group{selectedGroups.size === 1 ? "" : "s"} you confirm here, so you and your assistant can search them. Messages from unchecked groups and your personal chats are never saved. Sharing messages with other brokers is a separate choice and stays off unless you allow it below. You can change your groups or turn saving off at any time. Saved groups that are no longer in your latest WhatsApp directory are removed from the selection and marked opted out.</p>
+                <p className="mt-1 text-xs leading-5 text-zinc-400">PropAI will save messages from the {selectedGroups.size} group{selectedGroups.size === 1 ? "" : "s"} you confirm here, so you and your assistant can search them. Messages from unchecked groups and your personal chats are never saved. Selected property groups contribute to PropAI's shared pool and benefit all users. Groups whose names are not clearly property-related stay private unless you include them below, and non-property groups are never shared. You can change your groups or turn saving off at any time. Saved groups that are no longer in your latest WhatsApp directory are removed from the selection and marked opted out.</p>
                 {marketSharing.available && selectedGroups.size > 0 && (() => {
                   const nameByJid = new Map((data?.groups ?? []).map((group) => [group.group_jid, whatsappGroupDisplayName(group)]));
                   const selected = Array.from(selectedGroups);
