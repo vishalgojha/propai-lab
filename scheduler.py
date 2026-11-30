@@ -245,7 +245,16 @@ class MediaRetentionRunner:
 
 
 _media_retention_runner = MediaRetentionRunner()
-_media_retention_runner.start()
+
+
+def start_media_retention() -> None:
+    """Start the hourly transient-media sweeper in a long-lived worker process.
+
+    app.py deliberately keeps maintenance consumers out of the API web
+    workers (nothing there imports scheduler.py), so the dedicated worker
+    entrypoint must start the sweeper explicitly.
+    """
+    _media_retention_runner.start()
 
 
 _periodic_correction_runner = PeriodicCorrectionRunner()

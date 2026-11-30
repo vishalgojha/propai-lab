@@ -958,6 +958,12 @@ def main():
     args = parser.parse_args()
 
     storage = get_storage()
+    # The API web workers never import scheduler.py by design; this dedicated
+    # single-process worker owns the hourly transient-media TTL sweep and the
+    # daily 30d backstop.
+    from scheduler import start_media_retention
+    start_media_retention()
+    print("[worker] media retention sweeper started (hourly TTL sweep, daily backstop)", flush=True)
     retry_counts: dict[int, int] = {}
     try:
         _write_heartbeat(storage)
