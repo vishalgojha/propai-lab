@@ -15,6 +15,83 @@ function getEmbeddingApiKeys(): string[] {
     .filter(Boolean);
 }
 
+const SARVAM_QUERY_PREFIX = "task: search result | query: ";
+const SARVAM_DOCUMENT_PREFIX = "title: none | text: ";
+export const isSarvam = (baseUrl: string) => baseUrl.includes("api.sarvam.ai");
+
+/** Unit-normalise and zero-pad a narrower vector to the fixed pgvector width. Cosine is unchanged. */
+export function padVector(values: number[], dimensions: number): number[] | null {
+  if (!values.length || values.length > dimensions) return null;
+  const norm = Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+  if (!(norm > 0) || !Number.isFinite(norm)) return null;
+  return [...values.map((value) => value / norm), ...new Array(dimensions - values.length).fill(0)];
+}
+
+/** Safe upper bound on billed tokens: one per UTF-8 byte of the prefixed text, plus 4 special tokens. */
+export function tokenUpperBound(text: string, inputType: "search_query" | "search_document"): number {
+  const prefix = inputType === "search_query" ? SARVAM_QUERY_PREFIX : SARVAM_DOCUMENT_PREFIX;
+  return Buffer.byteLength(prefix + text, "utf8") + 4;
+}
+
+/** Reserve budget BEFORE any Sarvam call. Fails closed: no grant, RPC error or ceiling reached returns null. */
+export async function reserveEmbeddingBudget(tokens: number): Promise<number | null> {
+  const grant = (process.env.SEMANTIC_BUDGET_GRANT || "").trim();
+  if (!grant) return null;
+  const { data, error } = await supabase.rpc("reserve_embedding_budget", { p_grant: grant, p_tokens: tokens });
+  if (error || data === null || data === undefined) return null;
+  return Number(data);
+}
+
+export const validUsage = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 0;
+
+/** Refund only on a valid usage report; missing/invalid keeps the full reservation. Returns false if the grant halted. */
+export async function settleEmbeddingBudget(reservation: number, actualTokens: unknown): Promise<boolean> {
+  const grant = (process.env.SEMANTIC_BUDGET_GRANT || "").trim();
+  if (!validUsage(actualTokens)) {
+    console.error("[mcp/embedding] usage missing or invalid; reservation stays fully counted");
+    return true;
+  }
+  const { data, error } = await supabase.rpc("settle_embedding_budget", { p_grant: grant, p_reservation: reservation, p_actual_tokens: actualTokens });
+  if (error) { console.warn("[mcp/embedding] budget settle failed; reservation stays counted"); return true; }
+  return data !== "halted";
+}
+
+async function generateSarvamEmbedding(input: string, inputType: "search_query" | "search_document", apiKey: string): Promise<number[] | null> {
+  if (Math.max(Math.floor(input.split(/\s+/).filter(Boolean).length * 1.25) + 1, Math.floor(Buffer.byteLength(input, "utf8") / 6)) > 8192) {
+    console.warn("[mcp/embedding] input too long for Sarvam; not truncating, not calling");
+    return null;
+  }
+  const reservation = await reserveEmbeddingBudget(tokenUpperBound(input, inputType));
+  if (reservation === null) {
+    console.warn("[mcp/embedding] Sarvam budget not available; skipping call");
+    return null;
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), EMBED_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${EMBEDDING_BASE_URL}/embeddings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "api-subscription-key": apiKey },
+      body: JSON.stringify({
+        model: EMBED_MODEL,
+        input: [(inputType === "search_query" ? SARVAM_QUERY_PREFIX : SARVAM_DOCUMENT_PREFIX) + input],
+        encoding_format: "float",
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) return null; // outcome unknown: reservation stays counted
+    const data = await response.json() as { data?: Array<{ embedding?: number[] }>; usage?: { total_tokens?: number; prompt_tokens?: number } };
+    const settled = await settleEmbeddingBudget(reservation, data.usage?.total_tokens ?? data.usage?.prompt_tokens);
+    if (!settled) return null; // grant halted: usage exceeded the bound, stop until reconciled
+    return padVector(data.data?.[0]?.embedding || [], EMBED_DIMENSIONS);
+  } catch {
+    return null; // timeout/network: reservation stays counted
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function generateEmbedding(text: string, inputType: "search_query" | "search_document" = "search_query"): Promise<number[] | null> {
   const input = String(text || "").trim();
   if (!input) {
@@ -34,6 +111,8 @@ export async function generateEmbedding(text: string, inputType: "search_query" 
     console.warn("[mcp/embedding] Doubleword embedding requests are paused after rate limiting");
     return null;
   }
+
+  if (isSarvam(EMBEDDING_BASE_URL)) return generateSarvamEmbedding(input, inputType, apiKeys[0]);
 
   let sawRateLimit = false;
   for (const apiKey of apiKeys) {
@@ -120,13 +199,15 @@ export async function semanticSearch(input: {
   limit?: number;
   minSimilarity?: number;
 }): Promise<SemanticResult[]> {
+  // Fail closed: a missing tenant would make match_semantic_embeddings return every tenant's rows.
+  if (!input.tenantId) return [];
   const embedding = await generateEmbedding(input.query, "search_query");
   if (!embedding) return [];
   const literal = `[${embedding.join(",")}]`;
   const { data, error } = await supabase.rpc("match_semantic_embeddings", {
     p_query_embedding: literal,
     p_entity_types: input.entityTypes || null,
-    p_tenant_id: input.tenantId || null,
+    p_tenant_id: input.tenantId,
     p_limit: Math.min(Math.max(input.limit || 20, 1), 100),
     p_min_similarity: input.minSimilarity ?? 0.25,
     p_model: EMBED_MODEL,
