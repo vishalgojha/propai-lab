@@ -188,6 +188,36 @@ def content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
+def dedupe_plan(prepared: list[tuple], existing_ids: dict[tuple[str, str], int]):
+    """Split prepared (job, row, content, metadata, digest) items into work that
+    needs a provider call versus duplicates of an already-embedded text.
+
+    Returns (to_embed, links_now, links_after) where links_now holds
+    (job, embedding_id) for texts already stored, and links_after holds
+    (job, key) for within-batch duplicates whose embedding lands in this run.
+    Only raw_message jobs with a tenant dedupe; everything else embeds as before.
+    """
+    to_embed: list[tuple] = []
+    links_now: list[tuple[dict, int]] = []
+    links_after: list[tuple[dict, tuple[str, str]]] = []
+    seen_new: dict[tuple[str, str], None] = {}
+    for item in prepared:
+        job, _row, _content, _metadata, digest = item
+        if job.get("entity_type") != "raw_message" or not job.get("tenant_id"):
+            to_embed.append(item)
+            continue
+        key = (str(job["tenant_id"]), digest)
+        existing = existing_ids.get(key)
+        if existing is not None:
+            links_now.append((job, existing))
+        elif key in seen_new:
+            links_after.append((job, key))
+        else:
+            seen_new[key] = None
+            to_embed.append(item)
+    return to_embed, links_now, links_after
+
+
 def normalize_vector(values: Iterable[float], dimensions: int = DEFAULT_DIMENSIONS) -> list[float]:
     vector = [float(value) for value in values]
     if len(vector) < dimensions:
@@ -587,6 +617,36 @@ class SemanticIndexWorker:
             row = {**row, "aliases": [item.get("alias") for item in alias_result.data or [] if item.get("alias")]}
         return row
 
+    def _existing_raw_embedding_ids(self, prepared: list[tuple]) -> dict[tuple[str, str], int]:
+        """(tenant_id, content_hash) -> embedding id for raw_message vectors of the
+        current model, used to dedupe before any provider call."""
+        by_tenant: dict[str, set[str]] = {}
+        for job, _row, _content, _metadata, digest in prepared:
+            if job.get("entity_type") == "raw_message" and job.get("tenant_id"):
+                by_tenant.setdefault(str(job["tenant_id"]), set()).add(digest)
+        found: dict[tuple[str, str], int] = {}
+        for tenant, digests in by_tenant.items():
+            rows = (
+                self.storage.client.table("semantic_embeddings")
+                .select("id, content_hash")
+                .eq("entity_type", "raw_message")
+                .eq("model", self.client.config.model)
+                .eq("tenant_id", tenant)
+                .in_("content_hash", sorted(digests))
+                .execute()
+            ).data or []
+            for row in rows:
+                found[(tenant, row["content_hash"])] = row["id"]
+        return found
+
+    def _link_source(self, embedding_id: int, job: dict[str, Any]) -> None:
+        self.storage.client.table("semantic_embedding_sources").upsert({
+            "embedding_id": embedding_id,
+            "source_table": job["source_table"],
+            "source_id": job["source_id"],
+            "tenant_id": job.get("tenant_id"),
+        }, on_conflict="embedding_id,source_table,source_id").execute()
+
     def _mark(self, job_id: int, **values: Any) -> None:
         values["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self.storage.client.table("semantic_embedding_jobs").update(values).eq("id", job_id).execute()
@@ -646,6 +706,30 @@ class SemanticIndexWorker:
         if not prepared:
             self.last_run_stats = {"attempted": attempted, "succeeded": 0, "failed": failed}
             return 0
+        # Dedupe before any provider call: identical raw message texts (the same
+        # listing cross-posted across groups) share one stored vector and only
+        # link their source message to it.
+        linked_now: list[tuple[dict[str, Any], int]] = []
+        links_after: list[tuple[dict[str, Any], tuple[str, str]]] = []
+        if any(item[0].get("entity_type") == "raw_message" and item[0].get("tenant_id") for item in prepared):
+            try:
+                existing_ids = self._existing_raw_embedding_ids(prepared)
+            except Exception:
+                existing_ids = {}  # dedupe is an optimization; never block embedding on it
+            prepared, linked_now, links_after = dedupe_plan(prepared, existing_ids)
+        linked = 0
+        for job, embedding_id in linked_now:
+            try:
+                self._link_source(embedding_id, job)
+                self._mark(job["id"], status="completed", last_error=None,
+                           completed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+                linked += 1
+            except Exception as exc:
+                self._fail(job, exc)
+                failed += 1
+        if not prepared:
+            self.last_run_stats = {"attempted": attempted, "succeeded": linked, "failed": failed, "linked": linked}
+            return linked
         try:
             if self._third_party():
                 keep = []
@@ -682,6 +766,7 @@ class SemanticIndexWorker:
             self.last_run_stats = {"attempted": attempted, "succeeded": 0, "failed": failed}
             return 0
         stored = 0
+        stored_raw: list[tuple[dict[str, Any], str]] = []
         for (job, _row, content, metadata, digest), vector in zip(prepared, vectors):
             try:
                 self.storage.client.table("semantic_embeddings").upsert({
@@ -700,11 +785,45 @@ class SemanticIndexWorker:
                 self._mark(job["id"], status="completed", last_error=None,
                            completed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
                 stored += 1
+                if job.get("entity_type") == "raw_message" and job.get("tenant_id"):
+                    stored_raw.append((job, digest))
             except Exception as exc:
                 self._fail(job, exc)
                 failed += 1
-        self.last_run_stats = {"attempted": attempted, "succeeded": stored, "failed": failed}
-        return stored
+        if stored_raw or links_after:
+            # Link every fresh vector to its own source message, then resolve
+            # within-batch duplicates to the vector just stored.
+            try:
+                new_ids = self._existing_raw_embedding_ids(
+                    [(j, None, None, None, d) for j, d in stored_raw]
+                )
+            except Exception:
+                new_ids = {}
+            for job, digest in stored_raw:
+                embedding_id = new_ids.get((str(job["tenant_id"]), digest))
+                if embedding_id is None:
+                    continue
+                try:
+                    self._link_source(embedding_id, job)
+                except Exception:
+                    pass  # missing link only narrows fan-out; the vector itself is stored
+            for job, key in links_after:
+                embedding_id = new_ids.get(key)
+                if embedding_id is None:
+                    self._fail(job, RuntimeError("dedupe link target missing after store"))
+                    failed += 1
+                    continue
+                try:
+                    self._link_source(embedding_id, job)
+                    self._mark(job["id"], status="completed", last_error=None,
+                               completed_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+                    linked += 1
+                except Exception as exc:
+                    self._fail(job, exc)
+                    failed += 1
+        self.last_run_stats = {"attempted": attempted, "succeeded": stored + linked, "failed": failed,
+                               "stored": stored, "linked": linked}
+        return stored + linked
 
     def _fail(self, job: dict[str, Any], exc: Exception) -> None:
         attempts = int(job.get("attempts") or 0) + 1
