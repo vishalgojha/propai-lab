@@ -56,21 +56,21 @@ comment on function public.prune_orphaned_semantic_embeddings(boolean, integer) 
   'Deletes semantic_embeddings rows whose source raw_messages row no longer exists (30-day retention orphans). Dry-run by default; pass false to delete. Bounded batches.';
 
 do $cron$
+declare
+  v_jobid bigint;
 begin
   if exists (select 1 from pg_namespace where nspname = 'cron') then
-    if not exists (select 1 from cron.job where jobname = 'prune-orphaned-semantic-embeddings') then
-      insert into cron.job (jobname, schedule, command, active, nodename, nodeport, database, username)
-      values (
-        'prune-orphaned-semantic-embeddings',
-        '37 3 * * *',
-        $job$select public.prune_orphaned_semantic_embeddings(false, 2000);$job$,
-        false,
-        'localhost',
-        5432,
-        current_database(),
-        current_user
-      );
+    select jobid into v_jobid from cron.job where jobname = 'prune-orphaned-semantic-embeddings';
+    if v_jobid is not null then
+      perform cron.unschedule(v_jobid);
     end if;
+    select cron.schedule(
+      'prune-orphaned-semantic-embeddings',
+      '37 3 * * *',
+      $job$select public.prune_orphaned_semantic_embeddings(false, 2000);$job$
+    ) into v_jobid;
+    -- Ships DISABLED: pause the job until the user confirms the dry-run count.
+    perform cron.alter_job(v_jobid, active => false);
   end if;
 end;
 $cron$;

@@ -48,6 +48,7 @@ searching group messages or presenting a search as complete. Inspect each
 - Separate last listed date from confirmed available. A repost shows a broker re-sent it, not that the flat is free.
 - Wording rule (user, 30 Nov 2026): never use the word "advertised" in answers or guides. Brokers do not say it. Write "Listed on <date>" using the latest post date, plus "first seen <date>" when reposted, and say availability is not confirmed, e.g. "Listed on 30 Nov, availability not confirmed."
 - Media-only posts, such as photos with no caption, may be missed by plain text search, depending on what the source supports (for example captions or image text extraction). Say so when a search looks thin.
+- Images and documents on group messages are available as transient media for 72 hours. Fetch one complete message (`get_group_message`) and check its `media` block: when `available` is true, call `GET /messages/{raw_message_id}/media` for a 5-minute signed URL, read the image or document, then save what you extracted with `POST /messages/{raw_message_id}/media-text`. Saving text deletes the stored media immediately; unread media expires after 72 hours. Video and audio are never stored.
 
 ## How to judge a match
 - Parse area, BHK, rent or buy, budget, furnishing, tenant profile and must-haves from the client brief before searching.

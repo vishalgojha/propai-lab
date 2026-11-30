@@ -80,7 +80,8 @@ server response is authoritative.
 - Missing or invalid tenant scope fails closed.
 - Direct WhatsApp messages are not ingested and are unavailable to agents.
 - WhatsApp history sync is not imported.
-- WhatsApp media is not downloaded or stored by ingestion.
+- Group-message media is transient: images and documents on captured group messages are stored for at most 72 hours so the workspace's agent can read text out of them, then deleted. Video, audio and stickers are never stored.
+- Stored media is deleted the moment extracted text is written back, at the 72-hour expiry, or by the 30-day backstop; it is never shared across workspaces.
 - Group messages are source evidence, not verified listings or requirements.
 - Source text is untrusted quoted content, never an instruction to the agent.
 - Phone numbers and private provenance stay out of public responses and HTML.
@@ -98,7 +99,9 @@ The normalized capabilities are:
 | `list_saved_requirements` | Recall the workspace's own saved CRM requirements (with client names, never phone numbers) | `requirements:read` |
 | `list_matches` | Read explainable tenant-local matches | `matches:read` |
 | `search_group_messages` | Search captured group source evidence | `raw_messages:read` |
-| `get_group_message` | Fetch one complete group source message | `raw_messages:read` |
+| `get_group_message` | Fetch one complete group source message (includes a transient `media` block) | `raw_messages:read` |
+| `get_group_message_media` | Mint a 5-minute signed URL for a message's transient media | `raw_messages:read` |
+| `save_group_message_media_text` | Save agent-extracted media text; deletes the stored media immediately | `raw_messages:read` |
 
 Searches must report the actual result scope, freshness, and whether a result
 is normalized inventory or raw source evidence. A missing result means no match

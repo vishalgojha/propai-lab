@@ -1551,9 +1551,19 @@ func (sm *SessionManager) handleMessage(s *BrokerSession, evt *events.Message) {
 		}
 		log.Printf("[broker %s] direct message received chat=%s sender=%s id=%s from_me=%t own_id=%s own_lid=%s", s.brokerID, info.Chat.String(), info.Sender.String(), info.ID, info.IsFromMe, ownID, ownLID)
 	}
-	// Media is intentionally not captured or downloaded. Text/captions remain
-	// the only WhatsApp payload accepted by the ingestion pipeline.
+	// Transient media capture: images and documents in consented group capture
+	// are downloaded and stored short-lived (72h TTL) so an external agent can
+	// read text out of them; the object is deleted on text write-back or by the
+	// retention sweeper. Video, audio and stickers are never downloaded. The
+	// consent gate runs before any byte leaves WhatsApp; groupCaptureAllowed is
+	// cached for seconds, so this duplicates the lookup insertRawMessage
+	// performs without meaningful load.
 	var capturedMedia *inboundMedia
+	if info.IsGroup &&
+		(evt.Message.GetImageMessage() != nil || evt.Message.GetDocumentMessage() != nil) &&
+		sm.groupCaptureAllowed(s.brokerID, info.Chat.String()) {
+		capturedMedia = sm.captureMedia(s, evt.Message, info.Chat.String(), info.ID, true)
+	}
 	// Self-chat commands go to the AI agent, but we still forward the message.
 	// Check every message (not just IsFromMe) so phone-sent self-messages
 	// (from_me=false on the web) also trigger the agent.

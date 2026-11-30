@@ -299,6 +299,16 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 		}
 	}
 
+	mediaCaption := extractMediaCaption(msg)
+	mediaExpiresAt := ""
+	if mediaMap, ok := data["media"].(map[string]interface{}); ok {
+		if sp, ok := mediaMap["storage_path"].(string); ok && strings.TrimSpace(sp) != "" {
+			// Transient media: the stored object is deleted on text write-back
+			// or by the hourly retention sweeper once this expires.
+			mediaExpiresAt = time.Now().UTC().Add(72 * time.Hour).Format(time.RFC3339)
+		}
+	}
+
 	rawPayload, _ := json.Marshal(payload)
 	attachments := buildAttachments(msg, data)
 	replyCtx := buildReplyContext(msg)
@@ -325,18 +335,29 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 
 	eventID := fmt.Sprintf("%s:%s", brokerID, key["id"])
 
+	var mediaCaptionParam interface{}
+	if mediaCaption != "" {
+		mediaCaptionParam = mediaCaption
+	}
+	var mediaExpiresParam interface{}
+	if mediaExpiresAt != "" {
+		mediaExpiresParam = mediaExpiresAt
+	}
+
 	var rawID int64
 	err = sm.db.QueryRowContext(context.Background(), `
 			INSERT INTO public.raw_messages (
 				tenant_id, group_name, sender, sender_jid, sender_phone,
 				message, message_type, is_group, timestamp, source,
 				raw_payload, message_uid, event_id, attachments, reply_context,
-				processed, extraction_suppressed, pipeline_version, synced_at
+				processed, extraction_suppressed, pipeline_version, synced_at,
+				media_caption, media_expires_at
 			) VALUES (
 				$1, $2, $3, $4, $5,
 				$6, $7, $8, $9, 'WHATSAPP',
 				$10::jsonb, $11, $12, $13::jsonb, $14::jsonb,
-				$15, $16, $17, NOW()
+				$15, $16, $17, NOW(),
+				$18, $19
 			)
 			ON CONFLICT (tenant_id, message_uid) WHERE source = 'WHATSAPP' DO NOTHING
 			RETURNING id`,
@@ -345,6 +366,7 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 		jsonDocument(rawPayload, "{}"), messageUID, eventID,
 		jsonDocument(attachments, "[]"), jsonDocument(replyCtx, "{}"),
 		processed, extractionSuppressed, pipelineVersion,
+		mediaCaptionParam, mediaExpiresParam,
 	).Scan(&rawID)
 	if err != nil {
 		// ON CONFLICT DO NOTHING + RETURNING id yields no rows for duplicates.
@@ -530,6 +552,21 @@ func extractMessageText(msg map[string]interface{}) string {
 	}
 	if _, ok := msg["stickerMessage"]; ok {
 		return "[Sticker]"
+	}
+	return ""
+}
+
+// extractMediaCaption returns the caption carried by an image or document
+// message. Captions stay in the message text as well (extraction input is
+// unchanged); this copy lets the external contract present the poster's
+// caption separately from text an agent later derives from the stored media.
+func extractMediaCaption(msg map[string]interface{}) string {
+	for _, kind := range []string{"imageMessage", "documentMessage"} {
+		if sub, ok := msg[kind].(map[string]interface{}); ok {
+			if caption, ok := sub["caption"].(string); ok && strings.TrimSpace(caption) != "" {
+				return strings.TrimSpace(caption)
+			}
+		}
 	}
 	return ""
 }

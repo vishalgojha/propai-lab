@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import sys
+import time
 import threading
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -106,6 +107,145 @@ class PeriodicCorrectionRunner:
             except Exception:
                 logger.exception("Could not persist AI correction run summary")
         logger.info("AI correction cycle summary: %s", json.dumps(asdict(summary), default=str))
+
+
+
+class MediaRetentionRunner:
+    """Hourly transient-media sweeper.
+
+    Deletes stored WhatsApp media objects (bucket whatsapp-media, inbound
+    broker/chat/message paths only) once their raw_messages row expires
+    (72h TTL) plus a daily backstop that removes inbound objects older than
+    30 days whose row may already be purged. All deletes go through the
+    Storage API; storage.objects is never touched with raw SQL.
+    """
+
+    def __init__(self):
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+        self._last_backstop = 0.0
+
+    def start(self) -> None:
+        enabled = os.getenv("MEDIA_RETENTION_SWEEP_ENABLED", "true").lower() == "true"
+        if not enabled or (self._thread and self._thread.is_alive()):
+            return
+        self._thread = threading.Thread(
+            target=self._loop, daemon=True, name="media-retention-sweeper"
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        initial_delay = max(0, int(os.getenv("MEDIA_RETENTION_INITIAL_DELAY_SECONDS", "120")))
+        interval = max(600, int(os.getenv("MEDIA_RETENTION_INTERVAL_SECONDS", "3600")))
+        if self._stop.wait(initial_delay):
+            return
+        while not self._stop.is_set():
+            try:
+                self._run_cycle()
+            except Exception:
+                logger.exception("media retention cycle failed")
+            self._stop.wait(interval)
+
+    @staticmethod
+    def _attachment_path(row: dict) -> str:
+        import json as _json
+        attachments = row.get("attachments")
+        if isinstance(attachments, str):
+            try:
+                attachments = _json.loads(attachments)
+            except Exception:
+                return ""
+        if isinstance(attachments, list):
+            attachment = attachments[0] if attachments and isinstance(attachments[0], dict) else {}
+        elif isinstance(attachments, dict):
+            attachment = attachments
+        else:
+            attachment = {}
+        return str(attachment.get("storage_path") or "").strip().lstrip("/")
+
+    def _run_cycle(self) -> None:
+        from datetime import datetime, timedelta, timezone
+        storage = get_app_storage()
+        client = storage.client
+        bucket = client.storage.from_("whatsapp-media")
+        now = datetime.now(timezone.utc)
+
+        # 1. Expired transient media: delete the object, then mark the row.
+        rows = client.table("raw_messages").select("id,attachments")             .lt("media_expires_at", now.isoformat())             .is_("media_deleted_at", "null")             .limit(500).execute().data or []
+        swept = 0
+        for row in rows:
+            path = self._attachment_path(row)
+            if not path:
+                continue
+            try:
+                bucket.remove([path])
+            except Exception as exc:
+                logger.warning("media sweep delete failed for raw_message %s: %s", row.get("id"), exc)
+                continue
+            client.table("raw_messages").update(
+                {"media_deleted_at": now.isoformat()}
+            ).eq("id", row["id"]).execute()
+            swept += 1
+        if swept or rows:
+            logger.info("media retention sweep: %d expired objects deleted (%d candidates)", swept, len(rows))
+
+        # 2. Daily backstop: inbound objects older than the backstop age whose
+        # raw row may already be purged. Inbound paths are broker/chat/message;
+        # outbound prefixes (e.g. listing-uploads/) are never scanned.
+        if time.time() - self._last_backstop < 24 * 3600:
+            return
+        self._last_backstop = time.time()
+        max_age = int(os.getenv("MEDIA_BACKSTOP_MAX_AGE_SECONDS", str(30 * 24 * 3600)))
+        cutoff = now - timedelta(seconds=max_age)
+        brokers = {
+            str(r.get("broker_id") or "").strip()
+            for r in (client.table("org_whatsapp_connections").select("broker_id").execute().data or [])
+        }
+        brokers.discard("")
+        removed = 0
+        for broker in sorted(brokers):
+            if removed >= 500:
+                break
+            try:
+                chats = bucket.list(f"{broker}/", 1000, 0)
+            except Exception as exc:
+                logger.warning("media backstop list failed for a broker prefix: %s", exc)
+                continue
+            for chat in chats:
+                chat_name = str(chat.get("name") or "")
+                if not chat_name.endswith("@g.us"):
+                    continue
+                try:
+                    files = bucket.list(f"{broker}/{chat_name}/", 1000, 0)
+                except Exception:
+                    continue
+                stale = []
+                for item in files:
+                    if not item.get("id"):
+                        continue
+                    created = str(item.get("created_at") or "")
+                    try:
+                        created_ts = datetime.fromisoformat(created.replace("Z", "+00:00"))
+                    except ValueError:
+                        continue
+                    if created_ts < cutoff:
+                        stale.append(f"{broker}/{chat_name}/{item['name']}")
+                for i in range(0, min(len(stale), 500 - removed), 100):
+                    batch = stale[i:i + 100]
+                    try:
+                        bucket.remove(batch)
+                        removed += len(batch)
+                    except Exception as exc:
+                        logger.warning("media backstop delete failed: %s", exc)
+        if removed:
+            logger.info("media retention backstop: %d leftover objects deleted", removed)
+
+
+_media_retention_runner = MediaRetentionRunner()
+_media_retention_runner.start()
 
 
 _periodic_correction_runner = PeriodicCorrectionRunner()

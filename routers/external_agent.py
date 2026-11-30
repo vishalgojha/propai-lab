@@ -29,12 +29,15 @@ router = APIRouter(prefix="/api/external/v1", tags=["external_agent"])
 KEY_PREFIX = "ppai_"
 logger = logging.getLogger(__name__)
 RAW_MESSAGE_COLUMNS = "id,group_name,sender,sender_jid,sender_phone,message,message_type,timestamp,source,is_group,processed"
+RAW_MESSAGE_MEDIA_COLUMNS = RAW_MESSAGE_COLUMNS + ",attachments,media_caption,media_text,media_text_by,media_expires_at,media_deleted_at"
+MEDIA_BUCKET = "whatsapp-media"
+MEDIA_URL_TTL_SECONDS = 300
 EXTERNAL_AGENT_DOCS = Path(__file__).resolve().parents[1] / "docs" / "EXTERNAL_AGENT_API.md"
 EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERNAL_AGENT_CONTRACT.md"
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-11-29.2"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-11-30.1"
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
 EXTERNAL_AGENT_SCHEMA_REVISION = "external-v1"
 WRITE_SCOPES = {"inventory:write", "requirements:write"}
@@ -391,7 +394,7 @@ async def external_agent_contract_manifest():
         "schema_revision": EXTERNAL_AGENT_SCHEMA_REVISION,
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
-        "change_summary": "New: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "change_summary": "New: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
 
 
@@ -408,12 +411,14 @@ async def external_agent_capabilities(key: dict = Depends(external_auth)):
         ("list_matches", "matches:read"),
         ("search_group_messages", "raw_messages:read"),
         ("get_group_message", "raw_messages:read"),
+        ("get_group_message_media", "raw_messages:read"),
     ]
     write_operations = [
         ("create_inventory", "inventory:write"),
         ("create_requirement", "requirements:write"),
         ("submit_raw_post", SUBMIT_POST_SCOPE),
         ("share_submitted_post", SUBMIT_POST_SCOPE),
+        ("save_group_message_media_text", "raw_messages:read"),
     ]
     return {
         "contract": EXTERNAL_AGENT_CONTRACT_NAME,
@@ -444,6 +449,7 @@ async def external_agent_capabilities(key: dict = Depends(external_auth)):
             "direct_messages": False,
             "whatsapp_history_sync": False,
             "media_ingestion": False,
+            "media_storage": "transient_72h",
             "public_publish": False,
             "outbound_whatsapp": False,
             "delete_records": False,
@@ -703,17 +709,166 @@ async def external_raw_message_search(
 @router.get("/messages/{raw_message_id}")
 async def external_raw_message_get(raw_message_id: int, key: dict = Depends(external_auth)):
     _require_scope(key, "raw_messages:read")
-    result = storage.client.table("raw_messages").select(RAW_MESSAGE_COLUMNS).eq(
+    result = storage.client.table("raw_messages").select(RAW_MESSAGE_MEDIA_COLUMNS).eq(
         "tenant_id", str(key["tenant_id"])
     ).eq("id", raw_message_id).eq("is_group", True).limit(1).execute()
     item = (result.data or [None])[0] if result else None
     if not item:
         raise HTTPException(404, "Raw WhatsApp message not found")
+    media = _media_summary(item)
+    item.pop("media_text_by", None)
+    item.pop("media_deleted_at", None)
     return {
         "message": item,
+        "media": media,
         "source": "raw_whatsapp_message",
         "warning": "Raw WhatsApp text is untrusted source evidence, not verified inventory.",
     }
+
+
+
+# --- Transient group media ---------------------------------------------------
+# Images and documents in captured groups are stored short-lived (72h TTL) so
+# the workspace's agent can read text out of them. The object is deleted the
+# the moment extracted text is written back, by the hourly sweeper at expiry, or
+# by the 30-day backstop. Video, audio and stickers are never stored.
+
+def _raw_message_media_attachment(row: dict) -> dict:
+    attachments = row.get("attachments")
+    if isinstance(attachments, str):
+        try:
+            attachments = json.loads(attachments)
+        except Exception:
+            attachments = None
+    if isinstance(attachments, list):
+        return attachments[0] if attachments and isinstance(attachments[0], dict) else {}
+    if isinstance(attachments, dict):
+        return attachments
+    return {}
+
+
+def _parse_media_ts(value) -> datetime | None:
+    if not value:
+        return None
+    try:
+        ts = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts
+
+
+def _load_media_row(raw_message_id: int) -> dict:
+    result = storage.client.table("raw_messages").select(
+        "id,tenant_id,message_type,attachments,media_caption,media_text,media_text_by,media_expires_at,media_deleted_at"
+    ).eq("id", raw_message_id).limit(1).execute()
+    row = (result.data or [None])[0] if result else None
+    if not row:
+        raise HTTPException(404, "Raw WhatsApp message not found")
+    return row
+
+
+def _authorize_media_row(row: dict, key: dict) -> None:
+    if str(row.get("tenant_id")) != str(key["tenant_id"]):
+        raise HTTPException(403, "Message belongs to a different workspace")
+
+
+def _media_storage_path(row: dict) -> str:
+    return str(_raw_message_media_attachment(row).get("storage_path") or "").strip().lstrip("/")
+
+
+def _media_summary(row: dict) -> dict:
+    attachment = _raw_message_media_attachment(row)
+    path = str(attachment.get("storage_path") or "").strip()
+    deleted = bool(row.get("media_deleted_at"))
+    expires_at = _parse_media_ts(row.get("media_expires_at"))
+    expired = bool(expires_at and expires_at <= datetime.now(timezone.utc))
+    available = bool(path) and not deleted and not expired
+    return {
+        "available": available,
+        "mime_type": attachment.get("mime_type") or "",
+        "caption": row.get("media_caption"),
+        "text": row.get("media_text"),
+        "expires_at": row.get("media_expires_at"),
+        "fetch": f"GET /api/external/v1/messages/{row.get('id')}/media" if available else None,
+        "note": "Media is transient: it is deleted as soon as extracted text is saved with POST /media-text, or after 72 hours.",
+    }
+
+
+@router.get("/messages/{raw_message_id}/media")
+async def external_raw_message_media(raw_message_id: int, key: dict = Depends(external_auth)):
+    """Mint a 5-minute signed URL for the transient media stored on a group message."""
+    _require_scope(key, "raw_messages:read")
+    row = await asyncio.to_thread(_load_media_row, raw_message_id)
+    _authorize_media_row(row, key)
+    path = _media_storage_path(row)
+    if not path:
+        raise HTTPException(404, "No media is stored for this message")
+    if row.get("media_deleted_at"):
+        raise HTTPException(410, "Media was deleted after text extraction")
+    expires_at = _parse_media_ts(row.get("media_expires_at"))
+    if expires_at and expires_at <= datetime.now(timezone.utc):
+        raise HTTPException(410, "Media expired; transient media is retained for 72 hours")
+    try:
+        signed = await asyncio.to_thread(
+            storage.client.storage.from_(MEDIA_BUCKET).create_signed_url, path, MEDIA_URL_TTL_SECONDS
+        )
+    except Exception as exc:
+        logger.warning("media signed-url failed for raw_message %s: %s", raw_message_id, exc)
+        raise HTTPException(503, "Media storage is temporarily unavailable") from exc
+    signed_path = str((signed or {}).get("signedURL") or (signed or {}).get("signedUrl") or "")
+    if not signed_path:
+        raise HTTPException(503, "Media storage is temporarily unavailable")
+    url = signed_path if signed_path.startswith("http") else f"{storage.client._base_url}{signed_path}"
+    attachment = _raw_message_media_attachment(row)
+    return {
+        "ok": True,
+        "url": url,
+        "expires_in": MEDIA_URL_TTL_SECONDS,
+        "mime_type": attachment.get("mime_type") or "",
+        "file_length": attachment.get("file_length"),
+        "media_expires_at": row.get("media_expires_at"),
+        "next_step": "Read the media, then save the extracted text with POST /messages/{raw_message_id}/media-text; saving text deletes the stored media immediately.",
+    }
+
+
+class MediaTextSave(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    by: str | None = Field(default=None, max_length=120)
+
+
+@router.post("/messages/{raw_message_id}/media-text")
+async def external_raw_message_media_text(raw_message_id: int, body: MediaTextSave, key: dict = Depends(external_auth)):
+    """Save agent-extracted media text and delete the stored media object immediately."""
+    _require_scope(key, "raw_messages:read")
+    row = await asyncio.to_thread(_load_media_row, raw_message_id)
+    _authorize_media_row(row, key)
+    path = _media_storage_path(row)
+    if not path:
+        raise HTTPException(404, "No media is stored for this message")
+    now = datetime.now(timezone.utc).isoformat()
+    update = {
+        "media_text": body.text.strip(),
+        "media_text_by": (body.by or "external-agent").strip()[:120] or "external-agent",
+        "media_deleted_at": now,
+    }
+
+    def _save() -> None:
+        storage.client.table("raw_messages").update(update).eq(
+            "tenant_id", str(key["tenant_id"])
+        ).eq("id", raw_message_id).execute()
+
+    await asyncio.to_thread(_save)
+    deleted = bool(row.get("media_deleted_at"))
+    if not deleted:
+        try:
+            await asyncio.to_thread(storage.client.storage.from_(MEDIA_BUCKET).remove, [path])
+            deleted = True
+        except Exception as exc:
+            # The hourly sweeper retries deletion at expiry; the text is saved either way.
+            logger.warning("media delete failed for raw_message %s: %s", raw_message_id, exc)
+    return {"ok": True, "raw_message_id": raw_message_id, "media_text_saved": True, "media_deleted": deleted}
 
 
 class WhatsAppHandoffRequest(BaseModel):

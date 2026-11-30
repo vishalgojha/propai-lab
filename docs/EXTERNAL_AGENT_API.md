@@ -135,7 +135,9 @@ Read endpoints:
 | `GET /workspace/attention` | Summarise open follow-ups and standing searches | None |
 | `GET /followups` | List private follow-ups | None |
 | `GET /messages/search` | Search captured WhatsApp source messages | `q`, `scope`, `since`, `until`, `limit`, `offset` |
-| `GET /messages/{raw_message_id}` | Fetch one full source message | `raw_message_id` from search results |
+| `GET /messages/{raw_message_id}` | Fetch one full source message, including a transient `media` block | `raw_message_id` from search results |
+| `GET /messages/{raw_message_id}/media` | Mint a 5-minute signed URL for the message's transient media (images/documents only; 410 once deleted or expired) | None |
+| `POST /messages/{raw_message_id}/media-text` | Save extracted media text; deletes the stored media immediately | body `text`, optional `by` |
 | `POST /messages/{raw_message_id}/whatsapp-link` | Build a one-tap WhatsApp link: the poster's original message, then the supplied reply, prefilled. Sends nothing | body `reply` (max 1500 chars) |
 | `GET /connection-status` | Owner UI: bound assistant connection's effective capabilities | owner app session |
 | `GET /trial-status` | Read the workspace's exact free-period state and remaining days | None |

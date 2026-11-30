@@ -2663,6 +2663,14 @@ class _StorageBucket:
         response.raise_for_status()
         return response.json() if response.text else []
 
+    def list(self, prefix: str = "", limit: int = 1000, offset: int = 0):
+        url = f"{self._client._base_url}/storage/v1/object/list/{self._bucket}"
+        body = json.dumps({"prefix": prefix, "limit": limit, "offset": offset,
+                           "sortBy": {"column": "created_at", "order": "asc"}})
+        response = self._client._http.post(url, content=body)
+        response.raise_for_status()
+        return response.json() if response.text else []
+
     def create_signed_url(self, path: str, expires_in: int):
         url = f"{self._client._base_url}/storage/v1/object/sign/{self._bucket}/{path.lstrip('/')}"
         response = self._client._http.post(url, content=json.dumps({"expiresIn": expires_in}))
