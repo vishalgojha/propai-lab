@@ -1867,6 +1867,17 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
         </p>
       </div>
 
+      {data && hasUnpersistedSelection && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-400/40 bg-emerald-500/[0.08] px-3 py-2.5" data-testid="visible-confirm-selection">
+          <span className="min-w-0 flex-1 text-xs leading-5 text-emerald-100">
+            {selectedGroups.size} group{selectedGroups.size === 1 ? " is" : "s are"} checked but not confirmed yet. Nothing is saved until you confirm.
+          </span>
+          <button type="button" onClick={requestSelectionConfirmation} disabled={activeControl !== null || savingSelection || (data.cap != null && selectedGroups.size > data.cap)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
+            <Check className="h-3 w-3" /> {savingSelection ? "Saving selection..." : `Confirm ${selectedGroups.size} group${selectedGroups.size === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      )}
+
       {data && (
         <details className="mt-4 border-y border-white/10 py-4">
           <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
