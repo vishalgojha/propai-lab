@@ -2870,7 +2870,7 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
           {/* Extraction Pipeline - Compact */}
           {view === "groups" && <div className="order-2"><Section title="Message syncing">
             <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-0 min-[380px]:grid-cols-3 [&>*:nth-child(2n)]:border-l [&>*:nth-child(2n)]:border-white/10">
+              <div className="grid grid-cols-1 gap-0 min-[640px]:grid-cols-3 min-[640px]:[&>*:nth-child(2n)]:border-l min-[640px]:[&>*:nth-child(2n)]:border-white/10">
                 <StatBox icon={<Database className="w-4 h-4 text-zinc-400" />} label="Saved & searchable" value={displayMetric(rawTotal, progressAvailable)} />
                 <StatBox icon={<Zap className="w-4 h-4 text-zinc-400" />} label="Extracted (optional)" value={progressAvailable ? rawProcessed.toLocaleString() : "—"} />
                 <StatBox icon={<Clock className="w-4 h-4 text-zinc-400" />} label="Awaiting extraction" value={progressAvailable ? eligiblePending.toLocaleString() : "—"} />

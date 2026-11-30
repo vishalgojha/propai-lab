@@ -44,7 +44,18 @@ page.on("request", (req) => {
   if (url.includes("/api/onboarding/groups")) return reply(gstate);
   if (url.includes("/api/org")) return reply({ org: { id:"o1", name:"Fixture Org" }, id:"o1", name:"Fixture Org" });
   if (url.includes("/raw-sources")) {
-    if (m === "PUT") { if (FAILPUT) return req.respond({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "fixture failure" }) }); return reply({ enabled: true, changed: 1 }); }
+    if (m === "PUT") {
+      if (FAILPUT) return req.respond({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "fixture failure" }) });
+      // Stateful mock: a successful PUT actually shares those groups so later GETs reflect it.
+      let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch {}
+      const jids = body.group_jids || [];
+      for (const g of rawSources.groups) {
+        if (jids.includes(g.group_jid) && !rawSources.active_sources.some(s => s.group_jid === g.group_jid)) {
+          rawSources.active_sources.push({ group_jid: g.group_jid, group_name: g.group_name, confirmed_at: new Date().toISOString(), share_class: g.share_class });
+        }
+      }
+      return reply({ enabled: true, changed: jids.length });
+    }
     // RACE: hold the sharing-state read well past the confirm click so the confirm runs while sharing state is still unloaded.
     if (RACE) { const r = req; return setTimeout(() => r.respond({ status:200, contentType:"application/json", body: JSON.stringify(rawSources) }), 18000); }
     return reply(rawSources);
@@ -59,6 +70,19 @@ const info = await page.evaluate(() => ({
   detailsOpen: Array.from(document.querySelectorAll('details')).map(d=>d.open),
 }));
 console.log("pre", JSON.stringify(info));
+// Stats row must never overlap at 390px (single-column stack below sm).
+const statGeo = await page.evaluate(() => {
+  const labels = Array.from(document.querySelectorAll('*')).filter(e => e.children.length === 0 && /^(Saved & searchable|Extracted \(optional\)|Awaiting extraction)$/.test(e.textContent.trim()));
+  const rects = labels.map(e => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }; });
+  let overlap = false;
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
+    const a = rects[i], b = rects[j];
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlap = true;
+  }
+  return { count: rects.length, overlap, rects };
+});
+console.log("statsNoOverlap", JSON.stringify(statGeo), statGeo.count === 3 && !statGeo.overlap ? "OK" : "FAIL");
+
 await page.screenshot({ path: "/tmp/cb-0.png", fullPage: true });
 const msgText = () => page.evaluate(() => document.body.innerText.replace(/\s+/g," "));
 if (SHARE) {
@@ -70,6 +94,15 @@ if (SHARE) {
     console.log("stacked", JSON.stringify(geo), geo.buttonTop >= geo.spanBottom - 1 && geo.spanWidth > geo.barWidth * 0.8 ? "OK" : "FAIL");
     await bar.evaluate(b=>b.scrollIntoView({block:"center"})); await page.screenshot({ path: "/tmp/cb-share.png" });
     await (await bar.$('button')).click(); await new Promise(r=>setTimeout(r,1500));
+    if (!FAILPUT) {
+      // After a successful share the bar must clear and the notices must not contradict.
+      let t = await msgText();
+      for (let i = 0; i < 8; i++) { if (/Sharing is on for|sharing could not/i.test(t)) break; await new Promise(r=>setTimeout(r,1500)); t = await msgText(); }
+      console.log("sharedOutcome", /[Ss]har/.test(t) ? t.slice(0,300) : "NO MESSAGE");
+      const barGone = !(await page.$('[data-testid=share-property-groups]'));
+      console.log("shareBarCleared", barGone ? "OK" : "FAIL");
+      console.log("noContradictoryNotices", /Sharing is on for/.test(t) && /not shared yet/.test(t) ? "FAIL" : "OK");
+    }
     if (FAILPUT) {
       const t = await msgText();
       console.log("shareErrorShown", /sharing could not be enabled/i.test(t) && /Retry sharing confirmation/.test(t) ? "OK" : "FAIL");
@@ -151,6 +184,11 @@ if (bar && !CAP) {
       console.log("honestFailure", /Sharing is NOT on yet/.test(t) && /Retry sharing confirmation/.test(t) ? "OK" : "FAIL");
     } else {
       console.log("sharedOutcome", /[Ss]har/.test(t) ? t.slice(0, 400) : "NO MESSAGE");
+      // After a successful share the bar must clear and the two notices must not contradict.
+      const barGone = !(await page.$('[data-testid=share-property-groups]'));
+      console.log("shareBarCleared", barGone ? "OK" : "FAIL");
+      const bothNotices = /Sharing is on for/.test(t) && /not shared yet/.test(t);
+      console.log("noContradictoryNotices", bothNotices ? "FAIL" : "OK");
     }
     await page.screenshot({ path: "/tmp/cb-race.png" });
   }
