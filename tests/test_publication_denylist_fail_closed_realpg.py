@@ -8,7 +8,7 @@ Production (verified live 2026-11-30 via pg_get_functiondef) already carries
 the denylist guard in all three publication-path functions, but no repo
 migration records that guard: a fresh replay of the repo migrations
 (20261112120000, 20261113110000) installs versions WITHOUT it. The draft at
-migrations_draft/20261130120000_publication_denylist_fail_closed.sql records
+supabase/migrations_draft/20261130120000_publication_denylist_fail_closed.sql records
 the production definitions so the guard cannot be silently lost; it changes
 no production semantics (two payload paths plus group_name matching, no
 nested {data,key,remoteJid} path).
@@ -26,7 +26,7 @@ import pytest
 from psycopg2 import sql
 
 TABLES = [a + '_' + b + '_' + d for a in ('residential', 'commercial') for b in ('sale', 'rent') for d in ('listings', 'requirements')]
-DRAFT_MIGRATION = 'migrations_draft/20261130120000_publication_denylist_fail_closed.sql'
+DRAFT_MIGRATION = 'supabase/migrations_draft/20261130120000_publication_denylist_fail_closed.sql'
 
 
 def _fn(migration, name):
