@@ -1,0 +1,1673 @@
+{
+ "batch": 2,
+ "rows": 332,
+ "distinct_raw_messages": 168,
+ "items": [
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14751,
+   "raw_message_id": 2162270
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14770,
+   "raw_message_id": 2170877
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14782,
+   "raw_message_id": 2175412
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14779,
+   "raw_message_id": 2175412
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14780,
+   "raw_message_id": 2175412
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14781,
+   "raw_message_id": 2175412
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14790,
+   "raw_message_id": 2177987
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14810,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14809,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14812,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14811,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14856,
+   "raw_message_id": 2196624
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14857,
+   "raw_message_id": 2196624
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14858,
+   "raw_message_id": 2196624
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14897,
+   "raw_message_id": 2247094
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14901,
+   "raw_message_id": 2259313
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14932,
+   "raw_message_id": 2277735
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14941,
+   "raw_message_id": 2281388
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14959,
+   "raw_message_id": 2301025
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14956,
+   "raw_message_id": 2301025
+  },
+  {
+   "table": "commercial_rent_listings",
+   "row_id": 14960,
+   "raw_message_id": 2301025
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5444,
+   "raw_message_id": 2159263
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5446,
+   "raw_message_id": 2159263
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5448,
+   "raw_message_id": 2159263
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5463,
+   "raw_message_id": 2160923
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5482,
+   "raw_message_id": 2175412
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5496,
+   "raw_message_id": 2178692
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5501,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5503,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5502,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5523,
+   "raw_message_id": 2193843
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5561,
+   "raw_message_id": 2236746
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5573,
+   "raw_message_id": 2249184
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5577,
+   "raw_message_id": 2251948
+  },
+  {
+   "table": "commercial_sale_listings",
+   "row_id": 5576,
+   "raw_message_id": 2251948
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31383,
+   "raw_message_id": 2159235
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31399,
+   "raw_message_id": 2160088
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31410,
+   "raw_message_id": 2160522
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31511,
+   "raw_message_id": 2169340
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31542,
+   "raw_message_id": 2170877
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31550,
+   "raw_message_id": 2170877
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31545,
+   "raw_message_id": 2170877
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31551,
+   "raw_message_id": 2170877
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31543,
+   "raw_message_id": 2170877
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31541,
+   "raw_message_id": 2170877
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31535,
+   "raw_message_id": 2171436
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31561,
+   "raw_message_id": 2172574
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31557,
+   "raw_message_id": 2172574
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31562,
+   "raw_message_id": 2172574
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31590,
+   "raw_message_id": 2175412
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31597,
+   "raw_message_id": 2176323
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31621,
+   "raw_message_id": 2177991
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31645,
+   "raw_message_id": 2178349
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31635,
+   "raw_message_id": 2178350
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31664,
+   "raw_message_id": 2180641
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31666,
+   "raw_message_id": 2180641
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31665,
+   "raw_message_id": 2180641
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31669,
+   "raw_message_id": 2180641
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31694,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31695,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31706,
+   "raw_message_id": 2189514
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31787,
+   "raw_message_id": 2196680
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31809,
+   "raw_message_id": 2198652
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31842,
+   "raw_message_id": 2207481
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31853,
+   "raw_message_id": 2208986
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31849,
+   "raw_message_id": 2208986
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31850,
+   "raw_message_id": 2208986
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31861,
+   "raw_message_id": 2210288
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31879,
+   "raw_message_id": 2215058
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31887,
+   "raw_message_id": 2215820
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31883,
+   "raw_message_id": 2215820
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31888,
+   "raw_message_id": 2215820
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31898,
+   "raw_message_id": 2216853
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31906,
+   "raw_message_id": 2217388
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31939,
+   "raw_message_id": 2224585
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31943,
+   "raw_message_id": 2224585
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31942,
+   "raw_message_id": 2224585
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31940,
+   "raw_message_id": 2224585
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31937,
+   "raw_message_id": 2224585
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31946,
+   "raw_message_id": 2225519
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31945,
+   "raw_message_id": 2225519
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31971,
+   "raw_message_id": 2230477
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 31993,
+   "raw_message_id": 2233344
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32011,
+   "raw_message_id": 2236506
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32013,
+   "raw_message_id": 2236506
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32030,
+   "raw_message_id": 2236544
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32034,
+   "raw_message_id": 2236544
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32018,
+   "raw_message_id": 2236601
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32025,
+   "raw_message_id": 2236601
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32041,
+   "raw_message_id": 2237550
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32059,
+   "raw_message_id": 2238998
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32060,
+   "raw_message_id": 2239884
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32061,
+   "raw_message_id": 2240301
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32112,
+   "raw_message_id": 2248720
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32111,
+   "raw_message_id": 2248720
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32105,
+   "raw_message_id": 2248720
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32106,
+   "raw_message_id": 2248720
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32104,
+   "raw_message_id": 2248720
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32122,
+   "raw_message_id": 2252688
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32207,
+   "raw_message_id": 2262775
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32238,
+   "raw_message_id": 2268474
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32233,
+   "raw_message_id": 2268474
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32237,
+   "raw_message_id": 2268474
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32232,
+   "raw_message_id": 2268474
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32234,
+   "raw_message_id": 2268474
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32263,
+   "raw_message_id": 2275837
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32281,
+   "raw_message_id": 2277834
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32286,
+   "raw_message_id": 2278470
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32283,
+   "raw_message_id": 2278470
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32330,
+   "raw_message_id": 2282425
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32337,
+   "raw_message_id": 2284126
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32333,
+   "raw_message_id": 2284126
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32372,
+   "raw_message_id": 2291052
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32377,
+   "raw_message_id": 2291052
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32371,
+   "raw_message_id": 2291052
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32376,
+   "raw_message_id": 2291052
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32373,
+   "raw_message_id": 2291052
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32378,
+   "raw_message_id": 2291877
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32379,
+   "raw_message_id": 2292075
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32381,
+   "raw_message_id": 2292732
+  },
+  {
+   "table": "residential_rent_listings",
+   "row_id": 32384,
+   "raw_message_id": 2292732
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 66827,
+   "raw_message_id": 2160061
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 66823,
+   "raw_message_id": 2160062
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 66868,
+   "raw_message_id": 2160522
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 66890,
+   "raw_message_id": 2160597
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 66988,
+   "raw_message_id": 2162271
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 66990,
+   "raw_message_id": 2164829
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 66991,
+   "raw_message_id": 2164829
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67007,
+   "raw_message_id": 2167772
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67014,
+   "raw_message_id": 2167981
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67011,
+   "raw_message_id": 2167985
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67017,
+   "raw_message_id": 2167987
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67040,
+   "raw_message_id": 2169380
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67037,
+   "raw_message_id": 2169380
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67080,
+   "raw_message_id": 2171386
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67078,
+   "raw_message_id": 2171387
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67093,
+   "raw_message_id": 2171390
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67092,
+   "raw_message_id": 2171436
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67099,
+   "raw_message_id": 2171510
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67146,
+   "raw_message_id": 2174418
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67194,
+   "raw_message_id": 2175412
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67207,
+   "raw_message_id": 2176280
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67226,
+   "raw_message_id": 2177991
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67229,
+   "raw_message_id": 2178114
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67232,
+   "raw_message_id": 2178114
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67235,
+   "raw_message_id": 2178205
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67243,
+   "raw_message_id": 2178339
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67245,
+   "raw_message_id": 2178339
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67246,
+   "raw_message_id": 2178339
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67251,
+   "raw_message_id": 2178339
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67249,
+   "raw_message_id": 2178339
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67266,
+   "raw_message_id": 2178502
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67265,
+   "raw_message_id": 2178502
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67291,
+   "raw_message_id": 2179798
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67306,
+   "raw_message_id": 2184610
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67327,
+   "raw_message_id": 2186429
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67345,
+   "raw_message_id": 2186838
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67347,
+   "raw_message_id": 2186842
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67356,
+   "raw_message_id": 2186844
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67352,
+   "raw_message_id": 2186846
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67349,
+   "raw_message_id": 2186850
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67355,
+   "raw_message_id": 2186852
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67373,
+   "raw_message_id": 2188197
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67512,
+   "raw_message_id": 2193841
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67513,
+   "raw_message_id": 2193841
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67543,
+   "raw_message_id": 2196237
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67544,
+   "raw_message_id": 2196237
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67558,
+   "raw_message_id": 2196635
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67566,
+   "raw_message_id": 2196638
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67575,
+   "raw_message_id": 2197045
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67574,
+   "raw_message_id": 2197045
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67582,
+   "raw_message_id": 2197396
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67595,
+   "raw_message_id": 2197402
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67612,
+   "raw_message_id": 2199078
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67613,
+   "raw_message_id": 2199083
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67616,
+   "raw_message_id": 2199083
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67611,
+   "raw_message_id": 2199083
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67631,
+   "raw_message_id": 2199090
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67641,
+   "raw_message_id": 2202758
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67645,
+   "raw_message_id": 2205581
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67644,
+   "raw_message_id": 2205581
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67647,
+   "raw_message_id": 2205648
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67658,
+   "raw_message_id": 2206451
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67667,
+   "raw_message_id": 2207481
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67670,
+   "raw_message_id": 2207481
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67669,
+   "raw_message_id": 2207481
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67668,
+   "raw_message_id": 2207481
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67671,
+   "raw_message_id": 2207481
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67672,
+   "raw_message_id": 2207501
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67677,
+   "raw_message_id": 2207502
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67704,
+   "raw_message_id": 2212246
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67708,
+   "raw_message_id": 2214079
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67710,
+   "raw_message_id": 2214551
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67717,
+   "raw_message_id": 2214726
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67728,
+   "raw_message_id": 2215058
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67726,
+   "raw_message_id": 2215058
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67727,
+   "raw_message_id": 2215058
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67729,
+   "raw_message_id": 2215058
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67725,
+   "raw_message_id": 2215058
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67744,
+   "raw_message_id": 2215820
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67760,
+   "raw_message_id": 2216563
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67761,
+   "raw_message_id": 2216563
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67753,
+   "raw_message_id": 2216563
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67754,
+   "raw_message_id": 2216563
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67758,
+   "raw_message_id": 2216563
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67767,
+   "raw_message_id": 2217388
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67773,
+   "raw_message_id": 2217749
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67774,
+   "raw_message_id": 2217749
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67789,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67791,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67792,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67793,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67786,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67794,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67788,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67787,
+   "raw_message_id": 2220065
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67816,
+   "raw_message_id": 2222684
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67832,
+   "raw_message_id": 2225519
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67887,
+   "raw_message_id": 2230479
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67888,
+   "raw_message_id": 2230479
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67889,
+   "raw_message_id": 2230552
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67890,
+   "raw_message_id": 2230552
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67903,
+   "raw_message_id": 2230701
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67920,
+   "raw_message_id": 2233019
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67935,
+   "raw_message_id": 2233696
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67937,
+   "raw_message_id": 2233696
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67939,
+   "raw_message_id": 2233696
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67941,
+   "raw_message_id": 2233696
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67948,
+   "raw_message_id": 2233719
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67926,
+   "raw_message_id": 2233723
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67968,
+   "raw_message_id": 2236508
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67973,
+   "raw_message_id": 2238004
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67979,
+   "raw_message_id": 2238556
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 67992,
+   "raw_message_id": 2239004
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68005,
+   "raw_message_id": 2240253
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68014,
+   "raw_message_id": 2240585
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68050,
+   "raw_message_id": 2242967
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68051,
+   "raw_message_id": 2242967
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68128,
+   "raw_message_id": 2249180
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68141,
+   "raw_message_id": 2249237
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68172,
+   "raw_message_id": 2252688
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68159,
+   "raw_message_id": 2252688
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68162,
+   "raw_message_id": 2252688
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68169,
+   "raw_message_id": 2252688
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68184,
+   "raw_message_id": 2253466
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68192,
+   "raw_message_id": 2253466
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68188,
+   "raw_message_id": 2253466
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68196,
+   "raw_message_id": 2253466
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68197,
+   "raw_message_id": 2253466
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68190,
+   "raw_message_id": 2253466
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68191,
+   "raw_message_id": 2253466
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68200,
+   "raw_message_id": 2255083
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68202,
+   "raw_message_id": 2255083
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68215,
+   "raw_message_id": 2256839
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68212,
+   "raw_message_id": 2256839
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68214,
+   "raw_message_id": 2256839
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68270,
+   "raw_message_id": 2259683
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68281,
+   "raw_message_id": 2260813
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68282,
+   "raw_message_id": 2261032
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68304,
+   "raw_message_id": 2261737
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68303,
+   "raw_message_id": 2261737
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68299,
+   "raw_message_id": 2261737
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68302,
+   "raw_message_id": 2261737
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68301,
+   "raw_message_id": 2261737
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68350,
+   "raw_message_id": 2262946
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68347,
+   "raw_message_id": 2262949
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68364,
+   "raw_message_id": 2263075
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68363,
+   "raw_message_id": 2263075
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68362,
+   "raw_message_id": 2263075
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68378,
+   "raw_message_id": 2264204
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68422,
+   "raw_message_id": 2273543
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68425,
+   "raw_message_id": 2274011
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68487,
+   "raw_message_id": 2277741
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68485,
+   "raw_message_id": 2277743
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68477,
+   "raw_message_id": 2277745
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68495,
+   "raw_message_id": 2277773
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68505,
+   "raw_message_id": 2277800
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68515,
+   "raw_message_id": 2277834
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68516,
+   "raw_message_id": 2277834
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68517,
+   "raw_message_id": 2277834
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68513,
+   "raw_message_id": 2277834
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68510,
+   "raw_message_id": 2277834
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68507,
+   "raw_message_id": 2277834
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68523,
+   "raw_message_id": 2278470
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68520,
+   "raw_message_id": 2278470
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68519,
+   "raw_message_id": 2278470
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68531,
+   "raw_message_id": 2279011
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68536,
+   "raw_message_id": 2279011
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68593,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68600,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68603,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68604,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68595,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68602,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68597,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68601,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68598,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68596,
+   "raw_message_id": 2279305
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68613,
+   "raw_message_id": 2279421
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68606,
+   "raw_message_id": 2279421
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68608,
+   "raw_message_id": 2279421
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68610,
+   "raw_message_id": 2279421
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68612,
+   "raw_message_id": 2279421
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68609,
+   "raw_message_id": 2279421
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68629,
+   "raw_message_id": 2281392
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68624,
+   "raw_message_id": 2281393
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68654,
+   "raw_message_id": 2281468
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68661,
+   "raw_message_id": 2282611
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68669,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68673,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68680,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68679,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68681,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68678,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68675,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68676,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68671,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68670,
+   "raw_message_id": 2284120
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68698,
+   "raw_message_id": 2286107
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68718,
+   "raw_message_id": 2287140
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68737,
+   "raw_message_id": 2288029
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68740,
+   "raw_message_id": 2288029
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68749,
+   "raw_message_id": 2290052
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68752,
+   "raw_message_id": 2290052
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68771,
+   "raw_message_id": 2290859
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68774,
+   "raw_message_id": 2292075
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68784,
+   "raw_message_id": 2292839
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68806,
+   "raw_message_id": 2295539
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68808,
+   "raw_message_id": 2295539
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68815,
+   "raw_message_id": 2297257
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68820,
+   "raw_message_id": 2298070
+  },
+  {
+   "table": "residential_sale_listings",
+   "row_id": 68826,
+   "raw_message_id": 2298354
+  }
+ ],
+ "by_table": {
+  "commercial_rent_listings": 21,
+  "commercial_sale_listings": 14,
+  "residential_rent_listings": 86,
+  "residential_sale_listings": 211
+ }
+}

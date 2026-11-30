@@ -1225,6 +1225,7 @@ function EmptyConnectionsHint({ onNumbersPage = false }: { onNumbersPage?: boole
 
 type MarketSharingState = {
   available: boolean;
+  loadError: boolean;
   consentVersion: string;
   consentText: string;
   activeJids: Set<string>;
@@ -1235,6 +1236,7 @@ type MarketSharingState = {
 
 const EMPTY_MARKET_SHARING: MarketSharingState = {
   available: false,
+  loadError: false,
   consentVersion: "",
   consentText: "",
   activeJids: new Set<string>(),
@@ -1281,6 +1283,7 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
       }
       const snapshot: MarketSharingState = {
         available: true,
+        loadError: false,
         consentVersion: state.consent_version,
         consentText: state.consent_text,
         activeJids: new Set((state.active_sources || []).map((s) => s.group_jid)),
@@ -1292,18 +1295,22 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
       return snapshot;
     } catch {
       // Sharing controls hidden when the feature is unavailable; nothing changes.
-      setMarketSharing(EMPTY_MARKET_SHARING);
-      return EMPTY_MARKET_SHARING;
+      // loadError marks a failed read so the confirm path can say so honestly
+      // instead of letting the confirmation read as if sharing happened.
+      const failed: MarketSharingState = { ...EMPTY_MARKET_SHARING, loadError: true };
+      setMarketSharing(failed);
+      return failed;
     }
   }, [phone.id]);
 
-  const confirmSharing = useCallback(async (jids: string[], allowUnclear: string[] = []): Promise<{ ok: boolean; state: MarketSharingState; beforeActive: Set<string>; attempted: string[] }> => {
-    const beforeActive = new Set(marketSharing.activeJids);
-    if (!marketSharing.available || jids.length === 0) return { ok: true, state: marketSharing, beforeActive, attempted: [] };
+  const confirmSharing = useCallback(async (jids: string[], allowUnclear: string[] = [], stateOverride?: MarketSharingState): Promise<{ ok: boolean; state: MarketSharingState; beforeActive: Set<string>; attempted: string[] }> => {
+    const ms = stateOverride ?? marketSharing;
+    const beforeActive = new Set(ms.activeJids);
+    if (!ms.available || jids.length === 0) return { ok: true, state: ms, beforeActive, attempted: [] };
     setSavingSharing(true);
     setSharingError(null);
     try {
-      await confirmMarketRawSources(phone.id, jids, marketSharing.consentVersion, allowUnclear);
+      await confirmMarketRawSources(phone.id, jids, ms.consentVersion, allowUnclear);
       setPendingSharing(null);
       const state = await loadMarketSharing();
       return { ok: true, state, beforeActive, attempted: jids };
@@ -1323,17 +1330,17 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
   // unclear names only with the broker's explicit per-group include, and
   // non-property groups never. Unknown jids are held out (the API rejects
   // anything outside the group directory anyway).
-  const computeSharingSet = useCallback((jids: Iterable<string>): { shareable: string[]; allowUnclear: string[] } => {
+  const computeSharingSet = useCallback((jids: Iterable<string>, shareClassByJid: Record<string, MarketShareClass>): { shareable: string[]; allowUnclear: string[] } => {
     const shareable: string[] = [];
     const allowUnclear: string[] = [];
     for (const jid of jids) {
-      const cls = marketSharing.shareClassByJid[jid];
+      const cls = shareClassByJid[jid];
       if (cls === "non_property") continue;
       if (cls === "property") shareable.push(jid);
       else if (includedUnclear.has(jid)) { shareable.push(jid); allowUnclear.push(jid); }
     }
     return { shareable, allowUnclear };
-  }, [includedUnclear, marketSharing.shareClassByJid]);
+  }, [includedUnclear]);
 
   // Run the sharing confirmation and report its VERIFIED outcome: counts come
   // from the reloaded server state, never from the attempted set, so a
@@ -1342,15 +1349,34 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
   // never shared) and review path.
   const runSharingOutcome = useCallback(async (confirmed: Iterable<string>, baseMessage: string) => {
     const confirmedJids = Array.from(confirmed);
-    const sharingSet = computeSharingSet(confirmedJids);
-    const result = await confirmSharing(sharingSet.shareable, sharingSet.allowUnclear);
-    if (!result.ok || !marketSharing.available || sharingSet.shareable.length === 0) return;
+    // Always read fresh sharing state here. Computing from a snapshot that is
+    // still loading silently skipped sharing after a fast confirm, leaving
+    // property groups unshared while the page read as confirmed.
+    const fresh = await loadMarketSharing();
+    if (!fresh.available) {
+      if (fresh.loadError) {
+        setMessage(`${baseMessage} Sharing status could not be loaded, so selected property groups are NOT shared yet. Reload the page; a sharing prompt appears if any selected property group is still unshared.`);
+      }
+      return;
+    }
+    const sharingSet = computeSharingSet(confirmedJids, fresh.shareClassByJid);
+    if (sharingSet.shareable.length === 0) {
+      setMessage(`${baseMessage} No clearly property-named groups were selected, so nothing is shared. Other groups stay private.`);
+      return;
+    }
+    const result = await confirmSharing(sharingSet.shareable, sharingSet.allowUnclear, fresh);
+    if (!result.ok) {
+      // The amber notice with the retry button is shown; keep the headline
+      // honest too so a failed share never reads as a completed confirmation.
+      setMessage(`${baseMessage} Sharing is NOT on yet; use the retry below to enable it for the selected property groups.`);
+      return;
+    }
     if (!result.state.available) {
       setMessage(`${baseMessage} Sharing confirmation was recorded; reload the page to see the updated sharing status.`);
       return;
     }
     setMessage(`${baseMessage} ${buildSharingOutcomeMessage({ confirmedJids, attemptedShared: result.attempted, beforeActive: result.beforeActive, afterActive: result.state.activeJids, afterRevoked: result.state.revokedJids, afterShareClassByJid: result.state.shareClassByJid })}`);
-  }, [computeSharingSet, confirmSharing, marketSharing.available]);
+  }, [computeSharingSet, confirmSharing, loadMarketSharing]);
 
   // Restore flow for paused (previously consented) groups: the broker reviews
   // the paused list, unticks any group, and confirms once. Property-named
@@ -1788,9 +1814,21 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
           <div className="rounded-md border border-white/10 bg-white/[0.03] px-3 py-2 text-zinc-300">
             <span className="text-zinc-500">WhatsApp connection: </span>{captureConnected ? "Connected" : "Not connected"}
           </div>
-          <div className={`rounded-md border px-3 py-2 ${savingPaused ? "border-amber-400/50 bg-amber-400/[0.08] text-amber-100" : "border-white/10 bg-white/[0.03] text-zinc-300"}`}>
-            <span className={savingPaused ? "text-amber-200/80" : "text-zinc-500"}>Saving group messages: </span>
-            {savingPaused ? "OFF until you confirm your groups" : data?.capture_consent_active ? "On" : "Not confirmed yet"}
+          <div className={`flex items-center gap-2 rounded-md border px-3 py-2 ${savingPaused ? "border-amber-400/50 bg-amber-400/[0.08] text-amber-100" : "border-white/10 bg-white/[0.03] text-zinc-300"}`}>
+            <span className="min-w-0 flex-1">
+              <span className={savingPaused ? "text-amber-200/80" : "text-zinc-500"}>Saving group messages: </span>
+              {savingPaused ? "OFF until you confirm your groups" : data?.capture_consent_active ? "On" : "Not confirmed yet"}
+            </span>
+            {data?.capture_consent_active && !savingPaused && (
+              <button type="button" data-testid="turn-saving-off" onClick={() => void handleRevokeCaptureConsent()} disabled={revokingConsent} className="capture-toggle shrink-0 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-zinc-200 disabled:opacity-40">
+                {revokingConsent ? "Turning off..." : "Turn off"}
+              </button>
+            )}
+            {savingPaused && (
+              <button type="button" data-testid="turn-saving-on" onClick={requestSelectionConfirmation} disabled={savingSelection || activeControl !== null} className="capture-toggle-on shrink-0 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-emerald-200 disabled:opacity-40">
+                {savingSelection ? "Saving..." : "Turn on"}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1866,6 +1904,32 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
           {" "}Confirm your group choices below to start saving; you can change them or turn saving off at any time. Optional extraction is separate and does not import chat history.
         </p>
       </div>
+
+      {data && !hasUnpersistedSelection && marketSharing.available && (() => {
+        const unsharedProperty = Array.from(selectedGroups).filter((jid) => marketSharing.shareClassByJid[jid] === "property" && !marketSharing.activeJids.has(jid));
+        if (persistedSelectedCount === 0 || unsharedProperty.length === 0) return null;
+        return (
+          <div className="mt-3 flex flex-col items-start gap-2 rounded-lg border border-sky-400/40 bg-sky-500/[0.08] px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3" data-testid="share-property-groups">
+            <span className="min-w-0 flex-1 text-xs leading-5 text-sky-100">
+              {unsharedProperty.length} selected property group{unsharedProperty.length === 1 ? " is" : "s are"} not shared yet. Shared property groups contribute to PropAI's shared pool and benefit all users. Other groups stay private.
+            </span>
+            <button type="button" disabled={savingSharing || activeControl !== null} onClick={() => void confirmSharing(unsharedProperty, []).then((result) => { if (result.ok) setMessage(`Sharing is on for ${unsharedProperty.length} selected property group${unsharedProperty.length === 1 ? "" : "s"}.`); })} className="inline-flex items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40">
+              <Check className="h-3 w-3" /> {savingSharing ? "Sharing..." : `Share ${unsharedProperty.length} property group${unsharedProperty.length === 1 ? "" : "s"}`}
+            </button>
+          </div>
+        );
+      })()}
+
+      {data && hasUnpersistedSelection && (
+        <div className="mt-3 flex flex-col items-start gap-2 rounded-lg border border-emerald-400/40 bg-emerald-500/[0.08] px-3 py-2.5 sm:flex-row sm:items-center sm:gap-3" data-testid="visible-confirm-selection">
+          <span className="min-w-0 flex-1 text-xs leading-5 text-emerald-100">
+            {selectedGroups.size} group{selectedGroups.size === 1 ? " is" : "s are"} checked but not confirmed yet. Nothing is saved until you confirm.
+          </span>
+          <button type="button" onClick={requestSelectionConfirmation} disabled={activeControl !== null || savingSelection || (data.cap != null && selectedGroups.size > data.cap)} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-1.5 text-[11px] font-semibold text-black hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
+            <Check className="h-3 w-3" /> {savingSelection ? "Saving selection..." : `Confirm ${selectedGroups.size} group${selectedGroups.size === 1 ? "" : "s"}`}
+          </button>
+        </div>
+      )}
 
       {data && (
         <details className="mt-4 border-y border-white/10 py-4">
@@ -2233,7 +2297,7 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <div className="min-w-0">
-                <p className="mt-1 text-xs leading-5 text-zinc-400">PropAI will save messages from the {selectedGroups.size} group{selectedGroups.size === 1 ? "" : "s"} you confirm here, so you and your assistant can search them. Messages from unchecked groups and your personal chats are never saved. Sharing messages with other brokers is a separate choice and stays off unless you allow it below. You can change your groups or turn saving off at any time. Saved groups that are no longer in your latest WhatsApp directory are removed from the selection and marked opted out.</p>
+                <p className="mt-1 text-xs leading-5 text-zinc-400">PropAI will save messages from the {selectedGroups.size} group{selectedGroups.size === 1 ? "" : "s"} you confirm here, so you and your assistant can search them. Messages from unchecked groups and your personal chats are never saved. Selected property groups contribute to PropAI's shared pool and benefit all users. Groups whose names are not clearly property-related stay private unless you include them below, and non-property groups are never shared. You can change your groups or turn saving off at any time. Saved groups that are no longer in your latest WhatsApp directory are removed from the selection and marked opted out.</p>
                 {marketSharing.available && selectedGroups.size > 0 && (() => {
                   const nameByJid = new Map((data?.groups ?? []).map((group) => [group.group_jid, whatsappGroupDisplayName(group)]));
                   const selected = Array.from(selectedGroups);
@@ -2806,7 +2870,7 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
           {/* Extraction Pipeline - Compact */}
           {view === "groups" && <div className="order-2"><Section title="Message syncing">
             <div className="space-y-4">
-              <div className="grid grid-cols-1 gap-0 min-[380px]:grid-cols-3 [&>*:nth-child(2n)]:border-l [&>*:nth-child(2n)]:border-white/10">
+              <div className="grid grid-cols-1 gap-0 min-[640px]:grid-cols-3 min-[640px]:[&>*:nth-child(2n)]:border-l min-[640px]:[&>*:nth-child(2n)]:border-white/10">
                 <StatBox icon={<Database className="w-4 h-4 text-zinc-400" />} label="Saved & searchable" value={displayMetric(rawTotal, progressAvailable)} />
                 <StatBox icon={<Zap className="w-4 h-4 text-zinc-400" />} label="Extracted (optional)" value={progressAvailable ? rawProcessed.toLocaleString() : "—"} />
                 <StatBox icon={<Clock className="w-4 h-4 text-zinc-400" />} label="Awaiting extraction" value={progressAvailable ? eligiblePending.toLocaleString() : "—"} />

@@ -31,6 +31,14 @@ a:hover { text-decoration: underline; }
    Tailwind's layered utilities, so this needs a scoped unlayered class). */
 .setup-guide-cta, .setup-guide-cta:hover { color: #000; }
 button { border: 0; }
+
+/* Capture consent controls on the WhatsApp groups tab: the global button reset
+   above is unlayered and beats Tailwind's layered border/background utilities,
+   so these outlined CTAs need scoped unlayered rules to show their affordance. */
+.capture-toggle { border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.06); }
+.capture-toggle:hover { background: rgba(255, 255, 255, 0.12); }
+.capture-toggle-on { border: 1px solid rgba(52, 211, 153, 0.5); background: rgba(52, 211, 153, 0.1); }
+.capture-toggle-on:hover { background: rgba(52, 211, 153, 0.18); }
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 .field-label { display: block; margin-bottom: .4rem; color: var(--text-secondary); font-size: .68rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
