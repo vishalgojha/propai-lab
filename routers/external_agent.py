@@ -37,7 +37,9 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-11-30.1"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-01.1"
+EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
+EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
 EXTERNAL_AGENT_SCHEMA_REVISION = "external-v1"
 WRITE_SCOPES = {"inventory:write", "requirements:write"}
@@ -357,6 +359,15 @@ def _read_external_agent_contract() -> tuple[str, str]:
     except OSError as exc:
         logger.exception("External agent contract is unavailable")
         raise HTTPException(503, "External agent contract is temporarily unavailable") from exc
+    # Stamp the header revision from the serving constant so the text can never
+    # lag the manifest (the digest clients verify covers the stamped body).
+    content = re.sub(
+        r"^Contract revision: `[^`]+`$",
+        f"Contract revision: `{EXTERNAL_AGENT_CONTRACT_REVISION}`",
+        content,
+        count=1,
+        flags=re.MULTILINE,
+    )
     return content, hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
@@ -394,8 +405,70 @@ async def external_agent_contract_manifest():
         "schema_revision": EXTERNAL_AGENT_SCHEMA_REVISION,
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
-        "change_summary": "New: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "prompts": _external_agent_prompt_index(),
+        "change_summary": "New: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is now stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
+
+
+def _read_external_agent_prompt(name: str) -> tuple[str, str]:
+    """Return one served prompt's text and sha256 digest, or 404."""
+    if not EXTERNAL_AGENT_PROMPT_NAME.match(name):
+        raise HTTPException(404, "Unknown prompt")
+    path = (EXTERNAL_AGENT_PROMPTS_DIR / f"{name}.md").resolve()
+    if EXTERNAL_AGENT_PROMPTS_DIR.resolve() not in path.parents or not path.is_file():
+        raise HTTPException(404, "Unknown prompt")
+    content = path.read_text(encoding="utf-8")
+    return content, hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def _external_agent_prompt_index() -> dict[str, dict[str, str]]:
+    """Machine-readable prompt versions and digests for freshness checks."""
+    index: dict[str, dict[str, str]] = {}
+    try:
+        files = sorted(EXTERNAL_AGENT_PROMPTS_DIR.glob("*.md"))
+    except OSError:
+        logger.exception("External agent prompts directory is unavailable")
+        return index
+    for path in files:
+        name = path.stem
+        if not EXTERNAL_AGENT_PROMPT_NAME.match(name):
+            continue
+        try:
+            content = path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        index[name] = {
+            "version": EXTERNAL_AGENT_CONTRACT_REVISION,
+            "digest": f"sha256:{hashlib.sha256(content.encode('utf-8')).hexdigest()}",
+            "url": f"https://api.propai.live/api/external/v1/contract/prompts/{name}",
+        }
+    return index
+
+
+@router.get("/contract/prompts")
+async def external_agent_prompts():
+    """Public index of the served versioned agent prompts."""
+    return {
+        "contract": EXTERNAL_AGENT_CONTRACT_NAME,
+        "revision": EXTERNAL_AGENT_CONTRACT_REVISION,
+        "prompts": _external_agent_prompt_index(),
+    }
+
+
+@router.get("/contract/prompts/{name}", response_class=PlainTextResponse)
+async def external_agent_prompt(name: str, request: Request):
+    """Public versioned prompt text; pin by digest, refetch when it changes."""
+    content, digest = _read_external_agent_prompt(name)
+    headers = {
+        "Cache-Control": "public, max-age=300, must-revalidate",
+        "ETag": f'"{digest}"',
+        "X-PropAI-Prompt": name,
+        "X-PropAI-Prompt-Version": EXTERNAL_AGENT_CONTRACT_REVISION,
+        "X-PropAI-Prompt-Digest": f"sha256:{digest}",
+    }
+    if request.headers.get("if-none-match") == headers["ETag"]:
+        return Response(status_code=304, headers=headers)
+    return PlainTextResponse(content, headers=headers)
 
 
 @router.get("/capabilities")

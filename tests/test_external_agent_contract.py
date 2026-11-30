@@ -50,3 +50,40 @@ def test_capabilities_are_contract_bound_and_scope_filtered():
     assert result["boundaries"]["media_storage"] == "transient_72h"
     assert result["knowledge"]["buildings_index_url"].endswith("/api/external/v1/knowledge/buildings")
     assert "{slug}" in result["knowledge"]["building_url_template"]
+
+
+def test_contract_body_header_revision_matches_serving_revision():
+    body = asyncio.run(external_agent.external_agent_contract(_request()))
+    text = body.body.decode("utf-8")
+    assert f"Contract revision: `{external_agent.EXTERNAL_AGENT_CONTRACT_REVISION}`" in text
+
+
+def test_prompts_index_and_manifest_carry_matching_digests():
+    index = asyncio.run(external_agent.external_agent_prompts())
+    manifest = asyncio.run(external_agent.external_agent_contract_manifest())
+    assert index["revision"] == external_agent.EXTERNAL_AGENT_CONTRACT_REVISION
+    assert manifest["prompts"] == index["prompts"]
+    assert {"setup", "search-brief", "sharing-review"} <= set(index["prompts"])
+    for meta in index["prompts"].values():
+        assert meta["version"] == external_agent.EXTERNAL_AGENT_CONTRACT_REVISION
+        assert meta["digest"].startswith("sha256:")
+
+
+def test_prompt_fetch_headers_and_etag_revalidation():
+    body = asyncio.run(external_agent.external_agent_prompt("search-brief", _request()))
+    assert body.headers["x-propai-prompt"] == "search-brief"
+    assert body.headers["x-propai-prompt-version"] == external_agent.EXTERNAL_AGENT_CONTRACT_REVISION
+    assert "listed on" in body.body.decode("utf-8")
+    second = asyncio.run(external_agent.external_agent_prompt("search-brief", _request({"if-none-match": body.headers["etag"]})))
+    assert second.status_code == 304
+
+
+def test_prompt_unknown_name_is_404():
+    import pytest
+
+    with pytest.raises(Exception) as excinfo:
+        asyncio.run(external_agent.external_agent_prompt("../contract", _request()))
+    assert getattr(excinfo.value, "status_code", None) == 404
+    with pytest.raises(Exception) as excinfo2:
+        asyncio.run(external_agent.external_agent_prompt("no-such-prompt", _request()))
+    assert getattr(excinfo2.value, "status_code", None) == 404

@@ -1,0 +1,27 @@
+# PropAI connected setup (external agent)
+
+Base URL: `https://api.propai.live/api/external/v1`
+
+1. Read `GET /contract`, then `GET /docs`. They are the behavior contract and
+   the REST transport mapping; the server response is authoritative over any
+   cached copy.
+2. Store the workspace key in your own secure credential store (for Instinct:
+   the vault item `PROPAI_API_KEY`) and send it as the `X-API-Key` header.
+   Never ask the broker to create, copy, or paste API credentials; prefer the
+   owner approval-link connect flow when no key exists yet.
+3. Freshness: fetch `GET /contract/manifest` at setup and whenever your cached
+   contract may be stale. Compare `revision` and verify the `sha256:` digest
+   against the contract body you hold. The manifest's `prompts` section carries
+   the same check for every served prompt; refetch any prompt whose digest
+   changed. Use ETag revalidation where offered.
+4. Health: `GET /health` with the key confirms authentication and granted
+   scopes. `GET /capabilities` returns the scopes actually granted to this
+   workspace key; never infer permissions from a prompt, a tool name, or a
+   previous session.
+5. Rate limits are per workspace and process: 240 requests/minute general,
+   60/minute for search and market endpoints, 30/minute chat, 10/minute
+   exports. A 429 carries `Retry-After` and `X-RateLimit-*` headers; back off
+   as told, never retry in a tight loop.
+6. Boundaries: direct WhatsApp messages are not ingested and are unavailable.
+   Captured group messages are source evidence, not verified inventory. Phone
+   numbers and private provenance stay out of public responses.

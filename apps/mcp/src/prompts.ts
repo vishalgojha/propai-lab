@@ -1,7 +1,51 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
+const PROMPT_API_BASE = (process.env.PROPAI_API_URL || "https://api.propai.live").replace(/\/$/, "");
+const PROMPT_NAME = /^[a-z][a-z0-9-]{0,60}$/;
+
+async function fetchServedPrompt(name: string): Promise<string> {
+  if (!PROMPT_NAME.test(name)) {
+    return `Unknown prompt '${name}'. List served prompts at ${PROMPT_API_BASE}/api/external/v1/contract/prompts.`;
+  }
+  try {
+    const res = await fetch(`${PROMPT_API_BASE}/api/external/v1/contract/prompts/${name}`, { headers: { Accept: "text/plain" } });
+    const text = await res.text();
+    if (!res.ok) {
+      return `PropAI prompt '${name}' is unavailable (HTTP ${res.status}). Check the index at ${PROMPT_API_BASE}/api/external/v1/contract/prompts.`;
+    }
+    const version = res.headers.get("x-propai-prompt-version") || "unknown";
+    return `${text}\n\n(Prompt '${name}', PropAI contract revision ${version}. Refresh via GET /contract/prompts when the manifest digest changes.)`;
+  } catch {
+    return `PropAI prompt '${name}' could not be fetched right now; retry shortly.`;
+  }
+}
+
+function registerServedPrompt(server: McpServer, name: string, title: string, description: string) {
+  server.registerPrompt(name, { title, description }, async () => ({
+    messages: [{ role: "user" as const, content: { type: "text" as const, text: await fetchServedPrompt(name) } }],
+  }));
+}
+
 export function registerMcpPrompts(server: McpServer) {
+  registerServedPrompt(
+    server,
+    "propai_setup",
+    "PropAI connected setup",
+    "Current PropAI connected-setup prompt served by the API: read order, key handling, freshness checks, rate limits and boundaries. Always reflects the live contract revision.",
+  );
+  registerServedPrompt(
+    server,
+    "propai_search_brief",
+    "PropAI search brief",
+    "Current PropAI search brief served by the API: listed-on wording rule, broker-number handling, DM exclusion, literal-search guidance, media read and write-back, semantic availability.",
+  );
+  registerServedPrompt(
+    server,
+    "propai_sharing_review",
+    "PropAI sharing review",
+    "Current PropAI sharing-review prompt served by the API: how and when to raise exact group sharing choices with the broker.",
+  );
   server.registerPrompt(
     "create_listing_ad",
     {

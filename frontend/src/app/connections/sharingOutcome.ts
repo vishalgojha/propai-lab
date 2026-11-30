@@ -56,6 +56,7 @@ export function buildSharingOutcomeMessage(input: SharingOutcomeInput): string {
   } else if (confirmedJids.length > 0) {
     parts.push("Every selected group is now shared.");
   }
+  parts.push("Review or change sharing anytime in the sharing controls on this page.");
   return parts.join(" ");
 }
 

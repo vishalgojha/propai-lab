@@ -136,11 +136,15 @@ Read endpoints:
 | `GET /followups` | List private follow-ups | None |
 | `GET /messages/search` | Search captured WhatsApp source messages | `q`, `scope`, `since`, `until`, `limit`, `offset` |
 | `GET /messages/{raw_message_id}` | Fetch one full source message, including a transient `media` block | `raw_message_id` from search results |
+| `GET /messages/{raw_message_id}/conversation` | Legacy route; private-message context is retired and it always returns 403 | None |
 | `GET /messages/{raw_message_id}/media` | Mint a 5-minute signed URL for the message's transient media (images/documents only; 410 once deleted or expired) | None |
 | `POST /messages/{raw_message_id}/media-text` | Save extracted media text; deletes the stored media immediately | body `text`, optional `by` |
 | `POST /messages/{raw_message_id}/whatsapp-link` | Build a one-tap WhatsApp link: the poster's original message, then the supplied reply, prefilled. Sends nothing | body `reply` (max 1500 chars) |
 | `GET /connection-status` | Owner UI: bound assistant connection's effective capabilities | owner app session |
 | `GET /trial-status` | Read the workspace's exact free-period state and remaining days | None |
+
+| `GET /contract/prompts` | Public index of served versioned agent prompts (name, version, digest, URL) | None |
+| `GET /contract/prompts/{name}` | Public prompt text with `ETag`, `X-PropAI-Prompt-Version` and `X-PropAI-Prompt-Digest` | None |
 
 `GET /connection-status` binds to the latest decided connect session's key,
 never an aggregate of every key on the workspace. `connection` is null when no
@@ -204,7 +208,7 @@ Optional private CRM writes (only for a key with the matching write scope):
 | `POST /standing-searches` | Create a private standing search | `standing_searches:write`; requires `confirmed:true` |
 | `POST /followups` | Create a private follow-up record | `followups:write`; never sends a message |
 | `POST /posts` | Save one pasted post (`confirmed: true`). Private by default; `share: "brokers"` shares it with other PropAI brokers. No extraction | `raw_messages:submit` |
-| `PUT /posts/{id}/share` | Share or unshare one submitted post (`shared`, `confirmed: true`) | `raw_messages:submit` |
+| `PUT /posts/{post_id}/share` | Share or unshare one submitted post (`shared`, `confirmed: true`) | `raw_messages:submit` |
 | `GET /posts` | List this workspace's own submitted posts, with private or shared state; optional `q` | `raw_messages:read` |
 
 Sharing a submitted post needs the shared-search feature (`BROKER_PROPERTY_CROSS_SEARCH_ENABLED`) on the service handling the request, on both REST and MCP; while it is off, sharing is refused before anything is saved and ending a share always works. Shared submitted posts show hidden numbers in search and offer no contact route: the poster gave no contact consent, and `POST /market/contact` refuses them.
@@ -267,6 +271,16 @@ X-API-Key: <value retrieved from PROPAI_API_KEY>
 
 Search returns at most 100 rows per page. Use `next_offset` to fetch the next
 page. The response's `scope` identifies which chat category was searched.
+
+## Rate limits
+
+Requests are throttled per workspace and per API process with a sliding
+60-second window: 240 requests/minute general, 60/minute for search and
+market paths, 30/minute chat, 10/minute exports. Responses carry
+`X-RateLimit-Limit` and `X-RateLimit-Remaining`; a 429 carries `Retry-After`.
+Back off for the told duration; never retry in a tight loop. Because the
+window is per process, the effective ceiling can be higher across multiple
+API instances, but clients must plan for the documented per-process numbers.
 
 ## Answering a broker requirement from group messages
 

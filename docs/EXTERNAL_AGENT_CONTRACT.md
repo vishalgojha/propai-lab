@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-11-29.2`
+Contract revision: `2026-12-01.1`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -112,6 +112,35 @@ requirement exists elsewhere.
 evidence; `list_saved_requirements` recalls requirements the broker's assistant
 saved into the workspace CRM with `create_requirement`. Saved CRM records stay
 workspace-private and never appear in market reads.
+
+## Versioned agent prompts
+
+Ready-made prompts are served from the API so a connected agent picks up
+current behavior automatically instead of relying on a hand-written setup
+prompt that drifts:
+
+| Endpoint | Meaning |
+| --- | --- |
+| `GET /contract/prompts` | Public index: every prompt's name, version, `sha256:` digest and URL |
+| `GET /contract/prompts/{name}` | Public prompt text with `ETag`, `X-PropAI-Prompt-Version` and `X-PropAI-Prompt-Digest` headers |
+
+Prompt versions ride the contract revision, and the manifest's `prompts`
+section carries the same per-prompt digests, so the existing one-shot
+manifest freshness check covers prompts too: refetch any prompt whose digest
+changed. Current prompts: `setup` (connected setup and freshness checks),
+`search-brief` (listed-on wording, broker-number handling, DM exclusion,
+media read and write-back, semantic availability) and `sharing-review`
+(the group sharing-choice conversation). MCP clients can read the same
+prompts as native MCP prompts.
+
+## MCP surface differences
+
+The contract is shared, but the MCP tool surface is not identical to REST.
+Transient media read and write-back (`get_group_message_media`,
+`save_group_message_media_text`) is REST-only; MCP clients have no media
+tools. MCP adds `raw_message_semantic_search` as an optional second pass when
+semantic indexing is active; REST message search is literal substring only.
+Verify a tool's actual scope before claiming parity.
 
 Raw message search is group-only, limited to a maximum 90-day window and 100
 rows per page. Use the returned cursor/offset; never fabricate a second page.
