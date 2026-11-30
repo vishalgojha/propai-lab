@@ -168,7 +168,7 @@ class MediaRetentionRunner:
 
     def _run_cycle(self) -> None:
         from datetime import datetime, timedelta, timezone
-        storage = get_app_storage()
+        storage = _media_runner_storage()
         client = storage.client
         bucket = client.storage.from_("whatsapp-media")
         now = datetime.now(timezone.utc)
@@ -242,6 +242,24 @@ class MediaRetentionRunner:
                         logger.warning("media backstop delete failed: %s", exc)
         if removed:
             logger.info("media retention backstop: %d leftover objects deleted", removed)
+
+
+def _media_runner_storage():
+    """Storage for the media sweeper.
+
+    Inside the API process reuse the initialized FastAPI storage; in the
+    dedicated extraction worker there is no app module, so build a direct
+    Supabase client from the environment instead.
+    """
+    try:
+        return get_app_storage()
+    except RuntimeError:
+        from storage.supabase import SupabaseStorage
+        url = os.getenv("SUPABASE_URL", "")
+        key = os.getenv("SUPABASE_SERVICE_KEY", "")
+        if not url or not key:
+            raise
+        return SupabaseStorage(url, key)
 
 
 _media_retention_runner = MediaRetentionRunner()
