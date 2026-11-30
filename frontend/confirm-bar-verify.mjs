@@ -81,6 +81,8 @@ if (SHARE) {
   if (off) {
     const offInfo = await off.evaluate(b => ({ inClosedDetails: !!(b.closest('details') && !b.closest('details').open), visible: b.offsetParent !== null && b.getClientRects().length > 0, text: b.textContent.trim() }));
     console.log("turnOff", JSON.stringify(offInfo), !offInfo.inClosedDetails && offInfo.visible ? "OK" : "FAIL");
+    const cs = await off.evaluate(b => { const c = getComputedStyle(b); return {cls: b.className, borderTop: c.borderTop, bg: c.backgroundColor, pad: c.padding, radius: c.borderRadius, fs: c.fontSize}; });
+    console.log("turnOffStyle", JSON.stringify(cs));
     await off.evaluate(b => b.scrollIntoView({block:"center"})); await page.screenshot({ path: "/tmp/cb-turnoff.png" });
     await off.click(); await new Promise(r=>setTimeout(r,1200));
     const revoke = writes.find(w => w.includes("capture-consent/revoke"));
@@ -92,6 +94,8 @@ if (SHARE) {
     if (!on) { console.log("turnOn", "MISSING FAIL"); } else {
       const onInfo = await on.evaluate(b => ({ inClosedDetails: !!(b.closest('details') && !b.closest('details').open), visible: b.offsetParent !== null && b.getClientRects().length > 0 }));
       console.log("turnOn", JSON.stringify(onInfo), !onInfo.inClosedDetails && onInfo.visible ? "OK" : "FAIL");
+      const cs2 = await on.evaluate(b => { const c = getComputedStyle(b); return {borderTop: c.borderTop, bg: c.backgroundColor}; });
+      console.log("turnOnStyle", JSON.stringify(cs2));
       const writesBefore = writes.length;
       await on.click(); await new Promise(r=>setTimeout(r,800));
       const dlg2 = await page.evaluate(() => { const d = document.querySelector('[aria-labelledby=confirm-selection-title]'); return d ? d.innerText.replace(/\s+/g,' ').slice(0,80) : null; });

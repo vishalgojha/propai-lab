@@ -1820,12 +1820,12 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
               {savingPaused ? "OFF until you confirm your groups" : data?.capture_consent_active ? "On" : "Not confirmed yet"}
             </span>
             {data?.capture_consent_active && !savingPaused && (
-              <button type="button" data-testid="turn-saving-off" onClick={() => void handleRevokeCaptureConsent()} disabled={revokingConsent} className="shrink-0 rounded border border-white/15 px-2 py-1 text-[10px] font-semibold text-zinc-300 hover:bg-white/5 disabled:opacity-40">
+              <button type="button" data-testid="turn-saving-off" onClick={() => void handleRevokeCaptureConsent()} disabled={revokingConsent} className="capture-toggle shrink-0 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-zinc-200 disabled:opacity-40">
                 {revokingConsent ? "Turning off..." : "Turn off"}
               </button>
             )}
             {savingPaused && (
-              <button type="button" data-testid="turn-saving-on" onClick={requestSelectionConfirmation} disabled={savingSelection || activeControl !== null} className="shrink-0 rounded border border-emerald-400/40 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40">
+              <button type="button" data-testid="turn-saving-on" onClick={requestSelectionConfirmation} disabled={savingSelection || activeControl !== null} className="capture-toggle-on shrink-0 inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-emerald-200 disabled:opacity-40">
                 {savingSelection ? "Saving..." : "Turn on"}
               </button>
             )}
