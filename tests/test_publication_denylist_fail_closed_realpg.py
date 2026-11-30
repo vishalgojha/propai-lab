@@ -2,15 +2,21 @@
 
 public_market_publication_denylist holds the 414 raw messages from the
 2026-11-13 pilot overshoot, blocked from public listings with owner approval
-on 2026-11-17. The Nov 12 visibility trigger and sync function predate the
-denylist: once an allowlist row exists they can flip a denylisted message's
-typed rows to shared_market on insert, update of raw_message_id, or
-re-extraction. Migration 20261130120000 makes every publication path
-denylist-aware and fail-closed.
+on 2026-11-17.
 
-These tests first pin the leak on the pre-migration functions (so the
-regression is real), then apply the migration and pin the closed behavior on
-insert, update, re-extract, manual sync, and the anonymous gate itself.
+Production (verified live 2026-11-30 via pg_get_functiondef) already carries
+the denylist guard in all three publication-path functions, but no repo
+migration records that guard: a fresh replay of the repo migrations
+(20261112120000, 20261113110000) installs versions WITHOUT it. The draft at
+migrations_draft/20261130120000_publication_denylist_fail_closed.sql records
+the production definitions so the guard cannot be silently lost; it changes
+no production semantics (two payload paths plus group_name matching, no
+nested {data,key,remoteJid} path).
+
+These tests first pin that a fresh repo-migration replay leaks (denylisted
+rows publish), then apply the draft and pin the closed production behavior on
+insert, update, re-extract, manual sync, and the anonymous gate itself, and
+pin that nested-only payloads remain unmatched exactly as in production.
 """
 import uuid
 from pathlib import Path
@@ -20,7 +26,7 @@ import pytest
 from psycopg2 import sql
 
 TABLES = [a + '_' + b + '_' + d for a in ('residential', 'commercial') for b in ('sale', 'rent') for d in ('listings', 'requirements')]
-NEW_MIGRATION = 'supabase/migrations/20261130120000_publication_denylist_fail_closed.sql'
+DRAFT_MIGRATION = 'migrations_draft/20261130120000_publication_denylist_fail_closed.sql'
 
 
 def _fn(migration, name):
@@ -31,9 +37,10 @@ def _fn(migration, name):
     return text[start:end]
 
 
-OLD_GATE = _fn('supabase/migrations/20261129143000_fix_public_group_source_payload_path.sql', 'raw_message_has_public_group_source')
-OLD_TRIGGER = _fn('supabase/migrations/20261112120000_group_public_market_boundary.sql', 'apply_raw_market_visibility')
-OLD_SYNC = _fn('supabase/migrations/20261112120000_group_public_market_boundary.sql', 'sync_group_market_visibility')
+# Repo migration versions: what a fresh replay installs (no denylist guard).
+REPO_GATE = _fn('supabase/migrations/20261113110000_instinct_connection_publication_gate.sql', 'raw_message_has_public_group_source')
+REPO_TRIGGER = _fn('supabase/migrations/20261112120000_group_public_market_boundary.sql', 'apply_raw_market_visibility')
+REPO_SYNC = _fn('supabase/migrations/20261112120000_group_public_market_boundary.sql', 'sync_group_market_visibility')
 
 
 @pytest.fixture(scope='module')
@@ -59,10 +66,10 @@ def db():
         ''')
         for tb in TABLES:
             q.execute(sql.SQL('create table {}(id bigserial primary key, tenant_id uuid, raw_message_id bigint, visibility text, source_scope text)').format(sql.Identifier(tb)))
-        # Pre-migration (production) functions and the Nov 12 triggers.
-        q.execute(OLD_GATE)
-        q.execute(OLD_TRIGGER)
-        q.execute(OLD_SYNC)
+        # Fresh repo-migration replay state (no denylist guard) + triggers.
+        q.execute(REPO_GATE)
+        q.execute(REPO_TRIGGER)
+        q.execute(REPO_SYNC)
         for tb in TABLES:
             q.execute(sql.SQL('create trigger {0} before insert or update of raw_message_id on public.{1} for each row execute function public.apply_raw_market_visibility()').format(sql.Identifier('trg_' + tb + '_market_visibility'), sql.Identifier(tb)))
     yield c
@@ -84,10 +91,13 @@ def seed(db):
         # Group 1: property, publishable. Group 2: flag off (unclear/non-property shape).
         q.execute("insert into organization_group_connections(organization_id,whatsapp_connection_id,group_jid,group_name,is_active,opted_out,public_market_source) values(%s,226,'1@g.us','ZZ-QA Prop',true,false,true)", (a,))
         q.execute("insert into organization_group_connections(organization_id,whatsapp_connection_id,group_jid,group_name,is_active,opted_out,public_market_source) values(%s,226,'2@g.us','ZZ-QA Other',true,false,false)", (a,))
-        # 101: normal message (new ingestor payload path). 102: denylisted (legacy path, same group).
-        q.execute("insert into raw_messages values(101,%s,'ZZ-QA Prop',true,'{\"data\":{\"key\":{\"remoteJid\":\"1@g.us\"}}}')", (a,))
+        # 101: normal message (legacy payload path). 102: denylisted (same group).
+        # 103: flagless group. 104: nested-only payload path with a group_name
+        # that matches nothing (production semantics must NOT match it).
+        q.execute("insert into raw_messages values(101,%s,'ZZ-QA Prop',true,'{\"key\":{\"remoteJid\":\"1@g.us\"}}')", (a,))
         q.execute("insert into raw_messages values(102,%s,'ZZ-QA Prop',true,'{\"key\":{\"remoteJid\":\"1@g.us\"}}')", (a,))
-        q.execute("insert into raw_messages values(103,%s,'ZZ-QA Other',true,'{\"data\":{\"key\":{\"remoteJid\":\"2@g.us\"}}}')", (a,))
+        q.execute("insert into raw_messages values(103,%s,'ZZ-QA Other',true,'{\"key\":{\"remoteJid\":\"2@g.us\"}}')", (a,))
+        q.execute("insert into raw_messages values(104,%s,'ZZ-QA Nomatch',true,'{\"data\":{\"key\":{\"remoteJid\":\"1@g.us\"}}}')", (a,))
         q.execute('insert into public_market_publication_denylist values(102)')
         q.execute('insert into public_market_publication_allowlist values(%s,226,true)', (a,))
     return db, a
@@ -106,14 +116,15 @@ def insert(seed, msg_id, tb='residential_rent_listings'):
         q.execute(sql.SQL('insert into {}(tenant_id,raw_message_id) values(%s,%s)').format(sql.Identifier(tb)), (a, msg_id))
 
 
-def test_premigration_trigger_leaks_denylisted(seed):
-    """Pin the bug: before the fix, a denylisted message in a publishable
-    group is marked shared_market on insert."""
+def test_repo_replay_trigger_leaks_denylisted(seed):
+    """A fresh replay of the repo migrations installs a trigger with no
+    denylist guard: a denylisted message in a publishable group is marked
+    shared_market on insert."""
     insert(seed, 102)
     assert vis(seed, 102) == [('shared_market', 'whatsapp_group_public')]
 
 
-def test_premigration_sync_leaks_denylisted(seed):
+def test_repo_replay_sync_leaks_denylisted(seed):
     c, a = seed
     insert(seed, 102)
     with c.cursor() as q:
@@ -122,21 +133,21 @@ def test_premigration_sync_leaks_denylisted(seed):
     assert vis(seed, 102) == [('shared_market', 'whatsapp_group_public')]
 
 
-def test_gate_function_admits_denylisted_premigration(seed):
+def test_repo_replay_gate_admits_denylisted(seed):
     c, _ = seed
     with c.cursor() as q:
         q.execute('select raw_message_has_public_group_source(102)')
         assert q.fetchone()[0] is True
 
 
-def apply_migration(db):
+def apply_draft(db):
     with db.cursor() as q:
-        q.execute(Path(NEW_MIGRATION).read_text())
+        q.execute(Path(DRAFT_MIGRATION).read_text())
 
 
-def test_migration_closes_insert_update_reextract(seed):
+def test_draft_closes_insert_update_reextract(seed):
     c, a = seed
-    apply_migration(c)
+    apply_draft(c)
     # Existing shared row for the denylisted message closes on the next
     # raw_message_id write (re-extract shape).
     insert(seed, 102)
@@ -159,17 +170,17 @@ def test_migration_closes_insert_update_reextract(seed):
     assert ('shared_market', 'whatsapp_group_public') in vis(seed, 101)
 
 
-def test_migration_gate_excludes_denylisted(seed):
+def test_draft_gate_excludes_denylisted(seed):
     c, _ = seed
-    apply_migration(c)
+    apply_draft(c)
     with c.cursor() as q:
         q.execute('select raw_message_has_public_group_source(102), raw_message_has_public_group_source(101)')
         assert q.fetchone() == (False, True)
 
 
-def test_migration_sync_skips_denylisted_and_other_groups_untouched(seed):
+def test_draft_sync_skips_denylisted_and_other_groups_untouched(seed):
     c, a = seed
-    apply_migration(c)
+    apply_draft(c)
     insert(seed, 101)
     insert(seed, 102)
     insert(seed, 103)
@@ -181,9 +192,22 @@ def test_migration_sync_skips_denylisted_and_other_groups_untouched(seed):
     assert vis(seed, 103) == [('workspace_private', 'whatsapp_private')]
 
 
+def test_nested_payload_path_stays_unmatched(seed):
+    """Production matching uses only the two flat payload paths plus
+    group_name. A message whose group is reachable only through the nested
+    {data,key,remoteJid} path must remain unpublished, exactly as before."""
+    c, _ = seed
+    apply_draft(c)
+    with c.cursor() as q:
+        q.execute('select raw_message_has_public_group_source(104)')
+        assert q.fetchone()[0] is False
+    insert(seed, 104)
+    assert vis(seed, 104) == [('workspace_private', 'whatsapp_private')]
+
+
 def test_allowlist_still_authoritative(seed):
     c, a = seed
-    apply_migration(c)
+    apply_draft(c)
     with c.cursor() as q:
         q.execute('update public_market_publication_allowlist set enabled=false')
     insert(seed, 101)
@@ -192,7 +216,7 @@ def test_allowlist_still_authoritative(seed):
 
 def test_null_raw_message_id_untouched(seed):
     c, a = seed
-    apply_migration(c)
+    apply_draft(c)
     with c.cursor() as q:
         q.execute("insert into residential_rent_listings(tenant_id,raw_message_id,visibility,source_scope) values(%s,null,'team','manual')", (a,))
         q.execute('select visibility, source_scope from residential_rent_listings where tenant_id=%s', (a,))
@@ -201,6 +225,6 @@ def test_null_raw_message_id_untouched(seed):
 
 def test_flagless_group_never_publishes(seed):
     c, a = seed
-    apply_migration(c)
+    apply_draft(c)
     insert(seed, 103)
     assert vis(seed, 103) == [('workspace_private', 'whatsapp_private')]
