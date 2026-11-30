@@ -87,6 +87,25 @@ if (SHARE) {
     console.log("revokeWrite", revoke ? "OK " + revoke : "FAIL");
     const afterOff = await msgText();
     console.log("savingOffMsg", /Saving is off/.test(afterOff) ? "OK" : "FAIL");
+    // Full reversal: after off, a visible Turn on must route through the informed confirm dialog.
+    const on = await page.$('[data-testid=turn-saving-on]');
+    if (!on) { console.log("turnOn", "MISSING FAIL"); } else {
+      const onInfo = await on.evaluate(b => ({ inClosedDetails: !!(b.closest('details') && !b.closest('details').open), visible: b.offsetParent !== null && b.getClientRects().length > 0 }));
+      console.log("turnOn", JSON.stringify(onInfo), !onInfo.inClosedDetails && onInfo.visible ? "OK" : "FAIL");
+      const writesBefore = writes.length;
+      await on.click(); await new Promise(r=>setTimeout(r,800));
+      const dlg2 = await page.evaluate(() => { const d = document.querySelector('[aria-labelledby=confirm-selection-title]'); return d ? d.innerText.replace(/\s+/g,' ').slice(0,80) : null; });
+      console.log("turnOnDialog", dlg2 ? "OK " + dlg2 : "FAIL");
+      console.log("noWriteBeforeConsent", writes.length === writesBefore ? "OK" : "FAIL");
+      const allowBtn2 = (await page.evaluateHandle(() => Array.from(document.querySelectorAll('button')).find(b => /^Allow saving for /.test(b.textContent.trim())))).asElement();
+      if (allowBtn2) await allowBtn2.click();
+      await new Promise(r=>setTimeout(r,4000));
+      const reselect = writes.find(w => w.includes("/onboarding/groups/select") && w.includes('"capture_consent_confirmed":true'));
+      console.log("reselectWrite", reselect ? "OK" : "FAIL");
+      const t3 = await msgText();
+      console.log("backOn", /Saving group messages: On/.test(t3) ? "OK" : "FAIL");
+      await page.screenshot({ path: "/tmp/cb-backon.png" });
+    }
   } else { console.log("turnOff", "MISSING FAIL"); }
   await browser.close(); process.exit(0);
 }

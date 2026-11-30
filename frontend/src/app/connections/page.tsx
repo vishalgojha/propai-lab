@@ -1824,6 +1824,11 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
                 {revokingConsent ? "Turning off..." : "Turn off"}
               </button>
             )}
+            {savingPaused && (
+              <button type="button" data-testid="turn-saving-on" onClick={requestSelectionConfirmation} disabled={savingSelection || activeControl !== null} className="shrink-0 rounded border border-emerald-400/40 px-2 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40">
+                {savingSelection ? "Saving..." : "Turn on"}
+              </button>
+            )}
           </div>
         </div>
       )}
