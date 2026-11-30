@@ -187,7 +187,9 @@ client, but they never grant access or override a failed authorization check.
 
 ## Property-result presentation and optional contacts
 
-Present one entry per evidence-supported flat, with each source-specific broker offer, quote and last-advertised date underneath. Building-level similarity alone is not flat identity; mark uncertain duplicates. Always offer Excel after results, creating it only when requested.
+Present one entry per evidence-supported flat, with each source-specific broker offer, quote and last listed date underneath. Building-level similarity alone is not flat identity; mark uncertain duplicates. Always offer Excel after results, creating it only when requested.
+
+Wording rule (user, 30 Nov 2026): never use the word "advertised" in answers or guides. Brokers do not say it. Write "Listed on <date>" using the latest post date, plus "first seen <date>" when reposted, and say availability is not confirmed, e.g. "Listed on 30 Nov, availability not confirmed."
 
 Automatic labelled in-post contacts are permitted only for results carrying a current separate source-owner contact-disclosure grant. Existing source grants are never widened. Legacy sources retain their selected-option interest/label flow. Keep contacts private to the requesting broker's property work; requested private shortlist Excel is allowed, public/client-facing disclosure and contact harvesting are not. Ownership remains unverified.
 

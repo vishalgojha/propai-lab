@@ -45,7 +45,8 @@ searching group messages or presenting a search as complete. Inspect each
 - Check the broker's own connected group sources. Direct messages are not ingested or available to external agents. Say which group sources you did not search.
 - Brokers often repost the same flat several times a day, in groups and across brokers. Treat one flat as one property with several offers, and keep the offers visible when quotes differ. Raw counts overstate supply.
 - Never prefer, select or filter out brokers. Match by property fit (area, BHK, budget), then by recency and how clear the details are; there is no favored-broker list. Keep every grounded offer for the same flat visible with its broker, phone number and quote. If two posts might be the same flat but you cannot confirm it, label the linkage as unconfirmed instead of merging or dropping one.
-- Separate last advertised from confirmed available. A repost shows a broker re-sent it, not that the flat is free.
+- Separate last listed date from confirmed available. A repost shows a broker re-sent it, not that the flat is free.
+- Wording rule (user, 30 Nov 2026): never use the word "advertised" in answers or guides. Brokers do not say it. Write "Listed on <date>" using the latest post date, plus "first seen <date>" when reposted, and say availability is not confirmed, e.g. "Listed on 30 Nov, availability not confirmed."
 - Media-only posts, such as photos with no caption, may be missed by plain text search, depending on what the source supports (for example captions or image text extraction). Say so when a search looks thin.
 
 ## How to judge a match
@@ -98,7 +99,7 @@ Field names and exact meanings can differ between data sources. When a connected
 
 ## Search-result presentation
 
-Return each evidence-supported flat as an individual entry, with all evidenced broker offers underneath. Keep the source-specific quoted rent, furnishing, restrictions and last-advertised date attached to each offer. A shared building name does not prove the same flat; keep different flats separate and mark uncertain duplicates. Never invent broker identity or verified availability.
+Return each evidence-supported flat as an individual entry, with all evidenced broker offers underneath. Keep the source-specific quoted rent, furnishing, restrictions and last listed date attached to each offer. A shared building name does not prove the same flat; keep different flats separate and mark uncertain duplicates. Never invent broker identity or verified availability.
 
 Contacts may accompany a private property result only when that result's current source policy permits it. New opt-in sources return labelled in-post numbers together; preserve every label and ownership uncertainty, without picking a random primary contact. Legacy sources retain their existing option-interest/contact-choice limits. Do not publish broker contacts in public or client-facing material. A broker-requested private property-shortlist Excel may include contacts that were lawfully returned for those specific offers; it is not permission to harvest or export a general contact directory.
 
@@ -106,7 +107,7 @@ After delivering results, always offer: "Would you like this in Excel too?" Do n
 
 Source-post contact scope: each API option is a whole original message, not a parsed flat. `contact_scope=source_post` and per-contact `association=unverified` preserve that boundary. A digest may contain several flats and unrelated numbers. Show ambiguous numbers once in a separate "Source-post contacts" section with their original redacted context. Put a broker under an individual flat only when the post explicitly links them; state that this is a source claim, not verified ownership. Never copy all post numbers under each matched flat. Excel must preserve the same distinction. Nearby labels alone are not a semantic association.
 
-Use "Also listed with X, Y and Z" under a flat only when source evidence supports the same individual unit. Keep each broker claim, returned phone, quote and advertised date attached to that specific source offer. Unknown identity stays unknown. Uncertain same-unit matches and unlinked source-post contacts stay separately labelled. Always ask whether the requesting broker needs Excel; create it only on request.
+Use "Also listed with X, Y and Z" under a flat only when source evidence supports the same individual unit. Keep each broker claim, returned phone, quote and listed date attached to that specific source offer. Unknown identity stays unknown. Uncertain same-unit matches and unlinked source-post contacts stay separately labelled. Always ask whether the requesting broker needs Excel; create it only on request.
 
 ## Building knowledge: Bandra East and BKC
 
