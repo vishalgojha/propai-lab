@@ -1,15 +1,24 @@
-// Regression check for the visible Confirm bar on /whatsapp?tab=groups (fixture data only, API fully intercepted).
+// Regression check for the visible Confirm bar + property-sharing flow on /whatsapp?tab=groups (fixture data only, API fully intercepted).
 // Run: NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=dummy npx next dev -p 3100 & node confirm-bar-verify.mjs
+// Modes:
+//   (default)   UNCONFIRMED: checked-but-unconfirmed bar renders outside the collapsed details; dialog opens; no writes before consent.
+//   SHARE=1     persisted selection with unshared property groups: share bar renders stacked at 390px; click PUTs property jids only.
+//   RACE=1      sharing state GET is delayed past the confirm click: sharing PUT must still fire after the awaited fresh load.
+//   FAILPUT=1   sharing PUT fails: page must NOT read as shared; honest message + retry notice instead (with SHARE or RACE).
+//   CAP=n       cap overflow keeps the confirm button disabled.
 import puppeteer from "puppeteer-core";
 const APP = "http://localhost:3100";
 const CAP = Number(process.env.CAP || 0) || null;
+const SHARE = !!process.env.SHARE;
+const RACE = !!process.env.RACE;
+const FAILPUT = !!process.env.FAILPUT;
 const access = { authenticated: true, whatsapp_connected: true, market_groups_confirmed: false, trial_active: true, paid_active: false, market_unlocked: false, trial_state: "active", trial_started_at: null, trial_ends_at: null, trial_first_search: null };
 const phone = { id: 7, organization_id: "o1", phone_number: "+910000000000", instance_name: "zz-qa", broker_id: "b1", is_active: true, self_chat_enabled: false, extraction_status: "stopped", connected_at: "2026-11-29T00:00:00Z", created_at: "2026-11-29T00:00:00Z", connected: true, live_status_available: true, connection_state: "open", phone_number_live: "+910000000000", display_name: "ZZ-QA", connected_since: "2026-11-29T00:00:00Z", last_message_at: "2026-11-30T00:00:00Z", qr_available: false };
 const groups = ["ZZ-QA Group A","ZZ-QA Group B","ZZ-QA Group C"].map((n,i)=>({ group_jid: `zz${i}@g.us`, group_name: n, participants: 20, last_message_at: "2026-11-30T00:00:00Z", connected: false, membership_status: "present", opted_out: false, selectable: true }));
-const SHARE = !!process.env.SHARE;
 const classes = ["property","unclear","non_property"];
-groups.forEach((g,i)=>{ if (SHARE) g.connected = true; });
+groups.forEach((g)=>{ if (SHARE) g.connected = true; });
 const gstate = { tier: "free", cap: CAP, opted_out_count: 0, selected_count: 0, remaining: CAP, overridden: false, soft_warning_at_cap: false, groups, extraction_status: "stopped", capture_consent_active: SHARE, ...(SHARE ? { selected_count: 3, selection_confirmation: { complete: true, request_id: "r1", selected_group_jids: groups.map(g=>g.group_jid) } } : {}) };
+const rawSources = { groups: groups.map((g,i)=>({ group_jid: g.group_jid, group_name: g.group_name, share_class: classes[i] })), active_sources: [], revoked_sources: [], consent_version: "v1", consent_text: "fixture consent" };
 const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: "new", args: ["--no-sandbox","--disable-dev-shm-usage","--hide-scrollbars"] });
 const page = await browser.newPage();
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -26,13 +35,24 @@ page.on("request", (req) => {
   if (url.includes("/phone-directory")) return reply({ entries: [], cap: 3, used: 0 });
   if (url.includes("/api/phones/") ) return reply(phone);
   if (url.includes("/api/phones")) return reply({ phones: [phone] });
+  if (url.includes("/api/onboarding/groups/capture-consent/revoke")) return reply({ ok: true, capture_consent_active: false });
+  if (url.includes("/api/onboarding/groups/select")) {
+    let body = {}; try { body = JSON.parse(req.postData() || "{}"); } catch {}
+    const jids = body.group_jids || [];
+    return reply({ ok: true, selected_group_jids: jids, selected_count: jids.length, selection_confirmation: { complete: true, request_id: body.request_id || "r1", selected_group_jids: jids } });
+  }
   if (url.includes("/api/onboarding/groups")) return reply(gstate);
   if (url.includes("/api/org")) return reply({ org: { id:"o1", name:"Fixture Org" }, id:"o1", name:"Fixture Org" });
-  if (url.includes("/raw-sources")) { if (m === "PUT") return reply({ enabled: true, changed: 1 }); return reply({ groups: groups.map((g,i)=>({ group_jid: g.group_jid, group_name: g.group_name, share_class: classes[i] })), active_sources: [], revoked_sources: [], consent_version: "v1", consent_text: "fixture consent" }); }
+  if (url.includes("/raw-sources")) {
+    if (m === "PUT") { if (FAILPUT) return req.respond({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "fixture failure" }) }); return reply({ enabled: true, changed: 1 }); }
+    // RACE: hold the sharing-state read well past the confirm click so the confirm runs while sharing state is still unloaded.
+    if (RACE) { const r = req; return setTimeout(() => r.respond({ status:200, contentType:"application/json", body: JSON.stringify(rawSources) }), 18000); }
+    return reply(rawSources);
+  }
   reply({});
 });
 await page.goto(APP + "/whatsapp?tab=groups", { waitUntil: "domcontentloaded", timeout: 120000 });
-await new Promise(r => setTimeout(r, 12000));
+await new Promise(r => setTimeout(r, RACE ? 6000 : 12000));
 const info = await page.evaluate(() => ({
   checkboxes: Array.from(document.querySelectorAll('input[type=checkbox]')).length,
   hasGroupNames: /ZZ-QA Group A/.test(document.body.innerText),
@@ -40,17 +60,42 @@ const info = await page.evaluate(() => ({
 }));
 console.log("pre", JSON.stringify(info));
 await page.screenshot({ path: "/tmp/cb-0.png", fullPage: true });
+const msgText = () => page.evaluate(() => document.body.innerText.replace(/\s+/g," "));
 if (SHARE) {
   const bar = await page.$('[data-testid=share-property-groups]');
   console.log("shareBar", bar ? (await bar.evaluate(b=>b.innerText.replace(/\s+/g," "))) : null);
-  if (bar) { await bar.evaluate(b=>b.scrollIntoView({block:"center"})); await page.screenshot({ path: "/tmp/cb-share.png" }); await (await bar.$('button')).click(); await new Promise(r=>setTimeout(r,1200)); }
+  if (bar) {
+    const geo = await bar.evaluate(b => { const s = b.querySelector('span').getBoundingClientRect(); const btn = b.querySelector('button').getBoundingClientRect(); const outer = b.getBoundingClientRect(); return { spanBottom: Math.round(s.bottom), buttonTop: Math.round(btn.top), spanWidth: Math.round(s.width), barWidth: Math.round(outer.width), barHeight: Math.round(outer.height) }; });
+    // Stacked at 390px: the button starts at or below the text bottom, and the text spans the bar width.
+    console.log("stacked", JSON.stringify(geo), geo.buttonTop >= geo.spanBottom - 1 && geo.spanWidth > geo.barWidth * 0.8 ? "OK" : "FAIL");
+    await bar.evaluate(b=>b.scrollIntoView({block:"center"})); await page.screenshot({ path: "/tmp/cb-share.png" });
+    await (await bar.$('button')).click(); await new Promise(r=>setTimeout(r,1500));
+    if (FAILPUT) {
+      const t = await msgText();
+      console.log("shareErrorShown", /sharing could not be enabled/i.test(t) && /Retry sharing confirmation/.test(t) ? "OK" : "FAIL");
+      console.log("noFalseSuccess", /Sharing is on for/.test(t) ? "FAIL" : "OK");
+    }
+  }
   console.log("writes", JSON.stringify(writes));
+  const off = await page.$('[data-testid=turn-saving-off]');
+  if (off) {
+    const offInfo = await off.evaluate(b => ({ inClosedDetails: !!(b.closest('details') && !b.closest('details').open), visible: b.offsetParent !== null && b.getClientRects().length > 0, text: b.textContent.trim() }));
+    console.log("turnOff", JSON.stringify(offInfo), !offInfo.inClosedDetails && offInfo.visible ? "OK" : "FAIL");
+    await off.evaluate(b => b.scrollIntoView({block:"center"})); await page.screenshot({ path: "/tmp/cb-turnoff.png" });
+    await off.click(); await new Promise(r=>setTimeout(r,1200));
+    const revoke = writes.find(w => w.includes("capture-consent/revoke"));
+    console.log("revokeWrite", revoke ? "OK " + revoke : "FAIL");
+    const afterOff = await msgText();
+    console.log("savingOffMsg", /Saving is off/.test(afterOff) ? "OK" : "FAIL");
+  } else { console.log("turnOff", "MISSING FAIL"); }
   await browser.close(); process.exit(0);
 }
-const boxes = await page.$$('input[type=checkbox]');
-const pick = Math.min(boxes.length, CAP ? CAP + 1 : 2);
-for (let i = 0; i < pick; i++) { await boxes[i].evaluate(b => b.scrollIntoView()); await boxes[i].click(); }
+const pick = CAP ? CAP + 1 : (RACE ? 1 : 2);
+const clickGroup = async (name) => { const handle = await page.evaluateHandle((n) => { const rows = Array.from(document.querySelectorAll('input[type=checkbox]')); const box = rows.find(b => b.closest('div[class*="rounded"]').textContent.includes(n)); return box || null; }, name); const el = handle.asElement(); if (!el) throw new Error('checkbox not found for ' + name); await el.evaluate(b => b.scrollIntoView()); await el.click(); await new Promise(r => setTimeout(r, 400)); };
+// Fresh workspaces start with the all-eligible draft (all 3 checked). RACE keeps only Group A (property-class): untick B and C.
+if (RACE) { await clickGroup('ZZ-QA Group B'); await clickGroup('ZZ-QA Group C'); } else { for (let i = 0; i < pick; i++) { await clickGroup('ZZ-QA Group ' + 'ABC'[i]); } }
 await new Promise(r => setTimeout(r, 800));
+console.log("checkedRows", JSON.stringify(await page.evaluate(() => Array.from(document.querySelectorAll('input[type=checkbox]')).filter(b => b.checked).map(b => b.closest('label')?.textContent?.trim().slice(0, 40) || '?'))));
 const st = await page.evaluate(() => {
   const bar = document.querySelector('[data-testid=visible-confirm-selection]');
   const btn = bar && bar.querySelector('button');
@@ -66,6 +111,26 @@ if (bar && !CAP) {
   const dlg = await page.evaluate(() => { const d = document.querySelector('[aria-labelledby=confirm-selection-title]'); return d ? d.innerText.replace(/\s+/g,' ').slice(0,200) : null; });
   console.log("dialog", JSON.stringify(dlg));
   await page.screenshot({ path: "/tmp/cb-2.png" });
+  if (RACE) {
+    const allowBtn = await page.evaluateHandle(() => Array.from(document.querySelectorAll('button')).find(b => /^Allow saving for /.test(b.textContent.trim())));
+    const asEl = allowBtn.asElement();
+    if (asEl) await asEl.click();
+    // The awaited fresh sharing-state load takes ~25s under RACE; poll for the PUT.
+    let put = null;
+    for (let i = 0; i < 25 && !put; i++) { await new Promise(r => setTimeout(r, 2000)); put = writes.find(w => w.startsWith("PUT ") && w.includes("/raw-sources")); }
+    // The PUT is logged at request time; the failure path then does a best-effort
+    // refresh (also delayed under RACE) before the honest message + retry render.
+    let t = await msgText();
+    for (let i = 0; i < 15; i++) { if (/Sharing is NOT on yet|Shared|shared with/.test(t) && !/Confirming\.\.\./.test(t)) break; await new Promise(r => setTimeout(r, 2000)); t = await msgText(); }
+    console.log("racePut", put || null);
+    console.log("racePutPropertyOnly", put && put.includes("zz0@g.us") && !put.includes("zz1@g.us") && !put.includes("zz2@g.us") ? "OK" : "FAIL");
+    if (FAILPUT) {
+      console.log("honestFailure", /Sharing is NOT on yet/.test(t) && /Retry sharing confirmation/.test(t) ? "OK" : "FAIL");
+    } else {
+      console.log("sharedOutcome", /[Ss]har/.test(t) ? t.slice(0, 400) : "NO MESSAGE");
+    }
+    await page.screenshot({ path: "/tmp/cb-race.png" });
+  }
 }
 const vis = await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter(b=>/^Confirm \d+ group/.test(b.textContent.trim())).map(b=>({inClosedDetails: !!(b.closest('details') && !b.closest('details').open), visible: b.offsetParent!==null && b.getClientRects().length>0})));
 console.log("confirmButtons", JSON.stringify(vis));
