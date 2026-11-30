@@ -301,7 +301,7 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 
 	mediaCaption := extractMediaCaption(msg)
 	mediaExpiresAt := ""
-	if mediaMap, ok := data["media"].(map[string]interface{}); ok {
+	if mediaMap := mediaPayloadMap(data["media"]); mediaMap != nil {
 		if sp, ok := mediaMap["storage_path"].(string); ok && strings.TrimSpace(sp) != "" {
 			// Transient media: the stored object is deleted on text write-back
 			// or by the hourly retention sweeper once this expires.
@@ -383,6 +383,32 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 		return 0, false, fmt.Errorf("raw_messages insert: %w", err)
 	}
 	return rawID, false, nil
+}
+
+// mediaPayloadMap normalizes a captured media payload: the live path carries
+// the in-memory *inboundMedia (payloadData is built and consumed in the same
+// process), while decoded paths (history sync, webhook replays, tests) carry
+// a map. A bare type assertion to map silently dropped storage_path and the
+// 72h TTL on every live capture, orphaning the uploaded object.
+func mediaPayloadMap(v interface{}) map[string]interface{} {
+	switch m := v.(type) {
+	case map[string]interface{}:
+		return m
+	case *inboundMedia:
+		if m == nil {
+			return nil
+		}
+		return map[string]interface{}{
+			"kind":         m.Kind,
+			"mime_type":    m.MIMEType,
+			"file_name":    m.FileName,
+			"file_length":  m.FileLength,
+			"storage_path": m.StoragePath,
+			"deferred":     m.Deferred,
+			"error":        m.Error,
+		}
+	}
+	return nil
 }
 
 // jsonDocument converts JSON bytes to text before binding them to a jsonb
@@ -575,7 +601,7 @@ func buildAttachments(msg map[string]interface{}, data map[string]interface{}) j
 	if msg == nil {
 		return json.RawMessage("[]")
 	}
-	media, _ := data["media"].(map[string]interface{})
+	media := mediaPayloadMap(data["media"])
 	attachments := map[string]interface{}{
 		"image":    msg["imageMessage"] != nil,
 		"video":    msg["videoMessage"] != nil,
