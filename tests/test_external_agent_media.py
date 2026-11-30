@@ -66,7 +66,9 @@ class Bucket:
 
     def create_signed_url(self, path, expires_in):
         self.client.signed.append((path, expires_in))
-        return {"signedURL": f"/storage/v1/object/sign/whatsapp-media/{path}?token=abc"}
+        # Real storage3 returns the path relative to the storage API root
+        # (no /storage/v1 prefix); the endpoint must add it.
+        return {"signedURL": f"/object/sign/whatsapp-media/{path}?token=abc"}
 
     def remove(self, paths):
         self.client.removed.extend(paths)

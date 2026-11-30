@@ -820,7 +820,16 @@ async def external_raw_message_media(raw_message_id: int, key: dict = Depends(ex
     signed_path = str((signed or {}).get("signedURL") or (signed or {}).get("signedUrl") or "")
     if not signed_path:
         raise HTTPException(503, "Media storage is temporarily unavailable")
-    url = signed_path if signed_path.startswith("http") else f"{storage.client._base_url}{signed_path}"
+    if signed_path.startswith("http"):
+        url = signed_path
+    else:
+        # storage3 returns signedURL relative to the storage API root
+        # ("/object/sign/..."); the public URL needs the /storage/v1 prefix.
+        base = str(getattr(storage.client, "_base_url", "") or "").rstrip("/")
+        if base.endswith("/storage/v1") or signed_path.startswith("/storage/v1"):
+            url = f"{base}{signed_path}"
+        else:
+            url = f"{base}/storage/v1{signed_path}"
     attachment = _raw_message_media_attachment(row)
     return {
         "ok": True,
