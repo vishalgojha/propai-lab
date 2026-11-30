@@ -12,10 +12,78 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 var httpClient = &http.Client{Timeout: 10 * time.Second}
+
+// dbQueryTimeout bounds every message-path database call. A wedged pooled
+// connection must surface as an error, never as a handler goroutine blocked
+// forever (the 2026-12-01 silent-stall: inserts froze for ~1h while the
+// WhatsApp receivers kept logging).
+const dbQueryTimeout = 10 * time.Second
+
+// insertWatchdog detects the silent-stall mode: WhatsApp events keep arriving
+// but raw_messages inserts stop completing. It only observes the insert path,
+// so quiet periods (no events, no inserts) never alert.
+type insertWatchdog struct {
+	attempts  atomic.Int64
+	successes atomic.Int64
+	inFlight  atomic.Int64
+	lastStart atomic.Int64 // unix-nano of the most recent insert begin
+	lastAlert atomic.Int64 // unix-nano of the last emitted alert
+}
+
+var inserts = &insertWatchdog{}
+
+func (w *insertWatchdog) begin() {
+	w.attempts.Add(1)
+	w.inFlight.Add(1)
+	w.lastStart.Store(time.Now().UnixNano())
+}
+
+func (w *insertWatchdog) end(ok bool) {
+	w.inFlight.Add(-1)
+	if ok {
+		w.successes.Add(1)
+	}
+}
+
+// runInsertWatchdog logs a prominent alert when inserts stop completing while
+// work is reaching the insert path: either a call has been in flight for over
+// 3 minutes (blocked pool) or every attempt in a window failed. Rate-limited
+// to one alert per 10 minutes.
+func (w *insertWatchdog) run(stop <-chan struct{}) {
+	ticker := time.NewTicker(60 * time.Second)
+	defer ticker.Stop()
+	prevAttempts, prevSuccesses := int64(0), int64(0)
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+		}
+		if last := w.lastAlert.Load(); last != 0 && time.Since(time.Unix(0, last)) < 10*time.Minute {
+			prevAttempts, prevSuccesses = w.attempts.Load(), w.successes.Load()
+			continue
+		}
+		inFlight := w.inFlight.Load()
+		attempts, successes := w.attempts.Load(), w.successes.Load()
+		blocked := inFlight > 0 && time.Since(time.Unix(0, w.lastStart.Load())) > 3*time.Minute
+		allFailing := attempts > prevAttempts && successes == prevSuccesses
+		if blocked || allFailing {
+			reason := "all recent attempts failed"
+			if blocked {
+				reason = "an insert has been blocked for over 3 minutes"
+			}
+			log.Printf("[watchdog] ALERT raw_messages inserts appear stalled: %s (in_flight=%d attempts_delta=%d successes_delta=%d) - suspect wedged database pool; restart the ingestor to recover",
+				reason, inFlight, attempts-prevAttempts, successes-prevSuccesses)
+			w.lastAlert.Store(time.Now().UnixNano())
+		}
+		prevAttempts, prevSuccesses = attempts, successes
+	}
+}
 
 // tenantCache maps broker_id → organization_id (resolved once per session).
 type tenantCache struct {
@@ -46,7 +114,9 @@ func resolveTenantID(db *sql.DB, brokerID string) (string, error) {
 		return tid, nil
 	}
 	var orgID string
-	err := db.QueryRowContext(context.Background(),
+	tenantCtx, tenantCancel := context.WithTimeout(context.Background(), dbQueryTimeout)
+	defer tenantCancel()
+	err := db.QueryRowContext(tenantCtx,
 		`SELECT organization_id FROM public.org_whatsapp_connections WHERE broker_id = $1 LIMIT 1`,
 		brokerID).Scan(&orgID)
 	if err != nil {
@@ -72,7 +142,9 @@ func resolveLIDPhone(db *sql.DB, senderJID string) string {
 		return cached.(string)
 	}
 	var pn string
-	if err := db.QueryRowContext(context.Background(),
+	lidCtx, lidCancel := context.WithTimeout(context.Background(), dbQueryTimeout)
+	defer lidCancel()
+	if err := db.QueryRowContext(lidCtx,
 		`SELECT pn FROM public.whatsmeow_lid_map WHERE lid = $1 LIMIT 1`, lid,
 	).Scan(&pn); err != nil {
 		return ""
@@ -160,7 +232,9 @@ func (sm *SessionManager) groupCaptureAllowed(brokerID, groupJID string) bool {
 	allowed := false
 	if sm.db != nil {
 		var exists bool
-		err := sm.db.QueryRowContext(context.Background(), `
+		captureCtx, captureCancel := context.WithTimeout(context.Background(), dbQueryTimeout)
+		defer captureCancel()
+		err := sm.db.QueryRowContext(captureCtx, `
 			SELECT EXISTS(
 				SELECT 1
 				FROM public.organization_group_connections ogc
@@ -368,8 +442,11 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 		mediaExpiresParam = mediaExpiresAt
 	}
 
+	inserts.begin()
 	var rawID int64
-	err = sm.db.QueryRowContext(context.Background(), `
+	insertCtx, insertCancel := context.WithTimeout(context.Background(), dbQueryTimeout)
+	defer insertCancel()
+	err = sm.db.QueryRowContext(insertCtx, `
 			INSERT INTO public.raw_messages (
 				tenant_id, group_name, sender, sender_jid, sender_phone,
 				message, message_type, is_group, timestamp, source,
@@ -397,15 +474,20 @@ func (sm *SessionManager) insertRawMessage(brokerID string, payload map[string]i
 		// Fall back to a SELECT so we return the existing row's ID instead of
 		// treating the duplicate as a hard failure.
 		if err == sql.ErrNoRows {
-			_ = sm.db.QueryRowContext(context.Background(),
+			dupCtx, dupCancel := context.WithTimeout(context.Background(), dbQueryTimeout)
+			defer dupCancel()
+			_ = sm.db.QueryRowContext(dupCtx,
 				`SELECT id FROM public.raw_messages WHERE tenant_id = $1 AND message_uid = $2 AND source = 'WHATSAPP'`, tenantID, messageUID,
 			).Scan(&rawID)
 			if rawID > 0 {
+				inserts.end(true)
 				return rawID, true, nil
 			}
 		}
+		inserts.end(false)
 		return 0, false, fmt.Errorf("raw_messages insert: %w", err)
 	}
+	inserts.end(true)
 	return rawID, false, nil
 }
 

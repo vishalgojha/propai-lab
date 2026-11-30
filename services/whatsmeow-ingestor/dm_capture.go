@@ -105,7 +105,9 @@ func (sm *SessionManager) brokerDMCaptureAllowed(brokerID, senderPhone string) b
 	allowed := false
 	if sm.db != nil {
 		var exists bool
-		err := sm.db.QueryRowContext(context.Background(), `
+		dmCtx, dmCancel := context.WithTimeout(context.Background(), dbQueryTimeout)
+		defer dmCancel()
+		err := sm.db.QueryRowContext(dmCtx, `
 			SELECT EXISTS(
 				SELECT 1
 				FROM public.broker_dm_capture_senders s

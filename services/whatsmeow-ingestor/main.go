@@ -1555,9 +1555,18 @@ func (sm *SessionManager) handleMessage(s *BrokerSession, evt *events.Message) {
 		}
 		log.Printf("[broker %s] direct message received chat=%s sender=%s id=%s from_me=%t own_id=%s own_lid=%s", s.brokerID, info.Chat.String(), info.Sender.String(), info.ID, info.IsFromMe, ownID, ownLID)
 	}
-	// Media is intentionally not captured or downloaded. Text/captions remain
-	// the only WhatsApp payload accepted by the ingestion pipeline.
+	// Group images and documents on captured groups are downloaded and stored
+	// short-lived (72h TTL) so an external agent can read text out of them; the
+	// object is deleted on text write-back or by the retention sweeper. Video,
+	// audio and stickers are never downloaded. The consent gate runs before any
+	// byte leaves WhatsApp; groupCaptureAllowed is cached for seconds, so this
+	// duplicates the lookup insertRawMessage performs without meaningful load.
 	var capturedMedia *inboundMedia
+	if info.IsGroup &&
+		(evt.Message.GetImageMessage() != nil || evt.Message.GetDocumentMessage() != nil) &&
+		sm.groupCaptureAllowed(s.brokerID, info.Chat.String()) {
+		capturedMedia = sm.captureMedia(s, evt.Message, info.Chat.String(), info.ID, true)
+	}
 	// Self-chat commands go to the AI agent, but we still forward the message.
 	// Check every message (not just IsFromMe) so phone-sent self-messages
 	// (from_me=false on the web) also trigger the agent.
@@ -3828,6 +3837,12 @@ func main() {
 	defer db.Close()
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(2)
+	// Stale pooled connections are the silent-stall failure mode: Supabase's
+	// pooler or a NAT can drop idle server connections while the client side
+	// looks healthy, and every query on a dead conn then blocks or fails
+	// forever. Cap lifetimes so the pool always recycles into fresh conns.
+	db.SetConnMaxLifetime(30 * time.Minute)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS broker_whatsapp_devices (
 		whatsapp_connection_key TEXT PRIMARY KEY,
@@ -3899,6 +3914,7 @@ func main() {
 	go sm.watchStopping(ownerCtx, 60*time.Second, 5*time.Second, func(id string, age time.Duration) {
 		log.Fatalf("[broker %s] disconnect pending for %s; exiting so the server releases locks (session key was not released early)", id, age.Round(time.Second))
 	})
+	go inserts.run(ownerCtx.Done())
 
 	// Load existing broker sessions from stored device mappings
 	rows, err := db.Query("SELECT whatsapp_connection_key, device_jid FROM broker_whatsapp_devices")
