@@ -2562,6 +2562,11 @@ class _QueryBuilder:
         self._filters.append((column, "gte", value))
         return self
 
+    def gt(self, column: str, value: Any):
+        """Add a PostgREST strict greater-than filter."""
+        self._filters.append((column, "gt", value))
+        return self
+
     def lt(self, column: str, value: Any):
         """Add a PostgREST strict less-than filter."""
         self._filters.append((column, "lt", value))
