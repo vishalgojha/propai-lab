@@ -1394,6 +1394,10 @@ func (sm *SessionManager) syncGroups(s *BrokerSession) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	// Ordering stamp: wall-clock nanoseconds taken just before reading WhatsApp's
+	// state, so it stays comparable across restarts and producers (no counter
+	// that resets at boot). The API uses it to ignore stale snapshots.
+	snapshotSeq := time.Now().UnixNano()
 	groups, err := s.client.GetJoinedGroups(ctx)
 	if err != nil {
 		log.Printf("[broker %s] group directory sync failed: %v", s.brokerID, err)
@@ -1426,7 +1430,7 @@ func (sm *SessionManager) syncGroups(s *BrokerSession) bool {
 		})
 	}
 	delivered, size, took := fireWebhookResult(map[string]interface{}{
-		"event": "GROUPS_REFRESHED", "instance": instanceName, "groups": directory,
+		"event": "GROUPS_REFRESHED", "instance": instanceName, "groups": directory, "snapshot_seq": snapshotSeq,
 		"data": map[string]interface{}{"broker_id": s.brokerID},
 	}, 60*time.Second)
 	log.Printf("[broker %s] group directory delivery: groups=%d payload_bytes=%d took_ms=%d delivered=%v",
@@ -3834,6 +3838,12 @@ func main() {
 	defer db.Close()
 	db.SetMaxOpenConns(5)
 	db.SetMaxIdleConns(2)
+	// Stale pooled connections are the silent-stall failure mode: Supabase's
+	// pooler or a NAT can drop idle server connections while the client side
+	// looks healthy, and every query on a dead conn then blocks or fails
+	// forever. Cap lifetimes so the pool always recycles into fresh conns.
+	db.SetConnMaxLifetime(30 * time.Minute)
+	db.SetConnMaxIdleTime(5 * time.Minute)
 
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS broker_whatsapp_devices (
 		whatsapp_connection_key TEXT PRIMARY KEY,
@@ -3905,6 +3915,7 @@ func main() {
 	go sm.watchStopping(ownerCtx, 60*time.Second, 5*time.Second, func(id string, age time.Duration) {
 		log.Fatalf("[broker %s] disconnect pending for %s; exiting so the server releases locks (session key was not released early)", id, age.Round(time.Second))
 	})
+	go inserts.run(ownerCtx.Done())
 
 	// Load existing broker sessions from stored device mappings
 	rows, err := db.Query("SELECT whatsapp_connection_key, device_jid FROM broker_whatsapp_devices")
