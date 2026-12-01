@@ -107,13 +107,12 @@ def _rows():
     ]
 
 
-def test_dry_run_reports_and_never_deletes(monkeypatch, caplog):
+def test_dry_run_reports_and_never_deletes(monkeypatch, capsys):
     client = Client(_rows())
     runner = _runner(client, monkeypatch, {"RAW_MESSAGE_RETENTION_BATCH": "2"})
-    with caplog.at_level(logging.INFO):
-        runner._run_cycle()
+    runner._run_cycle()
     assert client.deleted == []
-    text = caplog.text
+    text = capsys.readouterr().out
     assert "dry-run" in text
     assert "3 rows older than 30d" in text  # created_at: ids 1,2,3
     assert "2 by message timestamp" in text  # timestamp: ids 1,3
@@ -121,16 +120,15 @@ def test_dry_run_reports_and_never_deletes(monkeypatch, caplog):
     assert "'t-a': 2" in text and "'t-b': 1" in text
 
 
-def test_delete_path_gated_and_batched(monkeypatch, caplog):
+def test_delete_path_gated_and_batched(monkeypatch, capsys):
     client = Client(_rows())
     runner = _runner(client, monkeypatch, {
         "RAW_MESSAGE_RETENTION_DELETE_ENABLED": "true",
         "RAW_MESSAGE_RETENTION_BATCH": "100",
     })
-    with caplog.at_level(logging.INFO):
-        runner._run_cycle()
+    runner._run_cycle()
     assert sorted(client.deleted) == [1, 2, 3]
-    assert "DELETE ENABLED" in caplog.text
+    assert "DELETE ENABLED" in capsys.readouterr().out
 
 
 def test_runner_disabled_by_env(monkeypatch):

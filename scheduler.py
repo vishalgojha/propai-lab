@@ -330,20 +330,25 @@ class RawMessageRetentionRunner:
 
         if delete_enabled:
             deleted = self._delete_expired(client, cutoff, batch)
-            logger.info(
+            # print, not logger.info: the worker process never configures INFO
+            # logging, so operational reports must go through print like the
+            # other [worker] lines or they never reach the Coolify logs.
+            print(
                 "raw message retention: DELETE ENABLED — %d rows older than %dd deleted "
                 "(cascade covers extraction results, claims, caches, sharing rows); "
-                "dry-run count was %d across %d tenants",
-                deleted, days, total, len(per_tenant))
+                "dry-run count was %d across %d tenants"
+                % (deleted, days, total, len(per_tenant)), flush=True)
             return
 
-        logger.info(
+        # print for the same reason: logger.info never reaches the logs here.
+        print(
             "raw message retention dry-run: %d rows older than %dd (created_at), "
             "%d by message timestamp, %d tenants, oldest=%s; breakdown=%s%s. "
-            "Deletion is disabled (RAW_MESSAGE_RETENTION_DELETE_ENABLED=false).",
-            total, days, ts_total, len(per_tenant), oldest,
-            {t: n for t, n in sorted(per_tenant.items(), key=lambda kv: -kv[1])},
-            "" if breakdown_complete else " (INCOMPLETE: page timed out twice)")
+            "Deletion is disabled (RAW_MESSAGE_RETENTION_DELETE_ENABLED=false)."
+            % (total, days, ts_total, len(per_tenant), oldest,
+               {t: n for t, n in sorted(per_tenant.items(), key=lambda kv: -kv[1])},
+               "" if breakdown_complete else " (INCOMPLETE: page timed out twice)"),
+            flush=True)
 
     @staticmethod
     def _count_older_than(client, field: str, cutoff: str) -> int:
