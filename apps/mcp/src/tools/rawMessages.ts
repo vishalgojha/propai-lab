@@ -4,6 +4,7 @@ import { getRawMessageById, getRawMessageHandoffSource, getRawMessageContext, lo
 import { recordAssistantSearchSuccess } from "../supabase.ts";
 import { recordSearchUsage } from "../usage.ts";
 import { handoffFor } from "../whatsappHandoff.ts";
+import { capturePausedNotice } from "../captureStatus.ts";
 import type { ToolContext } from "../types.js";
 
 type RawEvidenceItem = {
@@ -87,12 +88,13 @@ export function registerRawMessageTools(server: McpServer, context: ToolContext)
     });
     recordAssistantSearchSuccess(tenantId);
     recordSearchUsage(tenantId);
+    const pausedNote = await capturePausedNotice(tenantId);
 
     const summary = result.items.length
       ? `Found ${result.items.length} raw message(s) from ${result.since} to ${result.until}${result.has_more ? " (more are available; narrow the query or time window)" : ""}.`
       : "No raw messages matched this tenant-scoped search.";
     return textResponse(
-      `${summary}\nThese are original WhatsApp messages, not parsed or verified inventory.\n\n${formatRawMessageEvidence(result.items)}`,
+      `${pausedNote ? `${pausedNote}\n\n` : ""}${summary}\nThese are original WhatsApp messages, not parsed or verified inventory.\n\n${formatRawMessageEvidence(result.items)}`,
       {
         source: "raw_whatsapp_messages",
         interpretation: "raw evidence only; not verified inventory or requirements",
@@ -133,10 +135,12 @@ export function registerRawMessageTools(server: McpServer, context: ToolContext)
     });
     recordAssistantSearchSuccess(tenantId);
     recordSearchUsage(tenantId);
+    const pausedNote = await capturePausedNotice(tenantId);
     return textResponse(
+      `${pausedNote ? `${pausedNote}\n\n` : ""}${
       result.items.length
         ? `Found ${result.items.length} source message(s) by semantic and keyword search. Results are raw WhatsApp evidence, not verified inventory.\n\n${formatRawMessageEvidence(result.items)}`
-        : "No stored WhatsApp messages matched. Semantic indexing applies to live messages after activation; try alternate wording or raw_message_search for exact terms.",
+        : "No stored WhatsApp messages matched. Semantic indexing applies to live messages after activation; try alternate wording or raw_message_search for exact terms."}`,
       { source: "raw_whatsapp_messages", interpretation: "raw evidence only", ...result },
     );
   });

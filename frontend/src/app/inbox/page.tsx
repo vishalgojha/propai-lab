@@ -1959,6 +1959,10 @@ function UnifiedMarketInbox() {
   // instead of only on the dashboard setup guide. A failed probe only hides
   // the reminder; the inbox itself is unaffected.
   const [marketAccess, setMarketAccess] = useState<api.MarketAccessStatus | null>(null);
+  // Capture-paused banner: a stale Allow + group-selection confirmation stops
+  // capture silently unless the feed says so. A failed probe only hides the
+  // banner; the inbox itself is unaffected.
+  const [captureStatus, setCaptureStatus] = useState<api.CaptureStatus | null>(null);
   // Reference time for the "Fresh today" filter, captured when a feed load
   // starts. Reading Date.now() during render is impure; capturing it here
   // keeps the memo stable across re-renders within one batch.
@@ -2923,6 +2927,12 @@ function UnifiedMarketInbox() {
       } catch {
         // Reminder stays hidden on probe failure.
       }
+      try {
+        const status = await api.getCaptureStatus();
+        if (!cancelled) setCaptureStatus(status);
+      } catch {
+        // Banner stays hidden on probe failure.
+      }
     })();
     return () => { cancelled = true; };
   }, []);
@@ -2942,6 +2952,22 @@ function UnifiedMarketInbox() {
             <div className="flex items-center gap-2">
               <Link href="/whatsapp?tab=numbers" className="rounded-lg bg-amber-400 px-3 py-1.5 text-[11px] font-bold text-amber-950 transition-colors hover:bg-amber-300">Connect WhatsApp</Link>
               <Link href="/setup" className="rounded-lg border border-amber-400/30 px-3 py-1.5 text-[11px] font-medium text-amber-100 transition-colors hover:bg-amber-400/10">Open setup guide</Link>
+            </div>
+          </div>
+        </div>
+      )}
+      {captureStatus?.capture_paused === true && (
+        <div className="shrink-0 border-b border-rose-400/30 bg-rose-400/10 px-4 py-3 sm:px-6 lg:px-8" role="alert">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="text-lg">⏸️</span>
+              <div>
+                <div className="text-xs font-bold text-white">Group capture is paused — this feed is stale</div>
+                <div className="text-[11px] text-rose-100/80">Nothing new is being saved. Tap Allow and confirm your group selection to resume fresh capture.</div>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link href="/connections" className="rounded-lg bg-rose-400 px-3 py-1.5 text-[11px] font-bold text-rose-950 transition-colors hover:bg-rose-300">Review groups</Link>
             </div>
           </div>
         </div>

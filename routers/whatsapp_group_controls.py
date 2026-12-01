@@ -23,6 +23,7 @@ from routers.common import (
     _require_org_permission,
     _resolve_active_organization_id,
     get_tenant_context,
+    require_tenant,
     require_user,
     storage,
 )
@@ -1303,6 +1304,31 @@ async def group_selection_confirmation(whatsapp_connection_id: int, user: dict =
     await _require_org_permission(user, org_id, "manage_whatsapp")
     await asyncio.to_thread(_connection, org_id, whatsapp_connection_id)
     return await asyncio.to_thread(_selection_state, org_id, whatsapp_connection_id)
+
+
+@router.get("/capture-status")
+async def capture_status(
+    user: dict = Depends(require_user),
+    tenant_id: str = Depends(require_tenant),
+):
+    """Org-wide capture-paused status, readable by every member of the org.
+
+    Drives the stale-data banner in the app and gives assistants a direct
+    check. Reports state only; it changes nothing. The read is one stable
+    security-definer function shared with the external API and MCP so every
+    surface tells the same story.
+    """
+    try:
+        state = await asyncio.to_thread(
+            storage.client.rpc, "whatsapp_capture_attention", {"p_tenant": tenant_id}
+        )
+    except Exception:
+        _logger.exception("capture_status failed for org=%s", tenant_id)
+        raise HTTPException(503, "Capture status is temporarily unavailable")
+    if not isinstance(state, dict):
+        _logger.error("capture_status returned non-dict for org=%s: %r", tenant_id, state)
+        raise HTTPException(503, "Capture status is temporarily unavailable")
+    return state
 
 
 @router.get("/groups")

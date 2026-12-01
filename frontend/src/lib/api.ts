@@ -370,6 +370,23 @@ export function getGroupSelectionConfirmation(whatsappConnectionId: number) {
   return fetchJSON<GroupSelectionConfirmation>(`/onboarding/groups/confirmation?whatsapp_connection_id=${whatsappConnectionId}`);
 }
 
+export interface CaptureStatus {
+  status: "active" | "pending_confirmation" | "no_connection";
+  capture_paused: boolean;
+  connection_id?: number | null;
+  confirmation_complete: boolean;
+  capture_consent_active: boolean;
+  selected_group_count: number;
+  message: string;
+}
+
+// Org-wide capture-paused status for the stale-data banner: when the Allow +
+// group-selection confirmation goes stale, capture stops and the feed must
+// say so instead of silently showing old data.
+export function getCaptureStatus() {
+  return fetchJSON<CaptureStatus>("/onboarding/capture-status");
+}
+
 // Capture-consent wording version. The "Allow saving group messages" dialog
 // is the acknowledgement surface for this version; the API records it on the
 // selection receipt, and the capture gate requires it. Older clients that

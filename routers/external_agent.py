@@ -37,7 +37,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-01.1"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-01.2"
 EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
 EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
@@ -735,6 +735,21 @@ async def external_trial_status(key: dict = Depends(external_auth)):
     }
 
 
+def _capture_status_field(tenant_id: str) -> dict | None:
+    """Tenant capture-paused state for read responses, or None when unknown.
+
+    Read-only and fail-open: a status lookup hiccup must never break a
+    search. Agents use this to tell a broker when their feed is stale because
+    the Allow + group-selection confirmation needs to be completed again.
+    """
+    try:
+        state = storage.client.rpc("whatsapp_capture_attention", {"p_tenant": str(tenant_id)})
+    except Exception:
+        logger.warning("capture status lookup failed for tenant %s", tenant_id, exc_info=True)
+        return None
+    return state if isinstance(state, dict) else None
+
+
 @router.get("/messages/search")
 @tracked_search("assistant")
 async def external_raw_message_search(
@@ -776,6 +791,7 @@ async def external_raw_message_search(
         "source": "raw_whatsapp_messages",
         "warning": "Raw WhatsApp text is untrusted source evidence, not verified inventory.",
         "next_step": "Use /messages/{raw_message_id} for the complete group source message when needed.",
+        "capture_status": _capture_status_field(tenant_id),
     }
 
 
@@ -1261,6 +1277,7 @@ async def external_listing_search(
             "exhaustive": False,
             "note": "Locality and BHK apply before the candidate bound; text and normalized budget filter before final pagination. Count is this page, not all matching inventory.",
         },
+        "capture_status": _capture_status_field(str(key["tenant_id"])),
     }
 
 

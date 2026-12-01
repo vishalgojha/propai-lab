@@ -8,6 +8,7 @@ import { recordAssistantSearchSuccess } from "../supabase.ts";
 import { recordSearchUsage } from "../usage.ts";
 import type { ToolContext } from "../types.js";
 import { deprecatedAlias } from "../compat.ts";
+import { capturePausedNotice } from "../captureStatus.ts";
 
 function textResponse(text: string, structured?: unknown) {
   return {
@@ -79,7 +80,8 @@ export function registerMarketTools(server: McpServer, context: ToolContext) {
     const id = brokerId(context);
     await logToolCall(id, "market_search", input);
     const { result, rows } = await auditedMarketSearch({ query: input.query, tenantId: tenantId(context), userId: context.user?.id, locality: input.location, city: input.city, limit: input.limit, propertyType: input.property_type, budgetMinInr: input.budget_min_inr, budgetMaxInr: input.budget_max_inr, furnishing: input.furnishing, minCarParks: input.min_car_parks, petsAllowed: input.pets_allowed, communityRestrictions: input.community_restrictions, dealType: input.deal_type, minLastSeen: input.min_last_seen, sort: input.sort, offset: input.offset });
-    return textResponse(marketText(result), {
+    const pausedNote = await capturePausedNotice(tenantId(context));
+    return textResponse(`${pausedNote ? `${pausedNote}\n\n` : ""}${marketText(result)}`, {
       ...result,
       results: rows,
     });
@@ -129,13 +131,14 @@ export function registerMarketTools(server: McpServer, context: ToolContext) {
     const result = await getMarketSummary({ tenantId: tenantId(context), locality: input.location, city: input.city, property_type: input.property_type, bhk: input.bhk, days: input.days });
     recordAssistantSearchSuccess(tenantId(context));
     recordSearchUsage(tenantId(context));
+    const pausedNote = await capturePausedNotice(tenantId(context));
     const parts = [
       `${input.location || "Mumbai"}: ${result.listing_count} listings`,
       result.avg_price_cr != null ? `avg sale ${formatCurrencyCr(result.avg_price_cr)}` : null,
       result.avg_rent_per_month != null ? `avg rent ${formatCurrencyCr(result.avg_rent_per_month)}/mo` : null,
       result.avg_price_per_sqft != null ? `avg ₹${result.avg_price_per_sqft.toLocaleString("en-IN")}/sqft` : null,
     ].filter(Boolean) as string[];
-    return textResponse(parts.join(", "), result);
+    return textResponse(`${pausedNote ? `${pausedNote}\n\n` : ""}${parts.join(", ")}`, result);
   });
 
   server.registerTool("market_trends", {

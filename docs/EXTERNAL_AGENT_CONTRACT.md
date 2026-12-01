@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-12-01.1`
+Contract revision: `2026-12-01.2`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -107,6 +107,15 @@ Searches must report the actual result scope, freshness, and whether a result
 is normalized inventory or raw source evidence. A missing result means no match
 was found in the searched PropAI data; it does not prove that no property or
 requirement exists elsewhere.
+
+Read responses carry a `capture_status` object (`status`, `capture_paused`,
+`confirmation_complete`, `capture_consent_active`, `selected_group_count`,
+`message`). When `capture_paused` is true, the workspace's WhatsApp capture is
+stopped because the broker's Allow + group-selection confirmation needs to be
+completed again in the app; the data in the response is stale and nothing newer
+is being saved. Say so plainly instead of presenting the stale results as
+current. `capture_status` is `null` when the status could not be read; treat
+that as unknown, never as healthy.
 
 `list_requirements` reads normalized market requirements captured from source
 evidence; `list_saved_requirements` recalls requirements the broker's assistant
