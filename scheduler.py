@@ -244,6 +244,138 @@ class MediaRetentionRunner:
             logger.info("media retention backstop: %d leftover objects deleted", removed)
 
 
+class RawMessageRetentionRunner:
+    """Daily raw-message retention runner, report-only by default.
+
+    Privacy policy commitment: raw WhatsApp messages are retained for 30 days
+    and then deleted. This runner measures rows older than
+    RAW_MESSAGE_RETENTION_DAYS (default 30) on created_at — the moment PropAI
+    stored the message — and logs a per-tenant dry-run summary. The same
+    cutoff on the message's own timestamp is reported alongside for drift.
+
+    Deletion exists but is gated behind RAW_MESSAGE_RETENTION_DELETE_ENABLED=true
+    and ships disabled: the default mode only reports. When deletion is one day
+    enabled, remember dependent tables (extraction results, claims, caches,
+    submitted-post sharing, review queues) reference raw_messages with
+    ON DELETE CASCADE, so a purge cascades there too.
+    """
+
+    def __init__(self):
+        self._stop = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> None:
+        enabled = os.getenv("RAW_MESSAGE_RETENTION_ENABLED", "true").lower() == "true"
+        if not enabled or (self._thread and self._thread.is_alive()):
+            return
+        self._thread = threading.Thread(
+            target=self._loop, daemon=True, name="raw-message-retention"
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def _loop(self) -> None:
+        initial_delay = max(0, int(os.getenv("RAW_MESSAGE_RETENTION_INITIAL_DELAY_SECONDS", "300")))
+        interval = max(3600, int(os.getenv("RAW_MESSAGE_RETENTION_INTERVAL_SECONDS", "86400")))
+        if self._stop.wait(initial_delay):
+            return
+        while not self._stop.is_set():
+            try:
+                self._run_cycle()
+            except Exception:
+                logger.exception("raw message retention cycle failed")
+            self._stop.wait(interval)
+
+    @staticmethod
+    def _cutoff(days: int) -> str:
+        from datetime import datetime, timedelta, timezone
+        return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+
+    def _run_cycle(self) -> None:
+        days = max(1, int(os.getenv("RAW_MESSAGE_RETENTION_DAYS", "30")))
+        delete_enabled = os.getenv("RAW_MESSAGE_RETENTION_DELETE_ENABLED", "false").lower() == "true"
+        batch = max(100, int(os.getenv("RAW_MESSAGE_RETENTION_BATCH", "1000")))
+        storage = _media_runner_storage()
+        client = storage.client
+        cutoff = self._cutoff(days)
+
+        per_tenant: dict[str, int] = {}
+        oldest = None
+        total = 0
+        start = 0
+        while True:
+            rows = client.table("raw_messages").select("id,tenant_id,created_at") \
+                .lt("created_at", cutoff).order("id").range(start, start + batch - 1).execute().data or []
+            if not rows:
+                break
+            for row in rows:
+                total += 1
+                tenant = str(row.get("tenant_id") or "unknown")
+                per_tenant[tenant] = per_tenant.get(tenant, 0) + 1
+                created = str(row.get("created_at") or "")
+                if created and (oldest is None or created < oldest):
+                    oldest = created
+            if len(rows) < batch:
+                break
+            start += batch
+
+        # Same cutoff on the message's own timestamp, count only, to show drift
+        # between message age and storage age.
+        ts_total = 0
+        start = 0
+        while True:
+            rows = client.table("raw_messages").select("id") \
+                .lt("timestamp", cutoff).order("id").range(start, start + batch - 1).execute().data or []
+            ts_total += len(rows)
+            if len(rows) < batch:
+                break
+            start += batch
+
+        if delete_enabled:
+            deleted = self._delete_expired(client, cutoff, batch)
+            logger.info(
+                "raw message retention: DELETE ENABLED — %d rows older than %dd deleted "
+                "(cascade covers extraction results, claims, caches, sharing rows); "
+                "dry-run count was %d across %d tenants",
+                deleted, days, total, len(per_tenant))
+            return
+
+        logger.info(
+            "raw message retention dry-run: %d rows older than %dd (created_at), "
+            "%d by message timestamp, %d tenants, oldest=%s; breakdown=%s. "
+            "Deletion is disabled (RAW_MESSAGE_RETENTION_DELETE_ENABLED=false).",
+            total, days, ts_total, len(per_tenant), oldest,
+            {t: n for t, n in sorted(per_tenant.items(), key=lambda kv: -kv[1])})
+
+    @staticmethod
+    def _delete_expired(client, cutoff: str, batch: int) -> int:
+        deleted = 0
+        while True:
+            rows = client.table("raw_messages").select("id") \
+                .lt("created_at", cutoff).order("id").limit(batch).execute().data or []
+            if not rows:
+                return deleted
+            ids = [row["id"] for row in rows]
+            client.table("raw_messages").delete().in_("id", ids).execute()
+            deleted += len(ids)
+            if len(rows) < batch:
+                return deleted
+
+
+_raw_message_retention_runner = RawMessageRetentionRunner()
+
+
+def start_raw_message_retention() -> None:
+    """Start the daily raw-message retention reporter in the worker process.
+
+    Same placement rule as the media sweeper: API web workers never import
+    scheduler.py, so the dedicated worker entrypoint starts this explicitly.
+    """
+    _raw_message_retention_runner.start()
+
+
 def _media_runner_storage():
     """Storage for the media sweeper.
 

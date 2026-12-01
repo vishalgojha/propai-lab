@@ -961,9 +961,11 @@ def main():
     # The API web workers never import scheduler.py by design; this dedicated
     # single-process worker owns the hourly transient-media TTL sweep and the
     # daily 30d backstop.
-    from scheduler import start_media_retention
+    from scheduler import start_media_retention, start_raw_message_retention
     start_media_retention()
     print("[worker] media retention sweeper started (hourly TTL sweep, daily backstop)", flush=True)
+    start_raw_message_retention()
+    print("[worker] raw-message retention runner started (daily, report-only unless RAW_MESSAGE_RETENTION_DELETE_ENABLED=true)", flush=True)
     retry_counts: dict[int, int] = {}
     try:
         _write_heartbeat(storage)
