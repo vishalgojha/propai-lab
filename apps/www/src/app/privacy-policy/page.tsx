@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
         <h1 className="mb-4 text-[32px] font-bold leading-tight lg:text-[44px]">
           Privacy Policy
         </h1>
-        <p className="mb-10 text-sm text-zinc-500">Last updated: 16 August 2026</p>
+        <p className="mb-10 text-sm text-zinc-500">Last updated: 1 December 2026</p>
 
         <div className="space-y-9 text-[15px] leading-7 text-zinc-400 lg:text-[16px]">
           <section>
@@ -82,7 +82,8 @@ export default function PrivacyPolicyPage() {
               structure searchable inventory and support broker workflows. We limit
               access by workspace, retain operational records only as needed for
               the service, and do not publish private message content as a public
-              listing. Public listings are derived from broker activity and may be
+              listing. Raw WhatsApp messages are retained for 30 days and then
+              deleted. Public listings are derived from broker activity and may be
               hidden when they become stale.
             </p>
           </section>
@@ -122,7 +123,20 @@ export default function PrivacyPolicyPage() {
           </section>
 
           <section>
-            <h2 className="mb-3 text-xl font-semibold text-white">8. Contact us</h2>
+            <h2 className="mb-3 text-xl font-semibold text-white">8. Grievance officer</h2>
+            <p>
+              In accordance with applicable Indian law, our grievance officer for
+              privacy concerns is Vishal Ojha. You can reach the grievance officer
+              at{" "}
+              <a className="text-green-300 hover:text-green-200" href="mailto:vishal@chaoscraftlabs.com">
+                vishal@chaoscraftlabs.com
+              </a>
+              . We will acknowledge and work to resolve your concern promptly.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="mb-3 text-xl font-semibold text-white">9. Contact us</h2>
             <p>
               For privacy questions or requests, email{" "}
               <a className="text-green-300 hover:text-green-200" href="mailto:hello@propai.live">
