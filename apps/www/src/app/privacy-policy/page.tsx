@@ -139,8 +139,8 @@ export default function PrivacyPolicyPage() {
             <h2 className="mb-3 text-xl font-semibold text-white">9. Contact us</h2>
             <p>
               For privacy questions or requests, email{" "}
-              <a className="text-green-300 hover:text-green-200" href="mailto:hello@propai.live">
-                hello@propai.live
+              <a className="text-green-300 hover:text-green-200" href="mailto:vishal@chaoscraftlabs.com">
+                vishal@chaoscraftlabs.com
               </a>
               . Please include enough information for us to identify your account,
               but do not send passwords, access tokens, or other secrets.
