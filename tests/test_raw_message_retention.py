@@ -10,10 +10,11 @@ FRESH = (NOW - timedelta(days=5)).isoformat()
 
 
 class Query:
-    def __init__(self, client, table, select_args):
+    def __init__(self, client, table, select_args, select_kwargs=None):
         self.client = client
         self.table = table
         self.select_args = select_args
+        self.select_kwargs = select_kwargs or {}
         self._lt = None
         self._gt = None
         self._range = None
@@ -62,7 +63,11 @@ class Query:
         page = rows[a:b + 1]
         cols = self.select_args[0] if self.select_args else "id"
         wanted = [c.strip() for c in cols.split(",")]
-        return type("Result", (), {"data": [{k: r.get(k) for k in wanted} for r in page]})()
+        count = len(rows) if self.select_kwargs.get("count") == "exact" else None
+        return type("Result", (), {
+            "data": [{k: r.get(k) for k in wanted} for r in page],
+            "count": count,
+        })()
 
 
 class Client:
@@ -77,7 +82,7 @@ class Client:
 
         class T:
             def select(self, *a, **k):
-                return Query(client, name, a)
+                return Query(client, name, a, k)
 
             def delete(self):
                 client.deleting = True

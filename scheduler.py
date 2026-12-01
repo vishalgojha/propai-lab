@@ -301,38 +301,29 @@ class RawMessageRetentionRunner:
         client = storage.client
         cutoff = self._cutoff(days)
 
+        # Headline numbers as single aggregate queries: paging the whole
+        # table to count it hits the PostgREST statement timeout under load
+        # (HTTP 500, code 57014), so count exactly and cheaply instead.
+        total = self._count_older_than(client, "created_at", cutoff)
+        ts_total = self._count_older_than(client, "timestamp", cutoff)
+        oldest = self._oldest_created(client, cutoff)
+
+        # The per-tenant breakdown still needs a scan. Keyset-paginate by id
+        # (the pinned client's query builder has no .range()), one retry per
+        # page, and degrade to totals-only if a page keeps timing out.
         per_tenant: dict[str, int] = {}
-        oldest = None
-        total = 0
-        # Keyset pagination: the pinned supabase client's query builder has no
-        # .range(), so page by id instead (PostgREST caps each page anyway).
+        breakdown_complete = True
         last_id = 0
         while True:
-            rows = client.table("raw_messages").select("id,tenant_id,created_at") \
-                .lt("created_at", cutoff).gt("id", last_id).order("id").limit(batch).execute().data or []
+            rows = self._breakdown_page(client, cutoff, batch, last_id)
+            if rows is None:
+                breakdown_complete = False
+                break
             if not rows:
                 break
             for row in rows:
-                total += 1
                 tenant = str(row.get("tenant_id") or "unknown")
                 per_tenant[tenant] = per_tenant.get(tenant, 0) + 1
-                created = str(row.get("created_at") or "")
-                if created and (oldest is None or created < oldest):
-                    oldest = created
-            last_id = rows[-1]["id"]
-            if len(rows) < batch:
-                break
-
-        # Same cutoff on the message's own timestamp, count only, to show drift
-        # between message age and storage age.
-        ts_total = 0
-        last_id = 0
-        while True:
-            rows = client.table("raw_messages").select("id") \
-                .lt("timestamp", cutoff).gt("id", last_id).order("id").limit(batch).execute().data or []
-            if not rows:
-                break
-            ts_total += len(rows)
             last_id = rows[-1]["id"]
             if len(rows) < batch:
                 break
@@ -348,10 +339,37 @@ class RawMessageRetentionRunner:
 
         logger.info(
             "raw message retention dry-run: %d rows older than %dd (created_at), "
-            "%d by message timestamp, %d tenants, oldest=%s; breakdown=%s. "
+            "%d by message timestamp, %d tenants, oldest=%s; breakdown=%s%s. "
             "Deletion is disabled (RAW_MESSAGE_RETENTION_DELETE_ENABLED=false).",
             total, days, ts_total, len(per_tenant), oldest,
-            {t: n for t, n in sorted(per_tenant.items(), key=lambda kv: -kv[1])})
+            {t: n for t, n in sorted(per_tenant.items(), key=lambda kv: -kv[1])},
+            "" if breakdown_complete else " (INCOMPLETE: page timed out twice)")
+
+    @staticmethod
+    def _count_older_than(client, field: str, cutoff: str) -> int:
+        res = client.table("raw_messages").select("id", count="exact") \
+            .lt(field, cutoff).limit(1).execute()
+        return int(res.count or 0)
+
+    @staticmethod
+    def _oldest_created(client, cutoff: str):
+        rows = client.table("raw_messages").select("created_at") \
+            .lt("created_at", cutoff).order("created_at").limit(1).execute().data or []
+        return str(rows[0].get("created_at")) if rows else None
+
+    @staticmethod
+    def _breakdown_page(client, cutoff: str, batch: int, last_id: int):
+        for attempt in (1, 2):
+            try:
+                return client.table("raw_messages").select("id,tenant_id") \
+                    .lt("created_at", cutoff).gt("id", last_id).order("id") \
+                    .limit(batch).execute().data or []
+            except Exception:
+                if attempt == 2:
+                    logger.exception(
+                        "raw message retention breakdown page failed twice; "
+                        "reporting totals without the full per-tenant breakdown")
+                    return None
 
     @staticmethod
     def _delete_expired(client, cutoff: str, batch: int) -> int:
