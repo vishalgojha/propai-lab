@@ -2945,8 +2945,11 @@ function UnifiedMarketInbox() {
             <div className="flex min-w-0 items-center gap-3">
               <span className="text-lg">⚡</span>
               <div>
-                <div className="text-xs font-bold text-white">Connect WhatsApp to get started</div>
-                <div className="text-[11px] text-amber-100/80">Listings from your broker groups land here once a WhatsApp number is connected.</div>
+                <div className="text-xs font-bold text-white">Finish setup to start receiving listings</div>
+                <ol className="mt-1 space-y-0.5 text-[11px] text-amber-100/80">
+                  <li><span className="font-bold text-white">Step 1: Connect WhatsApp.</span> Scan the QR from Linked devices in your WhatsApp.</li>
+                  <li><span className="font-bold text-white">Step 2: Allow and pick your groups.</span> You choose the groups yourself, and only new messages after that are saved.</li>
+                </ol>
               </div>
             </div>
             <div className="flex items-center gap-2">
