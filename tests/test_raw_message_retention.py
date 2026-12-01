@@ -15,6 +15,7 @@ class Query:
         self.table = table
         self.select_args = select_args
         self._lt = None
+        self._gt = None
         self._range = None
         self._delete_ids = None
 
@@ -23,6 +24,10 @@ class Query:
 
     def lt(self, field, value):
         self._lt = (field, value)
+        return self
+
+    def gt(self, field, value):
+        self._gt = (field, value)
         return self
 
     def order(self, *_a, **_k):
@@ -49,6 +54,10 @@ class Query:
             return type("Result", (), {"data": []})()
         field, value = self._lt
         rows = [r for r in self.client.rows if str(r.get(field) or "") < value]
+        if self._gt:
+            gfield, gvalue = self._gt
+            rows = [r for r in rows if (r.get(gfield) or 0) > gvalue]
+        rows = sorted(rows, key=lambda r: r.get("id") or 0)
         a, b = self._range or (0, len(rows) - 1)
         page = rows[a:b + 1]
         cols = self.select_args[0] if self.select_args else "id"
@@ -95,7 +104,7 @@ def _rows():
 
 def test_dry_run_reports_and_never_deletes(monkeypatch, caplog):
     client = Client(_rows())
-    runner = _runner(client, monkeypatch, {})
+    runner = _runner(client, monkeypatch, {"RAW_MESSAGE_RETENTION_BATCH": "2"})
     with caplog.at_level(logging.INFO):
         runner._run_cycle()
     assert client.deleted == []

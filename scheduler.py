@@ -304,10 +304,12 @@ class RawMessageRetentionRunner:
         per_tenant: dict[str, int] = {}
         oldest = None
         total = 0
-        start = 0
+        # Keyset pagination: the pinned supabase client's query builder has no
+        # .range(), so page by id instead (PostgREST caps each page anyway).
+        last_id = 0
         while True:
             rows = client.table("raw_messages").select("id,tenant_id,created_at") \
-                .lt("created_at", cutoff).order("id").range(start, start + batch - 1).execute().data or []
+                .lt("created_at", cutoff).gt("id", last_id).order("id").limit(batch).execute().data or []
             if not rows:
                 break
             for row in rows:
@@ -317,21 +319,23 @@ class RawMessageRetentionRunner:
                 created = str(row.get("created_at") or "")
                 if created and (oldest is None or created < oldest):
                     oldest = created
+            last_id = rows[-1]["id"]
             if len(rows) < batch:
                 break
-            start += batch
 
         # Same cutoff on the message's own timestamp, count only, to show drift
         # between message age and storage age.
         ts_total = 0
-        start = 0
+        last_id = 0
         while True:
             rows = client.table("raw_messages").select("id") \
-                .lt("timestamp", cutoff).order("id").range(start, start + batch - 1).execute().data or []
+                .lt("timestamp", cutoff).gt("id", last_id).order("id").limit(batch).execute().data or []
+            if not rows:
+                break
             ts_total += len(rows)
+            last_id = rows[-1]["id"]
             if len(rows) < batch:
                 break
-            start += batch
 
         if delete_enabled:
             deleted = self._delete_expired(client, cutoff, batch)
