@@ -96,6 +96,7 @@ async def list_brokers(
     # two screens (for example, 2+2 in the directory versus 16+85 in profile).
     try:
         blocked_keys = storage.get_workspace_blocked_broker_keys(tenant_id)
+        await asyncio.to_thread(storage.refresh_broker_presence)
         storage.rebuild_broker_graph()
         total = storage.db.execute("SELECT COUNT(*) FROM brokers").fetchone()[0]
         rows = storage.db.execute("""
@@ -104,7 +105,7 @@ async def list_brokers(
                    rental_count, commercial_count, group_count, market_count,
                    building_count, active_days_30, first_seen_at, last_seen_at
             FROM brokers
-            ORDER BY observation_count DESC, last_seen_at DESC
+            ORDER BY last_seen_at DESC NULLS LAST, observation_count DESC
             LIMIT ? OFFSET ?
         """, (page_limit, page_offset)).fetchall()
     except Exception:

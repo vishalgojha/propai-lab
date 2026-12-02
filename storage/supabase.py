@@ -12736,6 +12736,21 @@ class SupabaseStorage(SupabaseStorage):
         except Exception:
             return {"observations": 0, "evidence": 0}
 
+    def refresh_broker_presence(self) -> dict:
+        """Plain sender data (phone, name, group, last message time) from saved
+        group messages. No model extraction. Incremental via a watermark."""
+        try:
+            data = self.db.execute("SELECT refresh_broker_presence()").fetchone()
+            if data:
+                val = data[0]
+                if isinstance(val, str):
+                    import json
+                    return json.loads(val)
+                return dict(val)
+        except Exception:
+            _logger.exception("refresh_broker_presence failed; broker last-seen may be stale")
+        return {}
+
     def rebuild_broker_graph(self) -> dict:
         try:
             data = self.db.execute(

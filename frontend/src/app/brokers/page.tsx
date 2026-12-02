@@ -499,7 +499,7 @@ export default function BrokersPage() {
                 <div className="flex items-center justify-between border-t border-[var(--border)] pt-3">
                   <div className="text-caption text-[var(--text-secondary)]">
                     <Clock className="w-3 h-3 inline-block align-middle mr-1" />
-                    {formatRelativeTime(broker.last_seen_at)}
+                    Last seen {formatRelativeTime(broker.last_seen_at)}
                   </div>
                   <Link
                     href={`/brokers/${broker.id}`}
