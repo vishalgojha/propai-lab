@@ -176,6 +176,15 @@ async def reminder_loop() -> None:
     Safe with several workers: the ledger row is inserted before sending and
     the (organization, stage) key rejects a second insert.
     """
+    if os.getenv("SIGNUP_REMINDERS_TEST_SEND", "").lower() == "true":
+        # One labelled test mail to the owner's own address only. Remove the env var after use.
+        ok = await _send(
+            "vishal@chaoscraftlabs.com",
+            "TEST: PropAI email check (ignore)",
+            "This is a test email from PropAI's email setup. Sender should show hello@propai.live and Reply should go to vishal@chaoscraftlabs.com. Nothing to do.",
+            "00000000-0000-0000-0000-000000000000",
+        )
+        _log.info("Reminder test email sent=%s", ok)
     await asyncio.sleep(600)
     while True:
         try:
