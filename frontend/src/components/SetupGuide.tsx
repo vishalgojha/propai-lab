@@ -135,7 +135,7 @@ export default function SetupGuide({ variant = "page" }: { variant?: "page" | "c
     },
     {
       id: "groups",
-      title: "Choose groups for extraction",
+      title: "Choose groups",
       body: "Pick the broker groups PropAI may process into listings and requirements. Confirmed groups stay private to your workspace: sharing listings with other brokers is a separate, explicit confirmation, never implied here. Private WhatsApp messages are not captured.",
       state: stepState(groupsConfirmed, statusKnown && whatsappConnected),
       cta: { href: "/whatsapp?tab=groups", label: "Choose groups" },

@@ -1,3 +1,4 @@
+import { registerAdsTools } from "./tools/ads.ts";
 import { recordSearchUsage } from "./usage.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -196,6 +197,7 @@ export function createMcpServer(context: ToolContext = {}) {
   registerSubmittedPostTools(server, context);
   registerIntelligenceTools(server, context);
   registerContactTools(server, context);
+  registerAdsTools(server, context);
 
   // ── Additional tools ──
 
