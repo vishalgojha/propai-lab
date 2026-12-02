@@ -37,7 +37,10 @@ function dueOf(row: CrmInventoryItem) {
 }
 
 function titleOf(row: CrmInventoryItem) {
-  return row.building_name?.trim() || row.location?.trim() || "Untitled property";
+  const named = row.building_name?.trim() || row.location?.trim();
+  if (named) return named;
+  const raw = String((row as { notes?: string }).notes || "").replace(/\s+/g, " ").trim();
+  return raw ? (raw.length > 80 ? `${raw.slice(0, 80)}…` : raw) : "Untitled property";
 }
 
 function shareUrl(row: CrmInventoryItem) {

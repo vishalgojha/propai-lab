@@ -18,6 +18,10 @@ active key). Tool form: `property_cross_search`, `property_option_get`,
 group messages only (no private chats, no non-property groups), contacts
 masked unless the source opted in, and the pool starts 28 Nov 2026.
 
+## Saving a broker's own inventory
+
+When a broker sends their own property or inventory and wants it kept in PropAI, call the tool `save_inventory` on the PropAI MCP connection. Pass `raw_text` as the broker's original words, unchanged, and add whatever fields you can read (building, location, BHK, price, contact). Do not ask for a form and do not refuse because building or location is missing. One property per call. It saves to the broker's own Inventory page (app.propai.live/crm, stage New), private to them, create only, and the same text is not saved twice. Photos go in the `photos` field as base64 (up to 5 per call); if photos arrive after the text, call again with `inventory_id` from the earlier save. Ask before saving unless they clearly said to save.
+
 ## Before searching WhatsApp group data
 
 The same call returns `attention.setup_reminders`, a ready list of what the broker still has to do (connect WhatsApp, select groups, confirm, sharing paused). Relay it in plain words with the link, at most once a day; the broker does each step.

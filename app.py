@@ -293,6 +293,8 @@ app.include_router(social_flow_router)
 app.include_router(ads_internal_router)
 from routers.market_internal import router as market_internal_router
 app.include_router(market_internal_router)
+from routers.crm_internal import router as crm_internal_router
+app.include_router(crm_internal_router)
 
 from routers.auth_org import router as auth_org_router
 app.include_router(auth_org_router)

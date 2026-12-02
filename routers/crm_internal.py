@@ -1,0 +1,114 @@
+"""Service-to-service save of a broker's free-form inventory for the PropAI MCP app.
+
+Creates one crm_inventory row in the caller's own workspace (the one the /crm
+page reads). Create only: never updates or deletes. The broker's original
+words are stored as sent in notes. Missing building or location is allowed.
+A repeat of the same text, or the same building, location, BHK and quote, in
+the same workspace returns the existing row instead of a second card.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import re
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from routers.ads_internal import _check_service_token, _scope
+from routers.common import storage
+from routers.crm import _normalize_inventory_payload
+
+_MAX_PHOTOS = 5
+
+router = APIRouter(tags=["crm-internal"])
+
+_FIELDS = ("building_name", "location", "tower", "bhk", "floor", "area_sqft", "quote", "furnishing",
+           "amenities", "owner_name", "availability", "pets_okay", "contact_name", "contact_number")
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", (text or "").strip().lower())
+
+
+@router.post("/api/internal/crm/inventory-save")
+async def inventory_save(request: Request, body: dict[str, Any]):
+    _check_service_token(request)
+    tenant_id, user_id = _scope(body)
+    raw = str(body.get("raw_text") or "").strip()
+    existing_id = body.get("inventory_id")
+    photos = body.get("photos") or []
+    if not isinstance(photos, list) or len(photos) > _MAX_PHOTOS:
+        raise HTTPException(400, f"photos must be a list of at most {_MAX_PHOTOS} base64 images")
+    if existing_id is None and len(raw) < 4:
+        raise HTTPException(400, "raw_text is required: pass the broker's original words")
+    if existing_id is not None and not photos:
+        raise HTTPException(400, "inventory_id is only for adding photos to an existing card")
+    if len(raw) > 20000:
+        raise HTTPException(400, "raw_text is too long")
+    fields = body.get("fields") or {}
+    if not isinstance(fields, dict):
+        raise HTTPException(400, "fields must be an object")
+    if storage is None:
+        raise HTTPException(503, "storage_unavailable")
+
+    def member():
+        return storage.client.table("organization_members").select("user_id").eq(
+            "organization_id", tenant_id).eq("user_id", user_id).limit(1).execute().data
+
+    if not await asyncio.to_thread(member):
+        raise HTTPException(403, "User is not a member of this workspace")
+
+    async def attach(inv_id: int):
+        from private_crm_photos import save_photo
+        done = 0
+        for item in photos:
+            try:
+                content = base64.b64decode(str(item).split(",", 1)[-1], validate=False)
+            except Exception:
+                raise HTTPException(400, "A photo is not valid base64")
+            await asyncio.to_thread(save_photo, storage.client, tenant_id, inv_id, user_id, content)
+            done += 1
+        return done
+
+    if existing_id is not None:
+        try:
+            inv_id = int(existing_id)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "inventory_id must be a number")
+        from private_crm_photos import inventory_target
+        await asyncio.to_thread(inventory_target, storage.client, tenant_id, inv_id)
+        return {"status": "photos_added", "saved": False, "id": inv_id, "photos_added": await attach(inv_id)}
+
+    payload = _normalize_inventory_payload(
+        {**{k: fields.get(k) for k in _FIELDS}, "notes": raw}, allow_evidence_only=True)
+    payload["notes"] = raw
+    payload.update({"tenant_id": tenant_id, "created_by": user_id, "source": "chat"})
+
+    def find_dupe():
+        table = storage.client.table("crm_inventory")
+        rows = table.select("id,notes,building_name,location,bhk,quote").eq("tenant_id", tenant_id) \
+            .order("id", desc=True).limit(500).execute().data or []
+        for r in rows:
+            if _norm(r.get("notes") or "") == _norm(raw):
+                return r
+            keys = [_norm(str(payload.get(k) or "")) for k in ("building_name", "location", "bhk", "quote")]
+            if keys[0] and keys[1] and all(keys) and keys == [_norm(str(r.get(k) or "")) for k in ("building_name", "location", "bhk", "quote")]:
+                return r
+        return None
+
+    dupe = await asyncio.to_thread(find_dupe)
+    if dupe:
+        added = await attach(dupe["id"]) if photos else 0
+        return {"status": "duplicate", "saved": False, "id": dupe["id"], "photos_added": added}
+
+    def insert():
+        return storage.client.table("crm_inventory").insert(payload).execute().data or []
+
+    rows = await asyncio.to_thread(insert)
+    if not rows:
+        raise HTTPException(500, "Save failed")
+    added = await attach(rows[0]["id"]) if photos else 0
+    return {"status": "saved", "saved": True, "id": rows[0]["id"], "photos_added": added,
+            "has_building_or_location": bool(payload["building_name"] or payload["location"])}
