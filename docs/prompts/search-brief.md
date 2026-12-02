@@ -37,3 +37,13 @@ Media on group messages (REST only):
   `POST /messages/{raw_message_id}/media-text` , saving deletes the stored
   media at once. A 410 means the media expired or was already deleted; fall
   back to the message text.
+
+Own feed versus shared pool:
+- The normal message search and listing tools read only the broker's own
+  workspace. For market-wide questions also call the shared pool search
+  (`POST /market/search` on REST, `property_cross_search` where present). It
+  searches groups other brokers chose to share with all PropAI brokers.
+- The pool is forward-only: it holds a group's messages posted after that
+  group was shared, and never imported history. Today it starts on 28 Nov 2026,
+  so say "shared pool from 28 Nov" and do not call it a full history. It gets
+  deeper every day. Pool contacts stay masked unless the source opted in.
