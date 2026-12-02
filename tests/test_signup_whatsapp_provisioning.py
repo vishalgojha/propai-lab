@@ -28,7 +28,7 @@ class FakeStorage:
         for row in self.connections:
             if str(row["phone_number"]).startswith("Unpaired:"):
                 return row
-        return self.add_org_whatsapp_connection(org_id, f"Unpaired:{broker_id}", "", broker_id)
+        return self.add_org_whatsapp_connection(org_id, f"Unpaired:{org_id}", "", broker_id)
 
     def add_org_whatsapp_phone_directory(self, org_id, broker_id, phone_number, label, active):
         self.directory.append({
@@ -47,7 +47,7 @@ def test_signup_without_phone_still_gets_qr_pairing_placeholder(monkeypatch):
     common._ensure_signup_whatsapp_phone({"user_metadata": {}}, "org-1")
 
     assert len(storage.connections) == 1
-    assert storage.connections[0]["phone_number"].startswith("Unpaired:phone-")
+    assert storage.connections[0]["phone_number"] == "Unpaired:org-1"
     assert storage.directory == []
 
     common._ensure_signup_whatsapp_phone({"user_metadata": {}}, "org-1")
@@ -124,7 +124,7 @@ def test_unpaired_once_falls_back_only_when_function_missing():
     storage.add_org_whatsapp_connection = lambda org, phone, inst="", broker="": (inserted.append({"id": 1, "phone_number": phone}) or inserted[0])
     first = storage.add_unpaired_org_whatsapp_connection_once("o1", "b1")
     second = storage.add_unpaired_org_whatsapp_connection_once("o1", "b1")
-    assert first["phone_number"] == "Unpaired:b1" and second is first and len(inserted) == 1
+    assert first["phone_number"] == "Unpaired:o1" and second is first and len(inserted) == 1
 
 
 @pytest.mark.parametrize("status,body", [

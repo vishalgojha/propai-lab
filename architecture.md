@@ -178,6 +178,12 @@ that unpaired session rather than running competing WhatsApp pairing flows.
 Reconnect remains reserved for an already-paired saved session; a connected
 session rejects a new QR-pairing request.
 
+Each workspace has at most one automatically provisioned `Unpaired:*` QR
+placeholder. Provisioning is serialized by a database advisory lock and backed
+by a partial unique index; a page load or concurrent tenant-resolution request
+must never create another WhatsApp card. Malformed short numeric connection rows
+are not valid identities and are excluded from the phone-management surface.
+
 The earliest active WhatsApp connection is the sole continuous-extraction
 owner for this single-tenant workspace. Its live group events are captured
 into tenant-scoped `raw_messages` independently of the group-selection screen.

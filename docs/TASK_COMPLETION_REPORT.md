@@ -1808,3 +1808,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: This changes the Ads Studio handoff and copy; it does not remove the existing Meta API integration or make live Meta campaign reads available without Meta authorization.
 - Next action: Push and redeploy `propai-lab:main-app`, then verify Ads Studio draft flow and Instinct/MCP links in the browser.
 
+### Prevent automatic duplicate WhatsApp numbers (2026-12-02)
+
+- Requested outcome: Stop two malformed/random WhatsApp connection cards from being automatically created and prevent recurrence.
+- Files/services changed: `routers/whatsapp_sync.py`, `storage/supabase.py`, `supabase/migrations/20261202130000_atomic_whatsapp_placeholder_provisioning.sql`, `tests/test_signup_whatsapp_provisioning.py`, and `architecture.md`. The affected production service is `propai-lab:main-app`; the Supabase migration must be applied to the linked database.
+- Behavior: Short malformed numeric connection rows are excluded from the phone-management response immediately after the API redeploy. Automatic QR placeholder provisioning now uses a deterministic workspace value as a safe fallback, while the migration adds an advisory-lock RPC, a partial unique index, duplicate-placeholder cleanup, and cleanup for malformed orphan rows.
+- Verification performed: `pytest -q tests/test_signup_whatsapp_provisioning.py` passed 14 tests; Python compilation of the changed backend modules passed; `git diff --check` passed. Independent task-verifier review: **PARTIAL** — code-path and local tests pass, but production migration/data cleanup cannot be confirmed from this environment.
+- Deployment/push status: Pending commit and push. `propai-lab:main-app` requires redeployment, and the Supabase migration requires application to the linked `propai-lab` database.
+- Known limitations or failures: This environment has no authenticated Supabase database session, so production row deletion and migration application could not be directly confirmed here. The API read-time guard protects the live UI until the migration is applied.
+- Next action: Commit and push, apply the migration, redeploy `propai-lab:main-app`, then confirm only the valid WhatsApp number remains on `/whatsapp?tab=numbers`.
+

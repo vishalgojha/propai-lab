@@ -537,6 +537,18 @@ async def list_phones(
     except Exception as exc:
         _logger.error("WhatsApp phone lookup failed for org %s: %s", org_id, exc)
         raise HTTPException(503, "Phone list is temporarily unavailable") from exc
+    # Duplicate-provisioning races from older deployments could leave short
+    # numeric values behind. They are not valid WhatsApp identities and must
+    # not render as cards or consume the workspace's three-number capacity.
+    # The cleanup migration removes these rows; this guard keeps the UI safe
+    # while production catches up.
+    def usable_saved_phone(row: dict) -> bool:
+        value = str(row.get("phone_number") or "").strip()
+        if not value or value.startswith("Unpaired:"):
+            return True
+        return len("".join(ch for ch in value if ch.isdigit())) >= 10
+
+    phones = [phone for phone in phones if usable_saved_phone(phone)]
     ingestor_statuses = {}
     ingestor_reachable = False
     ingestor_error = ""

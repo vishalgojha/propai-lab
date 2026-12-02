@@ -4001,9 +4001,9 @@ class SupabaseStorage(Storage):
 
         Uses a database function with a per-org advisory lock so concurrent API
         workers cannot each insert one. When the function is not installed yet
-        it falls back to a check-then-insert that is guarded only inside this
-        process: with several API workers that is NOT duplicate-proof until the
-        migration is applied.
+        it uses a deterministic placeholder so the existing
+        (organization_id, phone_number) unique constraint still protects the
+        fallback across API workers.
         """
         name = "add_unpaired_whatsapp_connection_once"
         try:
@@ -4011,11 +4011,19 @@ class SupabaseStorage(Storage):
         except RuntimeError as exc:
             if not self._is_missing_rpc_error(exc, name):
                 raise
-            _logger.warning("%s is not installed; using process-local guarded insert for %s", name, org_id)
+            _logger.warning("%s is not installed; using deterministic placeholder fallback for %s", name, org_id)
             existing = self.get_org_placeholder_whatsapp_connection(org_id)
             if existing:
                 return existing
-            return self.add_org_whatsapp_connection(org_id, f"Unpaired:{broker_id}", "", broker_id)
+            try:
+                return self.add_org_whatsapp_connection(org_id, f"Unpaired:{org_id}", "", broker_id)
+            except Exception as insert_exc:
+                if "unique" not in str(insert_exc).lower() and "duplicate" not in str(insert_exc).lower():
+                    raise
+                existing = self.get_org_placeholder_whatsapp_connection(org_id)
+                if existing:
+                    return existing
+                raise
         if isinstance(rows, dict):
             rows = [rows]
         return rows[0] if rows else None
