@@ -1449,6 +1449,25 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
     setError(null);
   };
 
+  // One-tap helper: ticks only property-looking groups (by name class), never
+  // product groups. It only stages ticks; nothing is saved until the broker
+  // presses Confirm and then Allow.
+  const selectPropertyGroups = () => {
+    if (savingSelection || !data) return;
+    const picks = (data.groups || []).filter((group) =>
+      group.selectable !== false && !group.opted_out
+      && marketSharing.shareClassByJid[group.group_jid] === "property"
+      && !PROPAI_INTERNAL_GROUP_PATTERN.test(whatsappGroupDisplayName(group))
+      && !whatsappGroupTopicHint(group));
+    const cap = data.unlimited || data.cap == null ? picks.length : data.cap;
+    const chosen = picks.slice(0, cap);
+    setSelectedGroups(new Set(chosen.map((group) => group.group_jid)));
+    setMessage(chosen.length
+      ? `${chosen.length} property-looking group${chosen.length === 1 ? " is" : "s are"} ticked. Untick any you do not want, then press Confirm. Nothing is saved until you confirm.`
+      : "No groups were recognised as property groups by name. Tick the groups you want yourself.");
+    setError(null);
+  };
+
   const handleCheckGroup = async (group: OnboardingGroup) => {
     if (checkingGroup) return;
     setCheckingGroup(group.group_jid);
@@ -2068,6 +2087,14 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
       <div className="mt-4">
         {data?.groups?.length ? (
           <>
+            <div className="mb-3 rounded-lg border border-sky-400/25 bg-sky-500/[0.05] px-3 py-2.5 text-xs text-sky-100" data-testid="groups-trust-box">
+              <div className="font-semibold">You choose what PropAI reads</div>
+              <ul className="mt-1 space-y-0.5 text-[11px] text-sky-100/85">
+                <li>✓ Only groups you tick and confirm are saved. Nothing is ticked for you.</li>
+                <li>✓ Your private chats and unticked groups are never saved.</li>
+                <li>✓ Many groups? Press Select property groups, untick any you do not want, then Confirm.</li>
+              </ul>
+            </div>
             <div className="mb-3 flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2">
               <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
               <input
@@ -2087,7 +2114,25 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
                   disabled={savingSelection}
                   className="rounded-lg border border-cyan-400/30 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-500/10 disabled:opacity-50"
                 >
-                  Include all groups
+                  Select all groups
+                </button>
+                {marketSharing.available && (
+                  <button
+                    type="button"
+                    onClick={selectPropertyGroups}
+                    disabled={savingSelection}
+                    className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+                  >
+                    Select property groups
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedGroups(new Set())}
+                  disabled={savingSelection || selectedGroups.size === 0}
+                  className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-zinc-300 hover:bg-white/10 disabled:opacity-40"
+                >
+                  Clear ticks
                 </button>
                 <button
                   type="button"
