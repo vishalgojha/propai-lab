@@ -9,6 +9,7 @@ import { getProfile, saveProfile, getCurrentOrg, getPhones, getStats, isLiveWhat
 import { useAuth } from "@/lib/AuthProvider";
 import { getSupabase } from "@/lib/auth";
 import BrokerGroupInviteCard from "@/components/BrokerGroupInviteCard";
+import ReferralPanel from "@/components/ReferralPanel";
 import { AccountDangerZone } from "@/components/AccountDangerZone";
 
 const CITIES = [
@@ -610,6 +611,8 @@ export function ProfilePage() {
                 </div>
               )}
             </section></>}
+
+            <ReferralPanel />
 
             <BrokerGroupInviteCard />
 

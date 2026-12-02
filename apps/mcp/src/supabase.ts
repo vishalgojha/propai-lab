@@ -191,7 +191,7 @@ export function computeExistingMcpTrialState(
 export async function ensureMcpTrial(tenantId: string) {
   const { data, error } = await supabase
     .from("organizations")
-    .select("mcp_trial_started_at, mcp_trial_ends_at, mcp_trial_started_via")
+    .select("mcp_trial_started_at, mcp_trial_ends_at, mcp_trial_started_via, trial_bonus_days")
     .eq("id", tenantId)
     .limit(1)
     .maybeSingle();
@@ -202,7 +202,8 @@ export async function ensureMcpTrial(tenantId: string) {
   }
 
   const startedAt = new Date();
-  const endsAt = new Date(startedAt.getTime() + 15 * 24 * 60 * 60 * 1000);
+  const bonusDays = Number((data as { trial_bonus_days?: number | null } | null)?.trial_bonus_days ?? 0) || 0;
+  const endsAt = new Date(startedAt.getTime() + (15 + bonusDays) * 24 * 60 * 60 * 1000);
   const { error: updateError } = await supabase
     .from("organizations")
     .update({

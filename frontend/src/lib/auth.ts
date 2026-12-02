@@ -92,6 +92,7 @@ export async function signUp(
   workspaceName?: string,
   phone?: string,
   connectCode?: string,
+  referralCode?: string,
 ) {
   const { data, error } = await getSupabase().auth.signUp({
     email,
@@ -103,6 +104,7 @@ export async function signUp(
         ...(workspaceName ? { workspace_name: workspaceName } : {}),
         ...(phone ? { phone } : {}),
         ...(connectCode ? { propai_connect_code: connectCode } : {}),
+        ...(referralCode ? { referral_code: referralCode } : {}),
       },
     },
   });

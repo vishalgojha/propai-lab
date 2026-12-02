@@ -633,7 +633,7 @@ def _record_assistant_trial_start(tenant_id: str) -> None:
         return
     try:
         existing = storage.client.table("organizations").select(
-            "mcp_trial_started_at, mcp_trial_ends_at"
+            "mcp_trial_started_at, mcp_trial_ends_at, trial_bonus_days"
         ).eq("id", tenant_id).limit(1).execute()
         row = (existing.data or [None])[0] if existing else None
         if row and (row.get("mcp_trial_started_at") or row.get("mcp_trial_ends_at")):
@@ -644,7 +644,7 @@ def _record_assistant_trial_start(tenant_id: str) -> None:
         now = datetime.now(timezone.utc)
         storage.client.table("organizations").update({
             "mcp_trial_started_at": now.isoformat(),
-            "mcp_trial_ends_at": (now + timedelta(days=ASSISTANT_TRIAL_DAYS)).isoformat(),
+            "mcp_trial_ends_at": (now + timedelta(days=ASSISTANT_TRIAL_DAYS + int((row or {}).get("trial_bonus_days") or 0))).isoformat(),
             "mcp_trial_started_via": TRIAL_START_FIRST_SEARCH,
         }).eq("id", tenant_id).is_("mcp_trial_started_at", "null").is_("mcp_trial_ends_at", "null").execute()
         # Only a brand-new cohort (both dates absent) ever reaches the write.

@@ -60,6 +60,8 @@ function SignupContent() {
         fullName,
         workspaceName.trim() || undefined,
         phoneDigits,
+        undefined,
+        (typeof window !== "undefined" && window.localStorage.getItem("propai_ref")) || undefined,
       );
       setSuccess("Check your email to confirm your account");
       setTimeout(() => router.push(`/auth/login?next=${encodeURIComponent(next)}`), 2000);

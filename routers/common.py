@@ -383,6 +383,11 @@ def _resolve_user_organization_id(user: dict) -> str | None:
             permission_keys=["view_inbox", "reply_whatsapp"],
         )
         _ensure_signup_whatsapp_phone(user, tid)
+        try:
+            from routers.referrals import record_signup_referral
+            record_signup_referral(user, tid)
+        except Exception:
+            pass
         return tid
     return None
 

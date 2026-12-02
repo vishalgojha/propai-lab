@@ -911,6 +911,12 @@ async def sync_status_update(request: Request):
                 )
             except Exception as exc:
                 print(f"[sync/status] persist failed for broker {broker_id}: {exc}", flush=True)
+            if body.get("connected") and phone_number and not previous_status.get("connected"):
+                try:
+                    from routers.referrals import reward_referral_for_broker
+                    await asyncio.to_thread(reward_referral_for_broker, broker_id, phone_number)
+                except Exception as exc:
+                    print(f"[sync/status] referral reward skipped for broker {broker_id}: {exc}", flush=True)
         return {"ok": True}
     except Exception as e:
         return {"ok": False, "error": str(e)}

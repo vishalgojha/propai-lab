@@ -2922,3 +2922,18 @@ export function getBuildingSuggestions(query: string, limit = 20) {
     `/buildings/suggestions?${params.toString()}`,
   );
 }
+
+export type MyReferrals = {
+  code: string | null;
+  link: string | null;
+  message?: string;
+  cap: number;
+  bonus_days_per_referral: number;
+  bonus_days_total: number;
+  counts: { signed_up: number; connected_whatsapp: number; started_trial: number; rewarded: number };
+  referrals: { workspace: string; signed_up_at: string; connected_whatsapp: boolean; started_trial: boolean; rewarded: boolean }[];
+};
+
+export function getMyReferrals() {
+  return fetchJSON<MyReferrals>("/referrals/me");
+}
