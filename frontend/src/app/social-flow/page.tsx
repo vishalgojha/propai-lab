@@ -261,10 +261,10 @@ export default function SocialFlowPage() {
       </nav>
 
       <main className="mx-auto flex min-h-0 w-full max-w-none flex-1 flex-col overflow-hidden px-4 py-4 sm:px-8 sm:py-5 lg:px-10">
-        <div role="note" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-3 py-2 text-xs text-amber-100"><span className="rounded-full border border-amber-300/30 px-2 py-0.5 font-semibold uppercase tracking-wide">Experimental</span><span>Social Flow is experimental. Review every draft, recommendation, and approval before publishing; campaign data may be incomplete.</span></div>
+        <div role="note" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-3 py-2 text-xs text-amber-100"><span className="rounded-full border border-amber-300/30 px-2 py-0.5 font-semibold uppercase tracking-wide">Experimental</span><span>Review before publishing</span></div>
         {activeTab === "ads" ? (
           <section className="min-h-0 flex-1 rounded-3xl border border-white/10 bg-white/[0.02] p-5 sm:p-7">
-            <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold">Current ads</p><p className="mt-1 text-xs text-zinc-500">Live campaign status, spend, and leads from your connected Meta account.</p></div><button type="button" onClick={() => void loadCurrentAds()} disabled={busy} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-zinc-300 hover:border-emerald-400/40 disabled:opacity-40">Refresh</button></div>
+            <div className="flex items-center justify-between gap-3"><div><p className="text-sm font-semibold">Current ads</p></div><button type="button" onClick={() => void loadCurrentAds()} disabled={busy} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-zinc-300 hover:border-emerald-400/40 disabled:opacity-40">Refresh</button></div>
             {currentAds ? <pre className="mt-5 h-[calc(100%-72px)] overflow-auto whitespace-pre-wrap rounded-2xl border border-white/10 bg-[#11151c] p-4 text-sm leading-6 text-zinc-200">{currentAds}</pre> : <div className="mt-16 text-center text-sm text-zinc-500">{connectionStatus === "connected" ? "Loading your live campaigns…" : "Connect Meta setup in the assistant first, then your campaigns will appear here."}</div>}
           </section>
         ) : <>
@@ -288,7 +288,6 @@ export default function SocialFlowPage() {
           <textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); submit(); } }} rows={1} placeholder={assets.length ? "Ask PropAI about the attached creative…" : "Tell PropAI what you want to do with your Meta Ads…"} className="max-h-36 min-h-10 flex-1 resize-none bg-transparent py-2 text-sm text-white outline-none placeholder:text-zinc-500" />
           <button type="submit" disabled={!input.trim() || busy || !tokenReady} aria-label="Send" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-black hover:bg-emerald-300 disabled:opacity-40"><Send className="h-4 w-4" /></button>
         </form>
-        <p className="mt-2 text-center text-[11px] text-zinc-600">PropAI prepares actions for approval. Meta credentials stay server-side.</p>
         </>}
       </main>
     </div>

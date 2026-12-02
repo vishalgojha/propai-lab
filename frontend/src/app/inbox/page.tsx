@@ -2993,13 +2993,7 @@ function UnifiedMarketInbox() {
       <div className="market-feed-header shrink-0 border-b border-[var(--zone-light-border)] bg-[var(--zone-light-card)] px-4 py-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-[0.25em] text-[#6B8E63]">{triageFilter === "raw" ? "Original WhatsApp messages" : "Structured market data"}</div>
             <h1 className="mt-1 text-xl font-semibold">{triageFilter === "raw" ? "Raw Messages" : "Extracted Records"}</h1>
-            <p className="mt-1 text-xs text-zinc-500">
-              {triageFilter === "raw"
-                ? `${rawScope === "groups" ? "Original messages from your connected groups" : "Private direct messages captured from WhatsApp"}, newest first. Repeated posts are shown once. Job ads are hidden automatically.`
-                : `Listings and buyer requirements from your WhatsApp market · ${scope}`}
-            </p>
           </div>
           <div className="flex flex-col items-end gap-1">
             <Button type="button" variant="outline" size="sm" onClick={() => void refreshData()} disabled={loading || refreshing} className="border-[var(--line)] bg-transparent text-[var(--mist)] hover:border-[var(--signal-lime)] hover:bg-[var(--surface-hover)]">

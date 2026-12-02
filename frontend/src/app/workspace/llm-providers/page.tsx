@@ -306,7 +306,6 @@ export default function LLMProvidersPage() {
       <div className="flex justify-between items-center mb-8">
         <div>
           <h1 className="text-2xl font-bold text-white">LLM Providers & Keys</h1>
-          <p className="text-gray-400 text-sm">Manage API keys and switch between inference providers</p>
           {loadError && <p className="mt-2 text-sm text-red-400">{loadError}</p>}
         </div>
         <button

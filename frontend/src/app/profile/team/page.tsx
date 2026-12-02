@@ -199,7 +199,6 @@ export function MembersPage() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="text-2xl font-bold text-white">Team</h1>
-          <p className="text-gray-400 text-sm">Manage your brokerage team, roles, and permissions</p>
         </div>
         <div className="flex gap-3">
           {tab === "roles" && (
