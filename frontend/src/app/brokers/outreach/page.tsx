@@ -180,8 +180,8 @@ const V8_LONG_DRAFT = [
   "Vishal Ojha",
   "PropAI"
 ].join("\n");
-// Dec 2: short, no "- " lines. WhatsApp turns "- " lines into an indented list that wraps narrow and pushes the message past "Read more". Key lines first.
-const DRAFT_TEMPLATE = [
+// Dec 2 (replaced by the owner's own text below, kept so saved copies migrate): short, no "- " lines. WhatsApp turns "- " lines into an indented list that wraps narrow and pushes the message past "Read more". Key lines first.
+const V9_SHORT_DRAFT = [
   "Hi,",
   "",
   "I built PropAI so brokers don't have to scroll through WhatsApp groups. Search your groups in one go, like \"2 BHK Bandra West furnished\", and see the original posts.",
@@ -195,9 +195,11 @@ const DRAFT_TEMPLATE = [
   "Vishal Ojha",
   "PropAI"
 ].join("\n");
+// Dec 2: the owner chose his own full text (same as V8_LONG_DRAFT) as the default.
+const DRAFT_TEMPLATE = V8_LONG_DRAFT;
 // A saved template that is still a previous unedited default moves to the new default; edited templates are kept.
 const OPT = GROUP_INVITE ? `\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}` : "";
-const PREVIOUS_DEFAULT_TEMPLATES = [V8_LONG_DRAFT, V7_DRAFT, SHORT_V6_DRAFT, PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2, V3_BASE_DRAFT, `${V3_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT_2}${OPT}`, buildDraftPrev(GROUP_INVITE, false), buildDraftPrev(GROUP_INVITE, true), buildDraftV5(GROUP_INVITE), buildDraftV5(GROUP_INVITE, false), SHORT_V6_DRAFT, V7_DRAFT];
+const PREVIOUS_DEFAULT_TEMPLATES = [V9_SHORT_DRAFT, V7_DRAFT, SHORT_V6_DRAFT, PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2, V3_BASE_DRAFT, `${V3_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT_2}${OPT}`, buildDraftPrev(GROUP_INVITE, false), buildDraftPrev(GROUP_INVITE, true), buildDraftV5(GROUP_INVITE), buildDraftV5(GROUP_INVITE, false), SHORT_V6_DRAFT, V7_DRAFT];
 
 type Row = {
   id: number | string;
