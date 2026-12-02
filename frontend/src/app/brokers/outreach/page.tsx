@@ -17,6 +17,8 @@ const PREVIOUS_BASE_DRAFT =
   "Hi, this is Vishal. I built PropAI so brokers don't have to scroll through WhatsApp groups: you search captured group messages by locality, BHK, budget and furnishing, and see the original posts. It works best with an assistant like Instinct. If you want to try it, reply here and I'll send the setup steps. If something doesn't work, just send me a screenshot.";
 const BASE_DRAFT =
   "Hi, this is Vishal. I built PropAI so brokers don't have to scroll through WhatsApp groups: you search captured group messages by locality, BHK, budget and furnishing, and see the original posts. You can search these messages by chatting on WhatsApp with an AI assistant called Instinct. Reply if you'd like to try it. I'll send you an invite to Instinct and help you connect PropAI. If something doesn't work, just send me a screenshot.";
+// WhatsApp demo video hosted by PropAI itself (no third-party site), sent as a link line.
+const DEFAULT_VIDEO_URL = "https://app.propai.live/demo/propai-whatsapp-demo.mp4";
 const GROUP_INVITE = brokerGroupInviteUrl();
 // Owner asked for the brokers group link in the prefilled message (Nov 28). Optional line, link only.
 const DRAFT_TEMPLATE = GROUP_INVITE ? `${BASE_DRAFT}\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}` : BASE_DRAFT;
@@ -56,6 +58,9 @@ export default function BrokerOutreachPage() {
   const [marksState, setMarksState] = useState<"loading" | "synced" | "failed">("loading");
   const [markError, setMarkError] = useState("");
   const [ready, setReady] = useState(false);
+  // Optional demo video link. WhatsApp chat links cannot attach a file, so the
+  // video goes in as a link line at the end of the message. Empty = no change.
+  const [videoUrl, setVideoUrl] = useState("");
   const [query, setQuery] = useState("");
   const [mix, setMix] = useState<"all" | "supply" | "demand">("all");
   const [activeDays, setActiveDays] = useState(0);
@@ -65,8 +70,15 @@ export default function BrokerOutreachPage() {
 
   useEffect(() => {
     setStore(parseStore(window.localStorage.getItem(OUTREACH_STORE_KEY), DRAFT_TEMPLATE, PREVIOUS_DEFAULT_TEMPLATES));
+    const savedVideo = window.localStorage.getItem("propai_outreach_video_url");
+    setVideoUrl(savedVideo === null ? DEFAULT_VIDEO_URL : savedVideo);
     setReady(true);
   }, []);
+  useEffect(() => {
+    if (ready) window.localStorage.setItem("propai_outreach_video_url", videoUrl);
+  }, [videoUrl, ready]);
+  const videoLinkOk = /^https:\/\/\S+$/.test(videoUrl.trim());
+  const outgoingText = videoLinkOk ? `${store.template}\n\nDemo video: ${videoUrl.trim()}` : store.template;
   useEffect(() => {
     if (ready) window.localStorage.setItem(OUTREACH_STORE_KEY, JSON.stringify(store));
   }, [store, ready]);
@@ -211,9 +223,17 @@ export default function BrokerOutreachPage() {
         <textarea id="tpl" value={store.template} onChange={(e) => setStore((s) => ({ ...s, template: e.target.value }))}
           rows={5} className="mt-2 w-full rounded-lg border border-white/10 bg-zinc-900 p-3 text-sm text-zinc-200" />
         <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-zinc-500">
-          <span>{store.template.length} characters, same text for every broker</span>
+          <span>{outgoingText.length} characters, same text for every broker</span>
           <button className="underline hover:text-zinc-300" onClick={() => setStore((s) => ({ ...s, template: DRAFT_TEMPLATE }))}>Reset to draft</button>
         </div>
+        <label className="mt-4 block text-xs font-semibold uppercase tracking-wider text-zinc-500" htmlFor="vid">Demo video link (optional)</label>
+        <input id="vid" type="url" inputMode="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://..."
+          className="mt-2 w-full rounded-lg border border-white/10 bg-zinc-900 p-3 text-sm text-zinc-200" />
+        <p className="mt-1 text-xs text-zinc-500">
+          {videoUrl.trim() === "" ? "WhatsApp links cannot attach a file, so the video goes in as a link on its own line at the end. Leave empty to send text only. To attach the file itself instead, download it below and add it in the chat."
+            : videoLinkOk ? "Added to every message as: Demo video: <link>. WhatsApp shows a preview of it." : "Use a full link starting with https://. Until then it is not added."}
+        </p>
+        <a href={DEFAULT_VIDEO_URL} download className="mt-2 inline-block text-xs underline text-zinc-400 hover:text-zinc-200">Download the demo video (to attach in the chat)</a>
       </section>
 
       <section className="rounded-2xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
@@ -245,7 +265,7 @@ export default function BrokerOutreachPage() {
 
       <div className="space-y-2">
         {view.map(({ r, phone, key, st }) => {
-          const link = phone.kind === "international" || phone.kind === "assumed_india" ? buildWaLink(phone.e164digits, store.template) : "";
+          const link = phone.kind === "international" || phone.kind === "assumed_india" ? buildWaLink(phone.e164digits, outgoingText) : "";
           const shownPhone = phone.kind === "international" || phone.kind === "assumed_india" ? `+${phone.e164digits}` : "";
           return (
             <article key={String(r.id)} className="flex flex-wrap items-center gap-3 rounded-xl border border-white/10 bg-[var(--surface)] p-3">
