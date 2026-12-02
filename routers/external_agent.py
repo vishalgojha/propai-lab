@@ -58,7 +58,7 @@ DEFAULT_READ_SCOPES = {
     "broker_market:read",
     # Saving the broker's own inventory and its photos is on by default too
     # (own workspace only, create only). Owner decision 2 Dec 2026.
-    "inventory:write", "photos:write", "requirements:write",
+    "inventory:write", "photos:write", "requirements:write", "standing_searches:write",
     *TOOL_READ_SCOPES,
 }
 SENSITIVE_INVENTORY_FIELDS = {"contact_number", "owner_name", "contact_name"}
