@@ -81,6 +81,7 @@ export function CallbackClient() {
         setRedirecting(true);
 
         setTimeout(() => {
+          try { window.localStorage.setItem("propai_post_signin", String(Date.now())); } catch { /* optional */ }
           router.push(next);
           router.refresh();
         }, 1500);

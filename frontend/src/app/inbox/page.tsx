@@ -1952,6 +1952,7 @@ interface InboxPageInnerProps {
 function UnifiedMarketInbox() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
   // WhatsApp connection reminder: fetched once on mount so a signed-up broker
@@ -2924,6 +2925,20 @@ function UnifiedMarketInbox() {
       try {
         const access = await api.getMarketAccessStatus();
         if (!cancelled) setMarketAccess(access);
+        // Right after sign-in or account creation, a broker who has not
+        // connected WhatsApp yet goes straight to the connection step.
+        // Connected brokers, and later visits, keep landing on the inbox.
+        try {
+          if (!cancelled) {
+            const flagged = Number(window.localStorage.getItem("propai_post_signin") || 0);
+            window.localStorage.removeItem("propai_post_signin");
+            if (flagged && Date.now() - flagged < 10 * 60 * 1000 && access?.whatsapp_connected === false) {
+              router.replace("/whatsapp?tab=numbers");
+            }
+          }
+        } catch {
+          // Storage unavailable: stay on the inbox.
+        }
       } catch {
         // Reminder stays hidden on probe failure.
       }

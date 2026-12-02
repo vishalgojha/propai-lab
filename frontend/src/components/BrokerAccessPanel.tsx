@@ -57,6 +57,7 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
     try {
       if (mode === "signin") {
         await signInWithEmail(email.trim(), password);
+        try { window.localStorage.setItem("propai_post_signin", String(Date.now())); } catch { /* optional */ }
         router.push(nextPath);
         router.refresh();
         return;
@@ -66,11 +67,11 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
       if (password.length < 8) throw new Error("Use at least 8 characters for your password.");
       if (!/^[6-9]\d{9}$/.test(phoneDigits)) throw new Error("Enter a valid 10-digit Indian WhatsApp/mobile number.");
 
-      // New workspaces land on the guided setup after email confirmation,
+      // New workspaces land on the WhatsApp connection step after email confirmation,
       // unless they came from an assistant connection link: then return to it.
       window.localStorage.setItem(
         "propai_auth_next",
-        nextPath && nextPath.startsWith("/connect?code=") ? nextPath : "/setup",
+        nextPath && nextPath.startsWith("/connect?code=") ? nextPath : "/whatsapp?tab=numbers",
       );
       await signUp(
         email.trim(),
