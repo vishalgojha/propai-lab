@@ -3610,13 +3610,37 @@ class SupabaseStorage(Storage):
         if not (1 <= page <= 10000 and 1 <= page_size <= 100):
             raise ValueError("Invalid directory page bounds")
         if kind == "accounts":
+            unreadable = 0
             response = self._client._http.get(
                 f"{self._client._base_url}/auth/v1/admin/users",
                 params={"page": page, "per_page": page_size},
                 timeout=20,
             )
-            response.raise_for_status()
-            payload = response.json()
+            if response.status_code >= 500 and page_size > 1:
+                # One broken auth record makes the provider fail the whole
+                # page. Read the same window one record at a time and report
+                # the unreadable ones instead of failing the directory.
+                users = []
+                start = (page - 1) * page_size
+                for offset in range(start, start + page_size):
+                    single = self._client._http.get(
+                        f"{self._client._base_url}/auth/v1/admin/users",
+                        params={"page": offset + 1, "per_page": 1},
+                        timeout=20,
+                    )
+                    if single.status_code >= 500:
+                        unreadable += 1
+                        continue
+                    single.raise_for_status()
+                    batch = single.json().get("users")
+                    if isinstance(batch, list):
+                        users.extend(batch)
+                    else:
+                        raise ValueError("Unexpected authentication directory response")
+                payload = {"users": users}
+            else:
+                response.raise_for_status()
+                payload = response.json()
             users = payload.get("users")
             if not isinstance(users, list):
                 raise ValueError("Unexpected authentication directory response")
@@ -3681,7 +3705,8 @@ class SupabaseStorage(Storage):
                 })
             # Do not invent a total from a partial provider page.
             return {"kind": kind, "rows": rows, "page": page, "page_size": page_size,
-                    "has_more": len(rows) == page_size, "total": None}
+                    "has_more": len(rows) + unreadable == page_size, "total": None,
+                    "unreadable_records": unreadable}
         if kind != "workspaces":
             raise ValueError("Invalid directory kind")
         result = self.client.table("organizations").select(

@@ -136,3 +136,18 @@ def test_owner_details_from_membership_and_auth_without_writes():
     assert by['o4'].get('owner_user_id') is None and by['o4']['owner_user_source'] is None
     assert all(m=='GET' for m,_ in seen)
     assert 'never' not in str(rows)
+
+
+def test_auth_page_with_one_broken_record_still_lists_the_rest():
+    def handler(r):
+        if r.url.path == '/auth/v1/admin/users':
+            per, page = int(r.url.params['per_page']), int(r.url.params['page'])
+            if per > 1:
+                return httpx.Response(500, json={'msg': 'scan error'})
+            if page == 2:
+                return httpx.Response(500, json={'msg': 'scan error'})
+            return httpx.Response(200, json={'users': [{'id': f'u{page}', 'email': f'a{page}@example.invalid'}]})
+        return httpx.Response(200, json=[])
+    data = storage_for(handler).admin_user_directory('accounts', 1, 3)
+    assert [row['id'] for row in data['rows']] == ['u1', 'u3']
+    assert data['unreadable_records'] == 1 and data['has_more'] is True
