@@ -64,7 +64,7 @@ function buildDraftPrev(invite: string | null, connectorLine = true): string {
   lines.push("", "If something doesn't work, just send me a screenshot.", "", "Vishal Ojha", "PropAI");
   return lines.join("\n");
 }
-function buildDraft(invite: string | null, connectorLine = true): string {
+function buildDraftV5(invite: string | null, connectorLine = true): string {
   const lines = [
     "Hi, this is Vishal Ojha. I built PropAI so brokers don't have to scroll through WhatsApp groups.",
     "",
@@ -96,10 +96,24 @@ function buildDraft(invite: string | null, connectorLine = true): string {
 const DEFAULT_VIDEO_URL = "https://www.instagram.com/reel/DgR6U6agBE7/";
 const RETIRED_VIDEO_URLS = ["https://app.propai.live/demo/propai-whatsapp-demo.mp4"];
 // Owner asked for the brokers group link in the prefilled message (Nov 28). Optional line, link only.
-const DRAFT_TEMPLATE = buildDraft(GROUP_INVITE);
+// Owner's own short version (Dec 2), used verbatim. The demo link is part of the text.
+const DRAFT_TEMPLATE = [
+  "Hi,",
+  "",
+  "I built PropAI for brokers who lose listings and client requirements in WhatsApp groups.",
+  "",
+  "It lets you search across your groups in one go, like \"2 BHK, Bandra West, furnished, under budget\", and shows you the original posts, not summaries.",
+  "",
+  `Quick 90-second demo: ${DEFAULT_VIDEO_URL}`,
+  "",
+  "Want me to set it up for you? Reply YES and I'll take it from there.",
+  "",
+  "Vishal Ojha",
+  "PropAI",
+].join("\n");
 // A saved template that is still a previous unedited default moves to the new default; edited templates are kept.
 const OPT = GROUP_INVITE ? `\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}` : "";
-const PREVIOUS_DEFAULT_TEMPLATES = [PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2, V3_BASE_DRAFT, `${V3_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT_2}${OPT}`, buildDraftPrev(GROUP_INVITE, false), buildDraftPrev(GROUP_INVITE, true)];
+const PREVIOUS_DEFAULT_TEMPLATES = [PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2, V3_BASE_DRAFT, `${V3_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT_2}${OPT}`, buildDraftPrev(GROUP_INVITE, false), buildDraftPrev(GROUP_INVITE, true), buildDraftV5(GROUP_INVITE), buildDraftV5(GROUP_INVITE, false)];
 
 type Row = {
   id: number | string;
@@ -152,7 +166,12 @@ export default function BrokerOutreachPage() {
     if (ready) window.localStorage.setItem("propai_outreach_video_url", videoUrl);
   }, [videoUrl, ready]);
   const videoLinkOk = /^https:\/\/\S+$/.test(videoUrl.trim());
-  const outgoingText = videoLinkOk ? `${store.template}\n\nDemo video: ${videoUrl.trim()}` : store.template;
+  // The default text already contains the reel link; the box overrides it. An edited text without the link gets it appended.
+  const outgoingText = !videoLinkOk
+    ? store.template
+    : store.template.includes(DEFAULT_VIDEO_URL)
+      ? store.template.split(DEFAULT_VIDEO_URL).join(videoUrl.trim())
+      : `${store.template}\n\nDemo video: ${videoUrl.trim()}`;
   useEffect(() => {
     if (ready) window.localStorage.setItem(OUTREACH_STORE_KEY, JSON.stringify(store));
   }, [store, ready]);
@@ -304,8 +323,8 @@ export default function BrokerOutreachPage() {
         <input id="vid" type="url" inputMode="url" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="https://..."
           className="mt-2 w-full rounded-lg border border-white/10 bg-zinc-900 p-3 text-sm text-zinc-200" />
         <p className="mt-1 text-xs text-zinc-500">
-          {videoUrl.trim() === "" ? "WhatsApp links cannot attach a file, so the video goes in as a link on its own line at the end. Leave empty to send text only."
-            : videoLinkOk ? "Added to every message as: Demo video: <link>. WhatsApp usually shows a preview of it." : "Use a full link starting with https://. Until then it is not added."}
+          {videoUrl.trim() === "" ? "The message text already has the demo link. A link here replaces it in every message."
+            : videoLinkOk ? "This link is used in every message (it replaces the link in the text). WhatsApp usually shows a preview of it." : "Use a full link starting with https://. Until then it is not added."}
         </p>
       </section>
 
