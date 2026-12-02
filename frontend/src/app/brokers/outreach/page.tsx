@@ -111,7 +111,7 @@ const SHORT_V6_DRAFT = [
   "Vishal Ojha",
   "PropAI",
 ].join("\n");
-const DRAFT_TEMPLATE = [
+const V7_DRAFT = [
   "Hi,",
   "",
   "I built PropAI so brokers don't have to scroll through WhatsApp groups to find a listing or a client requirement.",
@@ -145,9 +145,44 @@ const DRAFT_TEMPLATE = [
   "Vishal Ojha",
   "PropAI"
 ].join("\n");
+const DRAFT_TEMPLATE = [
+  "Hi,",
+  "",
+  "I built PropAI so brokers don't have to scroll through WhatsApp groups to find a listing or a client requirement.",
+  "",
+  "*PropAI*",
+  "- Search captured group messages by locality, BHK, budget and furnishing",
+  "- Residential and commercial: sale, rent and requirements",
+  "- See the original posts, not just summaries",
+  "- Works with Instinct or Claude through connectors",
+  "- Your data stays in your own PropAI account, and the AI only sees the results of what you ask for",
+  "",
+  "*Instinct* is an AI assistant you chat with on WhatsApp. On top of PropAI it can:",
+  "- Remember your clients and their briefs",
+  "- Set follow-up reminders",
+  "- Draft WhatsApp messages and emails",
+  "- Add site visits to your Google Calendar",
+  "- Share shortlists as PDF or Excel",
+  "(Email and calendar need your Gmail and Google Calendar connected.)",
+  "",
+  `90-second demo: ${DEFAULT_VIDEO_URL}`,
+  "",
+  "Sign up at app.propai.live. You'll need Instinct AI or Claude AI to search it.",
+  "15-day free trial. Plans start at ₹799/month.",
+  "",
+  "Reply \"yes\" and I'll send you an Instinct invite and help you connect PropAI.",
+  "",
+  "Join the PropAI brokers group on WhatsApp for demos, updates and questions:",
+  "https://chat.whatsapp.com/IDQbF12NdrCEq0VOqQpS1l",
+  "",
+  "If something doesn't work, just send me a screenshot.",
+  "",
+  "Vishal Ojha",
+  "PropAI"
+].join("\n");
 // A saved template that is still a previous unedited default moves to the new default; edited templates are kept.
 const OPT = GROUP_INVITE ? `\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}` : "";
-const PREVIOUS_DEFAULT_TEMPLATES = [PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2, V3_BASE_DRAFT, `${V3_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT_2}${OPT}`, buildDraftPrev(GROUP_INVITE, false), buildDraftPrev(GROUP_INVITE, true), buildDraftV5(GROUP_INVITE), buildDraftV5(GROUP_INVITE, false), SHORT_V6_DRAFT];
+const PREVIOUS_DEFAULT_TEMPLATES = [PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2, V3_BASE_DRAFT, `${V3_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT}${OPT}`, `${PREVIOUS_BASE_DRAFT_2}${OPT}`, buildDraftPrev(GROUP_INVITE, false), buildDraftPrev(GROUP_INVITE, true), buildDraftV5(GROUP_INVITE), buildDraftV5(GROUP_INVITE, false), SHORT_V6_DRAFT, V7_DRAFT];
 
 type Row = {
   id: number | string;
