@@ -281,7 +281,8 @@ async def upload_private_crm_attachments(request: Request, tenant: str = Depends
 @router.post("/api/crm/inventory")
 async def create_inventory(body: dict, tenant: str = Depends(require_tenant), user: dict = Depends(require_user)):
     try:
-        payload = _normalize_inventory_payload(body)
+        # A pasted listing with no building or location is fine: the text is the record.
+        payload = _normalize_inventory_payload(body, allow_evidence_only=bool(str(body.get("notes") or "").strip()))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     payload["tenant_id"] = tenant
