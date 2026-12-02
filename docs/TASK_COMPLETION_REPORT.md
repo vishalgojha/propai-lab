@@ -1778,3 +1778,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: Workspaces without an owner membership or Auth email show `Email unavailable`.
 - Next action: Refresh `/admin/usage` and verify owner emails are visible on the workspace cards.
 
+### Distill authenticated dashboard into a broker workbench (2026-12-02)
+
+- Requested outcome: Make `app.propai.live` feel like a web app rather than a page that talks at the broker.
+- Files/services changed: `frontend/src/app/dashboard/page.tsx`, `frontend/src/app/globals.css`. No API, database, or data-query behavior changed.
+- Behavior: The authenticated dashboard now uses a compact “Good morning” workbench header, live activity window controls, tighter metric cards, a concise attention queue, shorter intelligence labels, compact quick actions, and reduced secondary copy. Live counters and existing evidence-scoped queries remain unchanged.
+- Verification performed: `git diff --check` passed. TypeScript was run; it reports existing errors across unrelated routes/components and none in the changed dashboard/CSS files. `npm run lint` is blocked by the existing ESLint config referencing `react-hooks/set-state-in-effect` without the plugin. `npm run build` is blocked in the sandbox when Turbopack tries to bind an internal port. Independent task-verifier second pass: **PARTIAL** — source-level acceptance checks pass, but authenticated browser and production render verification remain pending.
+- Deployment/push status: Commit `450bbfdf` created. Push was attempted and rejected because `origin/main` advanced; fetch/rebase retries were blocked by the remote moving again and a hanging network fetch. `propai-lab:main-app` requires redeployment to publish the dashboard change; no deployment was performed.
+- Known limitations or failures: The setup guide and deeper observed-intelligence sections remain available; only their primary copy and density were reduced. Browser-level visual QA could not run in the current environment.
+- Next action: Rebase `450bbfdf` onto the current `origin/main` and push, then redeploy `propai-lab:main-app` and verify `/dashboard` at desktop and mobile widths.
+

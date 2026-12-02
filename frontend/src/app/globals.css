@@ -279,6 +279,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--ring); outline: 
 .dashboard-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; }
 .dashboard-heading h1 { margin: .35rem 0 0; color: var(--foreground); font-size: clamp(1.65rem, 4vw, 2.35rem); font-weight: 600; letter-spacing: -.04em; line-height: 1; }
 .dashboard-heading-copy { max-width: 40rem; margin: .65rem 0 0; color: var(--text-secondary); font-size: .9rem; }
+.dashboard-heading-actions { display: flex; align-items: center; gap: .8rem; }
 .dashboard-window-control { display: flex; flex-wrap: wrap; gap: .25rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: .25rem; }
 .dashboard-window-button { min-height: 2.25rem; border-radius: calc(var(--radius) - 2px); padding: .4rem .7rem; color: var(--text-secondary); font-size: .75rem; font-weight: 600; }
 .dashboard-window-button[aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
@@ -331,6 +332,40 @@ input:focus, textarea:focus, select:focus { border-color: var(--ring); outline: 
 .feed-group { max-width: 18rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .feed-msg { margin-top: .45rem; color: var(--text-secondary); font-size: .82rem; line-height: 1.5; overflow-wrap: anywhere; }
 .dashboard-feed-empty { padding: 2.25rem 1.1rem; color: var(--text-secondary); font-size: .85rem; text-align: center; }
+
+/* The authenticated dashboard is an operating surface, not a product tour.
+   Keep the data-rich route dense and make supporting copy subordinate to the
+   numbers and actions. */
+.propai-dashboard-compact { max-width: 1240px; }
+.propai-dashboard-compact .dashboard-heading { padding-bottom: .25rem; }
+.propai-dashboard-compact .dashboard-heading h1 { font-size: 1.8rem; font-weight: 650; }
+.propai-dashboard-compact .dashboard-heading-copy { margin-top: .35rem; font-size: .78rem; }
+.propai-dashboard-compact .dashboard-section-heading { margin-bottom: .65rem; }
+.propai-dashboard-compact .dashboard-section-heading h2 { font-size: .9rem; font-weight: 700; }
+.propai-dashboard-compact .dashboard-section-heading p { margin-top: .18rem; font-size: .7rem; }
+.propai-dashboard-compact .dashboard-metric-grid { gap: .5rem; }
+.propai-dashboard-compact .dashboard-metric-card { border-radius: .7rem; padding: .75rem .8rem; box-shadow: none; }
+.propai-dashboard-compact .dashboard-metric-card:hover,
+.propai-dashboard-compact .dashboard-action-card:hover,
+.propai-dashboard-compact .dashboard-attention-card:hover { transform: none; }
+.propai-dashboard-compact .dashboard-metric-icon { width: 1.7rem; height: 1.7rem; border-radius: .5rem; }
+.propai-dashboard-compact .dashboard-metric-icon svg { width: .85rem; height: .85rem; }
+.propai-dashboard-compact .dashboard-metric-value { font-size: 1.15rem; }
+.propai-dashboard-compact .dashboard-metric-label { margin-top: .45rem; font-size: .7rem; }
+.propai-dashboard-compact .dashboard-metric-total { font-size: .62rem; }
+.propai-dashboard-compact .dashboard-attention-grid { gap: .45rem; }
+.propai-dashboard-compact .dashboard-attention-card { border-radius: .7rem; padding: .65rem .75rem; box-shadow: none; }
+.propai-dashboard-compact .dashboard-attention-card small { display: none; }
+.propai-dashboard-compact .dashboard-attention-card strong { font-size: .75rem; }
+.propai-dashboard-compact .dashboard-action-grid { gap: .5rem; }
+.propai-dashboard-compact .dashboard-action-card { border-radius: .7rem; padding: .8rem; box-shadow: none; }
+.propai-dashboard-compact .dashboard-action-label { margin-top: .6rem; font-size: .78rem; }
+.propai-dashboard-compact .dashboard-action-detail { margin-top: .15rem; font-size: .66rem; line-height: 1.35; }
+.propai-dashboard-compact .dashboard-feed-panel { border-radius: .7rem; box-shadow: none; }
+.propai-dashboard-compact .dashboard-feed-heading { padding: .8rem .9rem .7rem; }
+.propai-dashboard-compact .dashboard-feed-heading h2 { font-size: .9rem; }
+.propai-dashboard-compact .feed-item { padding: .7rem .9rem; }
+.propai-dashboard-compact .feed-msg { margin-top: .3rem; font-size: .76rem; line-height: 1.4; }
 .badge { display: inline-flex; align-items: center; min-height: 1.35rem; border: 1px solid var(--border); border-radius: 999px; padding: .15rem .45rem; font-size: .62rem; font-weight: 700; letter-spacing: .05em; line-height: 1; text-transform: uppercase; }
 .badge-neutral { background: var(--muted); border-color: var(--border); color: var(--foreground); }
 
@@ -434,6 +469,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--ring); outline: 
 @media (max-width: 767px) {
   .propai-dashboard-page { padding: 1rem .85rem 1.5rem; }
   .dashboard-heading { align-items: stretch; flex-direction: column; }
+  .dashboard-heading-actions { align-items: stretch; flex-direction: column-reverse; gap: .55rem; }
+  .dashboard-heading-actions .dashboard-live-label { align-self: flex-start; }
   .dashboard-mcp-hero { grid-template-columns: 1fr; gap: 1rem; }
   .dashboard-mcp-endpoint { border-top: 1px solid rgba(181, 231, 214, .22); border-left: 0; padding: 1rem 0 0; }
   .dashboard-heading-copy { font-size: .82rem; }
