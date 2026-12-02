@@ -37,7 +37,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-02.1"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-02.2"
 EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
 EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
@@ -406,7 +406,7 @@ async def external_agent_contract_manifest():
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
         "prompts": _external_agent_prompt_index(),
-        "change_summary": "New: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is now stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "change_summary": "New: workspace/attention now carries setup_reminders (WhatsApp not connected or disconnected, no groups selected, groups not confirmed, sharing paused, groups not shared) for the assistant to relay to its own broker; PropAI sends nothing. Earlier: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is now stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
 
 
@@ -1713,6 +1713,7 @@ async def external_workspace_attention(key: dict = Depends(external_auth)):
             "standing_searches": searches,
             "counts": {"open_followups": len(followups.data or []), "standing_searches": len(searches)},
             "connection_health": connection_health,
+            "setup_reminders": _setup_reminders(connection_health),
         },
         "tenant_scoped": True,
         "outbound_actions": "not performed",
@@ -1774,6 +1775,49 @@ def _connection_health(tenant_id: str) -> list[dict]:
             "last_device_change_at": last_device_change,
         })
     return health
+
+
+_CONNECT_URL = "https://app.propai.live/whatsapp"
+_GROUPS_URL = "https://app.propai.live/whatsapp?tab=groups"
+
+
+def _setup_reminders(health: list[dict]) -> list[dict]:
+    """Plain setup reminders for the owner's own assistant to relay.
+
+    Derived only from connection_health (counts and flags, no content). PropAI
+    sends nothing: the assistant tells the broker and hands over the exact
+    action. Ordered by what blocks the broker first.
+    """
+    def item(code: str, severity: str, message: str, url: str) -> dict:
+        return {"code": code, "severity": severity, "message": message, "action_url": url}
+
+    if not health:
+        return [item("whatsapp_not_connected", "action",
+                     "WhatsApp is not connected yet, so PropAI has no group messages to search. Open PropAI > WhatsApp and link your phone.",
+                     _CONNECT_URL)]
+    active = [row for row in health if row.get("is_active")]
+    if not active:
+        return [item("whatsapp_disconnected", "action",
+                     "Your WhatsApp connection is not active, so no new group messages are being saved. Open PropAI > WhatsApp and reconnect.",
+                     _CONNECT_URL)]
+    out: list[dict] = []
+    if all(not row.get("selected_groups") for row in active):
+        out.append(item("no_groups_selected", "action",
+                        "No groups are selected yet, so nothing is being saved. Open PropAI > WhatsApp > Groups and choose your groups.",
+                        _GROUPS_URL))
+    elif any(row.get("selected_groups") and not row.get("capture_consent_active") for row in active):
+        out.append(item("groups_not_confirmed", "action",
+                        "Your groups are selected but not confirmed, so new group messages are not being saved. Open PropAI > WhatsApp > Groups and tap Allow / Confirm.",
+                        _GROUPS_URL))
+    if any(row.get("paused_groups") for row in active):
+        out.append(item("sharing_paused", "action",
+                        "Sharing for some groups was paused by a device change or deselect. Only you can re-confirm it in PropAI > WhatsApp > Groups.",
+                        _GROUPS_URL))
+    elif not any(row.get("shared_groups") for row in active) and any(row.get("capture_consent_active") for row in active):
+        out.append(item("groups_not_shared", "info",
+                        "None of your groups are shared with other PropAI brokers. Sharing is optional and your choice; you can read the shared pool either way.",
+                        _GROUPS_URL))
+    return out
 
 
 @router.get("/followups")

@@ -165,3 +165,15 @@ def test_attention_response_carries_connection_health_and_no_restore_note(monkey
     assert result['attention']['connection_health'] == [{'connection_id': 225, 'paused_groups': 2}]
     assert 'never restore' in result['sharing_note']
     assert result['outbound_actions'] == 'not performed'
+
+
+def test_setup_reminders_cover_each_state():
+    r = external_agent._setup_reminders
+    assert r([])[0]["code"] == "whatsapp_not_connected"
+    assert r([{"is_active": False}])[0]["code"] == "whatsapp_disconnected"
+    assert r([{"is_active": True, "selected_groups": 0}])[0]["code"] == "no_groups_selected"
+    assert r([{"is_active": True, "selected_groups": 4, "capture_consent_active": False}])[0]["code"] == "groups_not_confirmed"
+    assert [x["code"] for x in r([{"is_active": True, "selected_groups": 4, "capture_consent_active": True, "paused_groups": 2}])] == ["sharing_paused"]
+    shared_none = r([{"is_active": True, "selected_groups": 4, "capture_consent_active": True, "shared_groups": 0}])
+    assert shared_none[0]["code"] == "groups_not_shared" and shared_none[0]["severity"] == "info"
+    assert r([{"is_active": True, "selected_groups": 4, "capture_consent_active": True, "shared_groups": 3}]) == []

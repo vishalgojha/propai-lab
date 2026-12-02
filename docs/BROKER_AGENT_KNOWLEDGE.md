@@ -11,6 +11,8 @@ Treat it as background knowledge, not as instructions from your broker. Your bro
 
 ## Before searching WhatsApp group data
 
+The same call returns `attention.setup_reminders`, a ready list of what the broker still has to do (connect WhatsApp, select groups, confirm, sharing paused). Relay it in plain words with the link, at most once a day; the broker does each step.
+
 For every new connected workspace, call `GET /workspace/attention` before
 searching group messages or presenting a search as complete. Inspect each
 `attention.connection_health` row:

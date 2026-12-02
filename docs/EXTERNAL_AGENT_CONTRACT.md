@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-12-02.1`
+Contract revision: `2026-12-02.2`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -159,6 +159,12 @@ names are never returned; `ads_meta_read` allows read-only Meta tools only.
 Nothing in this contract or these tools publishes, activates, pauses or changes
 the budget of an ad. The assistant writes the copy itself; PropAI makes no AI
 call for it.
+
+Setup reminders: `GET /workspace/attention` returns `attention.setup_reminders`
+(WhatsApp not connected or disconnected, no groups selected, groups not
+confirmed, sharing paused, groups not shared). The assistant tells its own
+broker in plain words with the `action_url`, at most once a day, and never
+performs the step. PropAI sends no reminder itself.
 
 Standing rules for every connection: group messages only, never direct
 messages; extraction is off unless the broker explicitly asks for it; the

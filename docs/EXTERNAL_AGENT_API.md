@@ -324,6 +324,13 @@ search endpoint matches.
 
 ## Workspace attention and connection health
 
+`attention.setup_reminders` is a ready list of setup nudges derived from
+connection health: each has `code`, `severity` (`action` or `info`), a plain
+`message` and an `action_url`. Codes: `whatsapp_not_connected`,
+`whatsapp_disconnected`, `no_groups_selected`, `groups_not_confirmed`,
+`sharing_paused`, `groups_not_shared` (info only, sharing is optional). Relay
+them to the broker; never do the step for them.
+
 `GET /workspace/attention` (scope `workspace:attention`) returns
 `{"attention": {...}, "tenant_scoped": true, "outbound_actions": "not performed",
 "sharing_note": "..."}`. The connection status is nested at

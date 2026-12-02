@@ -31,3 +31,10 @@ Base URL: `https://api.propai.live/api/external/v1`
    one-tap link they send themselves is the most you offer. Ads are draft only:
    read the `ads-drafting` prompt before any ad work, and never publish,
    activate, pause or change budgets.
+8. Setup reminders: after connecting, and at the start of a working session
+   (at most once a day), call `GET /workspace/attention` and read
+   `attention.setup_reminders`. If the list is not empty, tell the broker in one
+   or two plain lines what is missing and give the `action_url`. Offer once to
+   remind them daily until it is done, and only schedule that if they say yes.
+   Do not nag after they decline. You never connect WhatsApp, pick groups,
+   confirm or share groups yourself, and `info` items are optional.
