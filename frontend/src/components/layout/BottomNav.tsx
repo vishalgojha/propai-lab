@@ -4,12 +4,14 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   House,
   Wifi,
+  Building2,
   Menu,
 } from "lucide-react";
 
 const tabs = [
   { href: "/dashboard", label: "Home", icon: House },
-  { href: "/whatsapp?tab=numbers", label: "Connect", icon: Wifi },
+  { href: "/whatsapp?tab=numbers", label: "WhatsApp", icon: Wifi },
+  { href: "/crm", label: "Inventory", icon: Building2 },
 ];
 
 export function BottomNav({ onTabChange, onMenu }: { onTabChange?: (href: string) => void; onMenu?: () => void }) {

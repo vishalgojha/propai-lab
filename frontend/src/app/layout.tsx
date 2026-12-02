@@ -11,6 +11,9 @@ import {
   MessageSquare,
   MessageSquareText,
   Wifi,
+  LayoutDashboard,
+  Building2,
+  Megaphone,
   WifiOff,
   UserCheck,
   UserCog,
@@ -41,7 +44,6 @@ import { LayoutProvider, useLayout } from "@/hooks/useLayout";
 import { useEventStream } from "@/lib/useEventStream";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { MobileDrawer } from "@/components/layout/MobileDrawer";
-import { WorkspaceTabs } from "@/components/layout/WorkspaceTabs";
 import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
 import ReferralCapture from "@/components/ReferralCapture";
 import { isMuted, toggleMute, playConnectionChange, playGroupConnected, playNewLead, playNewWhatsApp, getVolume, setVolume, isSoundEnabled, setSoundEnabled, getSoundPreferences, loadSoundPreferences, setSoundPreference, previewSound, SOUND_LIBRARY, type SoundEvent, type SoundId, type SoundPreferences } from "@/lib/sounds";
@@ -64,13 +66,16 @@ type NotificationNotice = {
 
 // Chat-first navigation: the sidebar centers on the assistant, connection
 // setup and settings. Secondary screens (Inventory, Ads Studio) stay live at their routes and remain
-// reachable through the Modules menu; the market inbox is tucked away as
+// reachable from this sidebar; the market inbox is tucked away as
 // "Review market data".
 const baseNavSections = [
   {
-    title: "WhatsApp",
+    title: "",
     items: [
+      { href: "/dashboard", label: "Home", icon: LayoutDashboard },
       { href: "/whatsapp?tab=numbers", label: "WhatsApp", icon: Wifi },
+      { href: "/crm", label: "Inventory", icon: Building2 },
+      { href: "/social-flow", label: "Ads Studio", icon: Megaphone },
       { href: "/inbox", label: "Review market data", icon: MessageSquare },
     ],
   },
@@ -944,8 +949,6 @@ function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* ═══════ Main Content ═══════ */}
         <main className="flex-1 flex flex-col overflow-hidden bg-background min-w-0">
-        {/* ═══ Workspace tabs ═══ */}
-        <WorkspaceTabs />
         <div className={`${hideGlobalChromeOnMobile ? "max-lg:hidden " : ""}propai-status-rail legacy-connection-bar shrink-0 border-b border-border`}>
           <div className="flex h-11 items-center gap-2 px-2 lg:px-5">
             {/* Hamburger (mobile) */}

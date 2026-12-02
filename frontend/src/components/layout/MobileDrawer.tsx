@@ -17,9 +17,12 @@ type NavItem = {
 
 const baseNavSections = [
   {
-    title: "WhatsApp",
+    title: "",
     items: [
+      { href: "/dashboard", label: "Home" },
       { href: "/whatsapp?tab=numbers", label: "WhatsApp" },
+      { href: "/crm", label: "Inventory" },
+      { href: "/social-flow", label: "Ads Studio" },
       { href: "/inbox", label: "Review market data" },
     ],
   },

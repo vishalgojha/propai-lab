@@ -798,31 +798,21 @@ function PhoneCard({
           </button>
           {showMenu && (
             <div className="absolute right-0 top-full mt-1 w-56 rounded-xl border border-white/10 bg-zinc-900 shadow-popover z-50 overflow-hidden">
-              <div className="px-3 py-2 border-b border-white/10">
-                <div className="text-xs font-semibold text-white">Connection Status</div>
-                <div className="flex items-center gap-2 mt-1">
-                  <StatusDot status={health} />
-                  <span className="text-xs text-zinc-300">{statusLabel}</span>
-                </div>
+              <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2.5">
+                <StatusDot status={health} />
+                <span className="text-xs text-zinc-300">{statusLabel}</span>
               </div>
-              <div className="px-3 py-2 border-b border-white/10">
-                <div className="text-xs text-zinc-500">Account Number</div>
-                <div className="text-xs text-white font-medium">{isPlaceholderPhone(phoneDisplay) ? "Not paired" : formatPhone(phoneDisplay)}</div>
-              </div>
-              <div className="px-3 py-2 border-b border-white/10">
-                <div className="text-xs text-zinc-500">Last Active</div>
-                <div className="text-xs text-white font-medium">{formatTime(phone.last_message_at)}</div>
-              </div>
-              <div className="px-3 py-2 border-b border-white/10">
-                <div className="text-xs text-zinc-500">Connected Since</div>
-                <div className="text-xs text-white font-medium">{phone.connected_since ? formatTime(phone.connected_since) : "—"}</div>
-              </div>
-              <div className="px-3 py-2 border-b border-white/10">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-zinc-500">Messages</span>
-                  <span className="text-xs text-white font-medium">{phone.total_messages_received ? phone.total_messages_received.toLocaleString() : "Not reported"}</span>
-                </div>
-              </div>
+              {isConnected && (
+                <button type="button" onClick={() => { setShowMenu(false); handleAction("disconnect"); }} disabled={actionLoading !== null} className="flex w-full items-center gap-2 px-3 py-3 text-left text-sm text-zinc-200 hover:bg-white/5 disabled:opacity-50">
+                  <LogOut className="h-4 w-4" /> Disconnect
+                </button>
+              )}
+              <button type="button" onClick={() => { setShowMenu(false); setShowResetDialog(true); }} disabled={actionLoading !== null} className="whatsapp-reset-action flex w-full items-center gap-2 px-3 py-3 text-left text-sm text-amber-200 hover:bg-white/5 disabled:opacity-50">
+                <RefreshCw className="h-4 w-4" /> Reset &amp; re-pair
+              </button>
+              <button type="button" onClick={() => { setShowMenu(false); setShowDeleteDialog(true); }} disabled={actionLoading !== null} className="flex w-full items-center gap-2 px-3 py-3 text-left text-sm text-red-300 hover:bg-white/5 disabled:opacity-50">
+                <Trash2 className="h-4 w-4" /> Remove
+              </button>
             </div>
           )}
         </div>
@@ -835,41 +825,25 @@ function PhoneCard({
               <Smartphone className="h-4 w-4 text-emerald-300" />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-semibold text-white">Connect PropAI to WhatsApp</div>
-              <p className="mt-1 text-xs leading-5 text-zinc-400">
-                Easiest: tap Scan QR code and scan it from WhatsApp on your phone. No QR option on your screen? Use the linking code instead. Your session stays linked after you close this browser.
-              </p>
+              <div className="text-sm font-semibold text-white">Connect WhatsApp</div>
+              <p className="mt-1 text-xs leading-5 text-zinc-400">WhatsApp &gt; Linked devices &gt; Link a device.</p>
             </div>
-          </div>
-          <div className="mt-4 grid gap-2 text-[11px] text-zinc-300 sm:grid-cols-3">
-            <div className="whatsapp-pairing-step rounded-lg border px-3 py-2.5"><span className="mr-1.5 font-mono text-emerald-300">1</span>Open WhatsApp</div>
-            <div className="whatsapp-pairing-step rounded-lg border px-3 py-2.5"><span className="mr-1.5 font-mono text-emerald-300">2</span>Open Linked devices</div>
-            <div className="whatsapp-pairing-step rounded-lg border px-3 py-2.5"><span className="mr-1.5 font-mono text-emerald-300">3</span>Tap Link a device, then scan the QR (or choose Link with phone number for a code)</div>
           </div>
         </div>
       )}
 
-      {/* QR and phone-link code are two supported ways to pair this connection. */}
-      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center lg:justify-end">
+      {/* One primary action per card; everything else lives in the overflow menu. */}
+      <div className="mt-4 flex flex-col gap-2">
         {isConnected ? (
-          <button
-            onClick={() => handleAction("disconnect")}
-            disabled={actionLoading !== null}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] transition-colors hover:bg-white/10 disabled:opacity-50"
-            title="Disconnect"
-            aria-label="Disconnect WhatsApp"
-          >
-            {actionLoading === "disconnect" ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-500 border-t-white" />
-            ) : (
-              <LogOut className="h-4 w-4 text-zinc-300" />
-            )}
-          </button>
+          <a href="/whatsapp?tab=groups" className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 text-sm font-semibold text-black transition-colors hover:bg-emerald-300">
+            <Users className="h-4 w-4" />
+            Choose groups
+          </a>
         ) : view === "disconnected" || view === "pairing" ? (
           <button
             onClick={() => handleAction("connect")}
             disabled={actionLoading !== null}
-            className="whatsapp-reconnect-action flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-400 px-3 text-xs font-semibold text-black transition-colors hover:bg-emerald-300 disabled:opacity-50 lg:w-auto"
+            className="whatsapp-reconnect-action flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 text-sm font-semibold text-black transition-colors hover:bg-emerald-300 disabled:opacity-50"
             title="Reconnect this saved WhatsApp session"
           >
             {actionLoading === "connect" ? (
@@ -877,14 +851,14 @@ function PhoneCard({
             ) : (
               <RefreshCw className="h-4 w-4" />
             )}
-            Reconnect WhatsApp
+            Reconnect
           </button>
         ) : canPair ? (
           <>
             <button
               onClick={() => void handlePairQrStart()}
               disabled={actionLoading !== null}
-              className="whatsapp-pairing-primary flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-white px-3 text-xs font-semibold text-black transition-colors hover:bg-zinc-200 disabled:opacity-50 lg:w-auto"
+              className="whatsapp-pairing-primary flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 text-sm font-semibold text-black transition-colors hover:bg-zinc-200 disabled:opacity-50"
             >
               {actionLoading === "pair-qr" ? <div className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-500 border-t-white" /> : <Smartphone className="h-4 w-4" />}
               Scan QR code
@@ -892,69 +866,23 @@ function PhoneCard({
             <button
               onClick={() => handleAction("pair-code")}
               disabled={actionLoading !== null}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/10 px-3 text-xs font-semibold text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-50 lg:w-auto"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium text-zinc-300 transition-colors hover:bg-white/5 disabled:opacity-50"
             >
               <Hash className="h-4 w-4" />
-              Use linking code instead
+              Use a code instead
             </button>
           </>
         ) : (
           <button
             onClick={() => void onRefresh()}
             disabled={actionLoading !== null}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/10 px-3 text-xs font-semibold text-zinc-300 transition-colors hover:bg-white/10 disabled:opacity-50 lg:w-auto"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-semibold text-zinc-200 transition-colors hover:bg-white/10 disabled:opacity-50"
             title="Refresh the WhatsApp connection status"
           >
             <RefreshCw className="h-4 w-4" />
             Check status
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => setShowResetDialog(true)}
-          disabled={actionLoading !== null}
-          className="whatsapp-reset-action flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-amber-400/30 px-3 text-xs font-semibold text-amber-200 transition-colors hover:bg-amber-400/10 disabled:opacity-50 lg:w-auto"
-          title="Clear the saved WhatsApp session, then pair it again"
-        >
-          <RefreshCw className="h-4 w-4" />
-          Reset &amp; re-pair
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowDeleteDialog(true)}
-          disabled={actionLoading !== null}
-          className="flex h-11 items-center justify-center gap-2 rounded-lg border border-red-500/25 px-3 text-xs font-semibold text-red-300 transition-colors hover:bg-red-500/10 disabled:opacity-50 lg:w-auto"
-          title="Remove this WhatsApp connection from the workspace"
-        >
-          <Trash2 className="h-4 w-4" />
-          Remove
-        </button>
-      </div>
-
-      {/* Row 3: Stat chips inline */}
-      <div className="flex flex-wrap items-center gap-2 mt-3">
-        <span
-          className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-300"
-          title="WhatsApp messages captured from this connection"
-        >
-          <List className="h-3 w-3 text-zinc-400" />
-          {phone.total_messages_received ? `${phone.total_messages_received.toLocaleString()} messages` : "Message count not reported"}
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-xs text-zinc-300">
-          <Users className="h-3 w-3 text-zinc-400" />
-          {phone.instance_name || "Unknown"}
-        </span>
-        {isConnected && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300">
-            <Check className="h-3 w-3" />
-            Active
-          </span>
-        )}
-      </div>
-
-      <div className="whatsapp-connection-recovery mt-3 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] leading-5 text-zinc-400">
-        <span className="font-semibold text-zinc-300">Recovery guide:</span>{" "}
-        use <span className="font-semibold text-zinc-200">Reconnect WhatsApp</span> for a normal offline connection. Use <span className="font-semibold text-amber-200">Reset &amp; re-pair</span> only if reconnect fails or you see “active on another ingestor”—it clears the saved session and requires pairing again.
       </div>
 
       {/* Action feedback */}
@@ -1202,12 +1130,8 @@ function EmptyConnectionsHint({ onNumbersPage = false }: { onNumbersPage?: boole
           <Smartphone className="h-5 w-5 text-zinc-200" />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-bold text-white">No WhatsApp phones in this workspace yet</div>
-          <p className="mt-1 text-xs text-zinc-500">
-            {onNumbersPage
-              ? "Add your first WhatsApp number below, then pair it here. You can connect up to 3 numbers per workspace."
-              : "Add the WhatsApp numbers your brokers use from the My Numbers tab (3 numbers per workspace). Pairing and syncing live here."}
-          </p>
+          <div className="text-sm font-bold text-white">No WhatsApp number yet</div>
+          <p className="mt-1 text-xs text-zinc-500">{onNumbersPage ? "Add your number below." : "Add a number in My Numbers."}</p>
         </div>
         {!onNumbersPage && (
           <button
@@ -2786,18 +2710,8 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
       {/* Compact Header */}
       {view === "numbers" && <div className="mb-7 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => router.back()}
-            className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
-          >
-            <ChevronLeft className="h-5 w-5 text-zinc-300" />
-          </button>
           <div>
-            <p className="propai-kicker text-[10px] font-semibold">Connection control</p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-[-0.03em] text-white">WhatsApp Phones</h2>
-            <p className="text-xs text-zinc-500">
-              {health.detail} · {displayMetric(totalMessages, progressAvailable || phoneMessageTotal > 0)} messages
-            </p>
+            <p className="text-sm text-zinc-400">{health.detail}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -2850,7 +2764,7 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-semibold text-white">WhatsApp numbers</h3>
-                  <p className="mt-1 text-xs text-zinc-500">Add another number here. Pairing and syncing stay on this page.</p>
+                  
                 </div>
                 <button type="button" onClick={() => setAddNumberOpen((open) => !open)} disabled={directoryUsed >= directoryCap || !directoryOrgId} className="rounded-lg border border-emerald-400/30 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-40">
                   {directoryUsed >= directoryCap ? "Limit reached" : "Add number"}
