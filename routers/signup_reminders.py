@@ -1,0 +1,216 @@
+"""Setup-reminder emails to signed-up owners who have not connected WhatsApp.
+
+SENDING IS OFF unless SIGNUP_REMINDERS_ENABLED=true AND the caller passes
+dry_run=false. Default is a dry run that returns counts only (no addresses).
+Two emails at most per workspace: day 1 and day 3 after signup, only while no
+active WhatsApp connection exists, never after the owner unsubscribes.
+No group or message content is ever included.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import hmac
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+
+import httpx
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse
+
+from config import FRONTEND_URL
+from routers.common import storage
+
+router = APIRouter(tags=["signup-reminders"])
+_log = logging.getLogger(__name__)
+
+STAGES = {"day1": timedelta(days=1), "day3": timedelta(days=3)}
+MAX_AGE = timedelta(days=10)  # never mail old signups that were never nudged
+BATCH_CAP = 25
+
+
+def _secrets() -> list[str]:
+    return [v for v in (os.getenv("PROPAI_INTERNAL_TOKEN", "").strip(), os.getenv("SUPABASE_SERVICE_KEY", "").strip()) if v]
+
+
+def _check_token(request: Request) -> None:
+    supplied = request.headers.get("x-propai-internal-token", "").strip()
+    if not supplied or not any(hmac.compare_digest(supplied, s) for s in _secrets()):
+        raise HTTPException(401, "Service authentication required")
+
+
+def unsubscribe_token(org_id: str) -> str:
+    secrets = _secrets()
+    key = (secrets[0] if secrets else "").encode()
+    return hmac.new(key, f"reminder-optout:{org_id}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def unsubscribe_url(org_id: str) -> str:
+    base = os.getenv("PROPAI_API_PUBLIC_URL", "https://api.propai.live").rstrip("/")
+    return f"{base}/api/public/reminders/unsubscribe?org={org_id}&t={unsubscribe_token(org_id)}"
+
+
+def render_email(stage: str, org_id: str = "<workspace-id>") -> dict:
+    connect = f"{FRONTEND_URL.rstrip('/')}/whatsapp"
+    if stage == "day1":
+        subject = "Connect WhatsApp to start using PropAI"
+        intro = "Thanks for signing up for PropAI. Your account is ready, but WhatsApp is not connected yet, so PropAI has no group messages to search."
+    else:
+        subject = "Need help connecting WhatsApp to PropAI?"
+        intro = "Your PropAI account still has no WhatsApp connected, so there is nothing to search yet. Connecting takes about two minutes."
+    text = (
+        f"Hi,\n\n{intro}\n\n"
+        f"Connect here: {connect}\n"
+        "Open the link, choose WhatsApp and scan the QR code from your phone. "
+        "You then pick which groups to save. You stay in control of that step.\n\n"
+        "Stuck on pairing? Just reply to this email and I will help you personally.\n\n"
+        "Vishal Ojha\nPropAI\n\n"
+        f"Don't want these reminders? Unsubscribe: {unsubscribe_url(org_id)}"
+    )
+    return {"subject": subject, "text": text}
+
+
+def _parse_ts(value) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+def due_stage(created_at: datetime, now: datetime, sent: set[str]) -> str | None:
+    """Return the stage to send now, or None. Pure, unit tested."""
+    if "optout" in sent:
+        return None
+    age = now - created_at
+    if age > MAX_AGE or age < STAGES["day1"]:
+        return None
+    if age >= STAGES["day3"] and "day3" not in sent:
+        return "day3"
+    if "day1" not in sent and "day3" not in sent:
+        return "day1"
+    return None
+
+
+def _load_candidates() -> dict:
+    orgs: list[dict] = []
+    after_ts = after_id = None
+    cutoff = datetime.now(timezone.utc) - MAX_AGE
+    # Newest signups only: walk the keyset feed from the cutoff forward.
+    after_ts, after_id = cutoff.isoformat(), "00000000-0000-0000-0000-000000000000"
+    while True:
+        page = storage.list_organizations_after(after_ts=after_ts, after_id=after_id, limit=100)
+        orgs.extend(page)
+        if len(page) < 100:
+            break
+        after_ts, after_id = str(page[-1]["created_at"]), str(page[-1]["id"])
+    orgs = [o for o in orgs if o.get("is_active")]
+    ids = [str(o["id"]) for o in orgs]
+    connected: set[str] = set()
+    ledger: dict[str, set[str]] = {}
+    ledger_ok = True
+    for i in range(0, len(ids), 100):
+        chunk = ids[i:i + 100]
+        rows = storage.client.table("org_whatsapp_connections").select("organization_id,is_active") \
+            .in_("organization_id", chunk).execute().data or []
+        connected |= {str(r["organization_id"]) for r in rows if r.get("is_active")}
+        try:
+            led = storage.client.table("signup_reminder_emails").select("organization_id,stage") \
+                .in_("organization_id", chunk).execute().data or []
+            for r in led:
+                ledger.setdefault(str(r["organization_id"]), set()).add(r["stage"])
+        except Exception:
+            ledger_ok = False
+    return {"orgs": orgs, "connected": connected, "ledger": ledger, "ledger_ok": ledger_ok}
+
+
+def _plan(data: dict, now: datetime) -> list[tuple[dict, str]]:
+    plan = []
+    for o in data["orgs"]:
+        oid = str(o["id"])
+        if oid in data["connected"]:
+            continue
+        created = _parse_ts(o.get("created_at"))
+        if not created:
+            continue
+        stage = due_stage(created, now, data["ledger"].get(oid, set()))
+        if stage:
+            plan.append((o, stage))
+    return plan
+
+
+async def _send(to: str, subject: str, text: str, org_id: str) -> bool:
+    key = os.getenv("RESEND_API_KEY", "").strip()
+    if not key:
+        return False
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.post(
+            "https://api.resend.com/emails",
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+            json={
+                "from": os.getenv("PROPAI_EMAIL_FROM", "PropAI <hello@propai.live>"),
+                "to": [to], "subject": subject, "text": text,
+                "reply_to": os.getenv("PROPAI_REPLY_TO", "hello@propai.live"),
+                "headers": {"List-Unsubscribe": f"<{unsubscribe_url(org_id)}>"},
+            },
+        )
+    return r.status_code < 400
+
+
+@router.get("/api/internal/signup-reminders/preview")
+async def preview(request: Request):
+    _check_token(request)
+    return {s: render_email(s) for s in STAGES} | {"sending_enabled": os.getenv("SIGNUP_REMINDERS_ENABLED", "").lower() == "true"}
+
+
+@router.post("/api/internal/signup-reminders/run")
+async def run(request: Request, dry_run: bool = True):
+    _check_token(request)
+    data = await asyncio.to_thread(_load_candidates)
+    now = datetime.now(timezone.utc)
+    plan = _plan(data, now)
+    summary = {
+        "dry_run": dry_run, "sending_enabled": os.getenv("SIGNUP_REMINDERS_ENABLED", "").lower() == "true",
+        "active_workspaces_last_10_days": len(data["orgs"]), "already_connected": len(data["connected"]),
+        "ledger_available": data["ledger_ok"],
+        "due_day1": sum(1 for _, s in plan if s == "day1"), "due_day3": sum(1 for _, s in plan if s == "day3"),
+        "sent": 0, "failed": 0, "skipped_no_email": 0,
+    }
+    if dry_run:
+        return summary
+    if not summary["sending_enabled"]:
+        raise HTTPException(403, "Reminder sending is switched off")
+    if not data["ledger_ok"]:
+        raise HTTPException(409, "Reminder ledger table is missing; apply the migration first")
+    batch = [p for p in plan][:BATCH_CAP]
+    await asyncio.to_thread(storage._attach_admin_owner_details, [o for o, _ in batch])
+    for o, stage in batch:
+        email = str(o.get("owner_email") or "").strip().lower()
+        if "@" not in email:
+            summary["skipped_no_email"] += 1
+            continue
+        # Record first so a crash can never double-send.
+        try:
+            await asyncio.to_thread(lambda: storage.client.table("signup_reminder_emails").insert(
+                {"organization_id": str(o["id"]), "stage": stage}).execute())
+        except Exception:
+            summary["failed"] += 1
+            continue
+        mail = render_email(stage, str(o["id"]))
+        ok = await _send(email, mail["subject"], mail["text"], str(o["id"]))
+        summary["sent" if ok else "failed"] += 1
+    return summary
+
+
+@router.get("/api/public/reminders/unsubscribe", response_class=HTMLResponse)
+async def unsubscribe(org: str, t: str):
+    if not hmac.compare_digest(t, unsubscribe_token(org)):
+        raise HTTPException(400, "Invalid link")
+    try:
+        await asyncio.to_thread(lambda: storage.client.table("signup_reminder_emails").upsert(
+            {"organization_id": org, "stage": "optout"}, on_conflict="organization_id,stage").execute())
+    except Exception:
+        _log.warning("Reminder opt-out could not be saved", exc_info=True)
+        raise HTTPException(503, "Could not save right now, please try again")
+    return "<p>You are unsubscribed from PropAI setup reminders.</p>"

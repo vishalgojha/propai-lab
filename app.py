@@ -278,6 +278,8 @@ app.include_router(onboarding_router)
 
 from routers.admin import router as admin_router
 app.include_router(admin_router)
+from routers.signup_reminders import router as signup_reminders_router
+app.include_router(signup_reminders_router)
 
 from routers.admin_ops import router as admin_ops_router
 from routers.openclaw_ops import router as openclaw_ops_router
