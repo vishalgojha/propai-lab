@@ -34,7 +34,7 @@ def test_tenant_isolation_and_stage():
     assert [v["id"] for v in ops.list_cards(c, "t1")] == [1]
     with pytest.raises(ops.OpError): ops.update_card(c, "t1", "u", 2, {"stage": "Viewing"}, hold_contact=False)
     out = ops.update_card(c, "t1", "u", 1, {"stage": "Viewing", "follow_up_date": "2026-12-10"}, hold_contact=False)
-    assert ops.card_view(out["card"])["stage"] == "Viewing"
+    assert ops.card_view(out["card"])["stage"] == "Visit"
 
 
 def test_share_needs_yes_and_contact_held():

@@ -12,7 +12,14 @@ import re
 from datetime import date, datetime
 from typing import Any
 
-STAGES = ("New", "Follow up", "Viewing", "Negotiation", "Closed")
+STAGES = ("New", "In talks", "Visit", "Closed")
+# Old names still accepted and still shown as their new equivalent (stored data is not rewritten).
+LEGACY_STAGES = {"Follow up": "In talks", "Negotiation": "In talks", "Viewing": "Visit"}
+
+
+def norm_stage(value):
+    value = str(value or "").strip()
+    return LEGACY_STAGES.get(value, value)
 CARD_FIELDS = ("building_name", "location", "tower", "bhk", "floor", "area_sqft", "quote", "furnishing",
                "amenities", "owner_name", "availability", "pets_okay", "contact_name", "contact_number",
                "transaction_type", "asset_type")
@@ -37,7 +44,7 @@ def card_view(row: dict) -> dict:
         "tower": row.get("tower") or "", "floor": row.get("floor") or "", "furnishing": row.get("furnishing") or "",
         "availability": row.get("availability") or "", "contact_name": row.get("contact_name") or "",
         "contact_number": row.get("contact_number") or "", "owner_name": row.get("owner_name") or "",
-        "stage": cf.get("workflow_stage") if cf.get("workflow_stage") in STAGES else "New",
+        "stage": norm_stage(cf.get("workflow_stage")) if norm_stage(cf.get("workflow_stage")) in STAGES else "New",
         "follow_up_date": cf.get("follow_up_date") or "",
         "visibility": "shared" if cf.get("visibility") == "shared" else "private",
         "created_at": row.get("created_at"), "updated_at": row.get("updated_at"),
@@ -52,6 +59,7 @@ def list_cards(client, tenant: str, *, q: str = "", stage: str = "", visibility:
     if needle:
         views = [v for v in views if needle in " ".join(str(v.get(k) or "") for k in ("raw_text", "building_name", "location", "bhk", "quote")).lower()]
     if stage:
+        stage = norm_stage(stage)
         views = [v for v in views if v["stage"] == stage]
     if visibility:
         views = [v for v in views if v["visibility"] == visibility]
@@ -83,6 +91,7 @@ def update_card(client, tenant: str, actor: str, card_id: int, changes: dict, *,
             patch[f] = val
     cf = dict(row.get("custom_fields") or {})
     if "stage" in changes:
+        changes["stage"] = norm_stage(changes["stage"])
         if changes["stage"] not in STAGES:
             raise OpError(422, "stage must be one of: " + ", ".join(STAGES))
         cf["workflow_stage"] = changes["stage"]

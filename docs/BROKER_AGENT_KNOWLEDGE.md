@@ -22,7 +22,7 @@ masked unless the source opted in, and the pool starts 28 Nov 2026.
 
 The broker never has to open the app. Do these yourself with the API key (MCP tool names in brackets for Claude):
 - See their cards: `GET /api/external/v1/inventory/cards?q=&stage=&visibility=` [`list_my_inventory`]. Each card shows their original text, stage, follow-up date and private or shared.
-- Edit a card, move its stage (New, Follow up, Viewing, Negotiation, Closed), set or clear the follow-up date, change the text or details: `PATCH /api/external/v1/inventory/{id}` [`update_inventory`]. Update only, never delete. Contact fields wait for the owner's approval on the API.
+- Edit a card, move its stage (New, In talks, Visit, Closed; the old names Follow up, Viewing and Negotiation are still accepted and map to In talks, Visit and In talks), set or clear the follow-up date, change the text or details: `PATCH /api/external/v1/inventory/{id}` [`update_inventory`]. Update only, never delete. Contact fields wait for the owner's approval on the API.
 - Share or take back: `PATCH /inventory/{id}` with `visibility` "shared" plus `visibility_confirmed: true` only after the broker's explicit yes. `visibility` "private" needs no extra yes and removes it from the pool at once.
 - Requirements: save with `POST /requirements` [`create_requirement`], list with `GET /requirements/saved` [`saved_requirements`], edit with `PATCH /requirements/{id}` [`update_requirement`].
 - Follow-ups: `GET /followups`, `POST /followups` [`set_follow_up`], mark done or move the date with `PATCH /followups/{id}` [`update_follow_up`].

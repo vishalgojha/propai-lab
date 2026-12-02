@@ -15,7 +15,8 @@ import {
 import { getAccessToken } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 
-const stages = ["New", "Follow up", "Viewing", "Negotiation", "Closed"] as const;
+const stages = ["New", "In talks", "Visit", "Closed"] as const;
+const legacyStages: Record<string, (typeof stages)[number]> = { "Follow up": "In talks", Negotiation: "In talks", Viewing: "Visit" };
 type Stage = typeof stages[number];
 type Draft = Record<string, string | number | boolean>;
 
@@ -28,6 +29,7 @@ const baseFields: Array<[keyof CrmInventoryItem, string]> = [
 
 function stageOf(row: CrmInventoryItem): Stage {
   const value = String(row.custom_fields?.workflow_stage || "");
+  if (legacyStages[value]) return legacyStages[value];
   return stages.includes(value as Stage) ? value as Stage : "New";
 }
 

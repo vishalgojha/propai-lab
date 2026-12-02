@@ -82,7 +82,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
     description: "List the broker's OWN saved property cards (the Inventory page): their original text, stage, follow-up date and whether each is private or shared. Use it to find a card before editing it. Read only.",
     inputSchema: {
       q: z.string().max(120).optional().describe("Words to look for in the card text, building or location"),
-      stage: z.enum(["New", "Follow up", "Viewing", "Negotiation", "Closed"]).optional(),
+      stage: z.enum(["New", "In talks", "Visit", "Closed", "Follow up", "Viewing", "Negotiation"]).describe("New, In talks, Visit, Closed. Old names Follow up, Viewing, Negotiation still work and map to In talks / Visit").optional(),
       visibility: z.enum(["private", "shared"]).optional(),
       limit: z.number().int().min(1).max(100).optional(),
       offset: z.number().int().min(0).optional(),
@@ -98,7 +98,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
     inputSchema: {
       inventory_id: z.number().int().positive(),
       raw_text: z.string().min(1).max(20000).optional().describe("New full text for the card, in the broker's own words"),
-      stage: z.enum(["New", "Follow up", "Viewing", "Negotiation", "Closed"]).optional(),
+      stage: z.enum(["New", "In talks", "Visit", "Closed", "Follow up", "Viewing", "Negotiation"]).describe("New, In talks, Visit, Closed. Old names Follow up, Viewing, Negotiation still work and map to In talks / Visit").optional(),
       follow_up_date: z.string().max(10).optional().describe("YYYY-MM-DD, or empty to clear"),
       visibility: z.enum(["private", "shared"]).optional(),
       visibility_confirmed: z.boolean().optional().describe("True only if the broker explicitly said yes to sharing"),
