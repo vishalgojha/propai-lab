@@ -167,6 +167,28 @@ async def preview(request: Request):
 @router.post("/api/internal/signup-reminders/run")
 async def run(request: Request, dry_run: bool = True):
     _check_token(request)
+    return await run_cycle(dry_run)
+
+
+async def reminder_loop() -> None:
+    """Hourly sender. Does nothing unless SIGNUP_REMINDERS_ENABLED=true.
+
+    Safe with several workers: the ledger row is inserted before sending and
+    the (organization, stage) key rejects a second insert.
+    """
+    await asyncio.sleep(600)
+    while True:
+        try:
+            if os.getenv("SIGNUP_REMINDERS_ENABLED", "").lower() == "true":
+                result = await run_cycle(False)
+                if result.get("sent") or result.get("failed"):
+                    _log.info("Signup reminders: sent=%s failed=%s", result.get("sent"), result.get("failed"))
+        except Exception:
+            _log.warning("Signup reminder cycle failed", exc_info=True)
+        await asyncio.sleep(3600)
+
+
+async def run_cycle(dry_run: bool) -> dict:
     data = await asyncio.to_thread(_load_candidates)
     now = datetime.now(timezone.utc)
     plan = _plan(data, now)

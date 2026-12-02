@@ -127,13 +127,15 @@ async def lifespan(app: FastAPI):
     # pairing. Enrichment has its own worker service; the remaining loops can
     # be enabled only for a deliberately single-process maintenance service.
     background_tasks: list[asyncio.Task] = []
+    from routers.signup_reminders import reminder_loop
+    background_tasks.append(asyncio.create_task(reminder_loop()))
     if os.getenv("PROPAI_RUN_API_MAINTENANCE_LOOPS", "").strip().lower() in {"1", "true", "yes"}:
         background_tasks = [
             asyncio.create_task(_provider_probe_loop()),
             asyncio.create_task(_history_backfill_loop()),
             asyncio.create_task(_enrichment_loop()),
             asyncio.create_task(_startup_replay_once()),
-        ]
+        ] + background_tasks
         print("  Background loops enabled: provider-probe, history-backfill, enrichment")
     else:
         print("  Background loops disabled in API web workers")
