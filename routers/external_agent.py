@@ -1550,6 +1550,16 @@ async def external_create_inventory(
         _write_audit_finish(audit_id, "failed", error_code="inventory_insert_empty")
         raise HTTPException(503, "Private inventory could not be saved")
     _write_audit_finish(audit_id, "succeeded", entity_id=str(row.get("id") or ""), result={"private": True})
+    share_failed = False
+    if wants_shared:
+        from broker_listing_share import sync_listing_share
+        try:
+            await asyncio.to_thread(sync_listing_share, storage.client, str(key["tenant_id"]), str(key.get("created_by") or ""), row)
+        except Exception:
+            share_failed = True
+            cf = {**(row.get("custom_fields") or {}), "visibility": "private"}
+            storage.client.table("crm_inventory").update({"custom_fields": cf}).eq("id", row["id"]).eq("tenant_id", str(key["tenant_id"])).execute()
+            row["custom_fields"] = cf
     if held_contact:
         approval = storage.client.table("external_agent_write_approvals").insert({
             "tenant_id": str(key["tenant_id"]),
@@ -1562,8 +1572,10 @@ async def external_create_inventory(
         }).execute()
         approval_id = ((approval.data or [None])[0] or {}).get("id") if approval else None
         return {"ok": True, "private": True, "entity": "crm_inventory", "record": row,
-                "contact_fields_held_for_owner_approval": sorted(held_contact), "approval_id": str(approval_id or "")}
-    return {"ok": True, "private": True, "entity": "crm_inventory", "record": row}
+                "contact_fields_held_for_owner_approval": sorted(held_contact), "approval_id": str(approval_id or ""),
+                "shared": bool(wants_shared and not share_failed), "share_failed": share_failed}
+    return {"ok": True, "private": not (wants_shared and not share_failed), "entity": "crm_inventory", "record": row,
+            "shared": bool(wants_shared and not share_failed), "share_failed": share_failed}
 
 
 @router.post("/requirements")
@@ -1908,6 +1920,13 @@ async def decide_external_write_approval(
         fields = {f: payload.get(f) for f in SENSITIVE_INVENTORY_FIELDS if payload.get(f)}
         upd = storage.client.table("crm_inventory").update(fields).eq("id", payload["_contact_update_for"]).eq("tenant_id", tenant_id).execute()
         record = {"ok": True, "record": (upd.data or [None])[0]}
+        card = (upd.data or [None])[0]
+        if card and (card.get("custom_fields") or {}).get("visibility") == "shared":
+            from broker_listing_share import sync_listing_share
+            try:
+                await asyncio.to_thread(sync_listing_share, storage.client, tenant_id, str(key.get("created_by") or ""), card)
+            except Exception:
+                pass
     elif approval.get("entity_type") == "crm_inventory":
         record = await external_create_inventory(payload, key, payload.get("_idempotency_key"))
     elif approval.get("entity_type") == "client_requirements" and payload.get("_phone_update_for_client"):

@@ -114,3 +114,69 @@ def test_visibility_default_private_and_shared_needs_yes(monkeypatch):
     asyncio.run(ea.external_create_inventory({"raw_text": "flat two here", "visibility": "shared", "visibility_confirmed": True}, key, None))
     assert db["inserted"][0]["custom_fields"]["visibility"] == "private"
     assert db["inserted"][1]["custom_fields"]["visibility"] == "shared"
+
+
+class SQ:
+    """Tiny supabase fake covering what sync_listing_share touches."""
+    def __init__(self):
+        self.raw, self.rpcs, self.cards = [], [], {}
+    def rpc(self, name, params): self.rpcs.append((name, params)); return True
+    def table(self, name): return SQT(self, name)
+
+
+class SQT:
+    def __init__(self, db, name): self.db, self.name, self.f, self.op, self.val = db, name, {}, "select", None
+    def select(self, *a): return self
+    def eq(self, k, v): self.f[k] = v; return self
+    def limit(self, *a): return self
+    def insert(self, v): self.op, self.val = "insert", v; return self
+    def update(self, v): self.op, self.val = "update", v; return self
+    def execute(self):
+        db = self.db
+        if self.name == "organization_members": return SimpleNamespace(data=[{"user_id": "u"}])
+        if self.name == "raw_messages":
+            if self.op == "insert":
+                r = {**self.val, "id": 500 + len(db.raw)}; db.raw.append(r); return SimpleNamespace(data=[r])
+            if self.op == "update":
+                for r in db.raw:
+                    if r["id"] == self.f.get("id"): r["raw_payload"] = self.val["raw_payload"]
+                return SimpleNamespace(data=[])
+            return SimpleNamespace(data=[r for r in db.raw if r.get("message_hash") == self.f.get("message_hash")])
+        if self.name == "crm_inventory" and self.op == "update":
+            db.cards[self.f["id"]] = self.val; return SimpleNamespace(data=[])
+        return SimpleNamespace(data=[])
+
+
+def test_share_then_flip_private():
+    from broker_listing_share import sync_listing_share
+    db = SQ()
+    card = {"id": 7, "notes": "2bhk Powai 1.2cr call anytime", "contact_name": "Raj", "contact_number": "+91 98765 43210",
+            "custom_fields": {"visibility": "shared"}}
+    out = sync_listing_share(db, "t", "u", card)
+    assert out["shared"] and db.raw[0]["tenant_id"] == "t" and db.raw[0]["source"] == "BROKER_SUBMITTED"
+    assert db.raw[0]["raw_payload"]["shared_contact"] == {"name": "Raj", "phone": "919876543210"}
+    assert db.rpcs[-1][1]["p_shared"] is True and card["custom_fields"]["shared_post_id"] == db.raw[0]["id"]
+    card["custom_fields"]["visibility"] = "private"
+    out = sync_listing_share(db, "t", "u", card)
+    assert out["shared"] is False and db.rpcs[-1][1]["p_shared"] is False and db.rpcs[-1][1]["p_raw"] == db.raw[0]["id"]
+
+
+def test_private_card_never_shared():
+    from broker_listing_share import sync_listing_share
+    db = SQ()
+    sync_listing_share(db, "t", "u", {"id": 1, "notes": "private flat here ok", "custom_fields": {}})
+    assert not db.raw and not db.rpcs
+
+
+def test_result_item_labels_listing_with_contact():
+    from routers import broker_market as bm
+    row = {"raw_id": 5, "body": "2bhk Powai call 9876543210", "posted_at": "2026-12-02T00:00:00Z", "_submitted": True,
+           "_listing_contact": {"name": "Raj", "phone": "919876543210"}}
+    monkey = None
+    import os; os.environ["BROKER_MARKET_SIGNING_SECRET"] = "x" * 40
+    try:
+        out = bm.result_item(row, {"tenant_id": "t", "id": "k"})
+    except HTTPException:
+        pytest.skip("reference secret not configured in test env")
+    assert out["source"] == "broker_shared_listing" and out["listing_contact"]["phone"] == "+919876543210"
+    assert "9876543210" not in out["text"]

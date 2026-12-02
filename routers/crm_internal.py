@@ -113,5 +113,15 @@ async def inventory_save(request: Request, body: dict[str, Any]):
     if not rows:
         raise HTTPException(500, "Save failed")
     added = await attach(rows[0]["id"]) if photos else 0
+    share_failed = False
+    if shared:
+        from broker_listing_share import sync_listing_share
+        try:
+            await asyncio.to_thread(sync_listing_share, storage.client, tenant_id, user_id, rows[0])
+        except Exception:
+            share_failed = True
+            cf = {**(rows[0].get("custom_fields") or {}), "visibility": "private"}
+            storage.client.table("crm_inventory").update({"custom_fields": cf}).eq("id", rows[0]["id"]).eq("tenant_id", tenant_id).execute()
     return {"status": "saved", "saved": True, "id": rows[0]["id"], "photos_added": added,
+            "shared": bool(shared and not share_failed), "share_failed": share_failed,
             "has_building_or_location": bool(payload["building_name"] or payload["location"])}

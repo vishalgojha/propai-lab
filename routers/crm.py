@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import re
+import asyncio
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -306,7 +307,23 @@ async def update_inventory(inventory_id: int, body: dict, tenant: str = Depends(
         raise HTTPException(status_code=404, detail="Private inventory record not found")
     from routers.google_drive import queue_tenant_exports
     queue_tenant_exports(tenant)
-    return result.data[0]
+    row = result.data[0]
+    # Keep the shared-listing post in step with the card: share, refresh, or take back.
+    custom = row.get("custom_fields") or {}
+    if custom.get("visibility") == "shared" or custom.get("shared_post_id"):
+        from broker_listing_share import sync_listing_share
+        try:
+            await asyncio.to_thread(sync_listing_share, storage.client, tenant, str(user.get("id") or ""), row)
+        except Exception:
+            _logger.exception("Listing share sync failed for card %s", inventory_id)
+            if custom.get("visibility") == "shared":
+                custom = {**custom, "visibility": "private"}
+                fixed = _store().update({"custom_fields": custom}).eq("id", inventory_id).eq("tenant_id", tenant).execute()
+                row = (fixed.data or [row])[0]
+                row["share_error"] = "Sharing did not go through. The card is private."
+            else:
+                raise HTTPException(status_code=503, detail="Could not stop sharing this card right now. Try again.")
+    return row
 
 
 @router.post("/api/crm/inventory/parse")

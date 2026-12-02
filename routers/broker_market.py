@@ -90,14 +90,19 @@ async def label_provenance(rows):
     if not ids:
         return rows
     def read():
-        return storage.client.table("raw_messages").select("id,source").in_("id", ids).execute().data or []
+        return storage.client.table("raw_messages").select("id,source,raw_payload").in_("id", ids).execute().data or []
     try:
-        submitted = {r["id"] for r in await asyncio.to_thread(read) if r.get("source") == "BROKER_SUBMITTED"}
+        fetched = await asyncio.to_thread(read)
+        submitted = {r["id"] for r in fetched if r.get("source") == "BROKER_SUBMITTED"}
+        listings = {r["id"]: r.get("raw_payload") or {} for r in fetched
+                    if r.get("source") == "BROKER_SUBMITTED" and (r.get("raw_payload") or {}).get("broker_shared_listing") is True}
     except Exception as exc:
         # Cannot tell group from submitted: fail closed rather than mislabel.
         raise HTTPException(503, "Broker market source access is temporarily unavailable") from exc
     for r in rows:
         r["_submitted"] = r.get("raw_id") in submitted
+        if r.get("raw_id") in listings:
+            r["_listing_contact"] = listings[r["raw_id"]].get("shared_contact") or {}
     return rows
 
 
@@ -109,7 +114,12 @@ def result_item(row, key):
         "source": "broker_submitted_shared_post" if row.get("_submitted") else "consented_property_group_message",
         "verified_inventory": False,
     }
-    if row.get("_submitted"):
+    if "_listing_contact" in row:
+        c = row["_listing_contact"] or {}
+        result["source"] = "broker_shared_listing"
+        result["provenance"] = "A broker-shared listing: a PropAI broker saved this from their own inventory and chose to share it with all brokers. Not a WhatsApp group message and not verified. The contact below is the one the sharing broker chose to show."
+        result["listing_contact"] = {"name": c.get("name"), "phone": ("+91" + c["phone"][-10:]) if c.get("phone") else None}
+    elif row.get("_submitted"):
         result["provenance"] = "Posted by a PropAI broker through their assistant and shared with other brokers. Not a WhatsApp group message. The poster's identity is not provided and numbers in the text stay hidden. Contact details are not available for these posts."
     # Missing/unknown grant metadata always retains the existing masked policy.
     if row.get("automatic_contacts") is True:
