@@ -2900,8 +2900,6 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
               <div className="grid grid-cols-2 gap-0 [&>*:nth-child(2n)]:border-l [&>*:nth-child(2n)]:border-white/10 [&>*:nth-child(n+3)]:border-t [&>*:nth-child(n+3)]:border-white/10">
                 <StatBox icon={<Smartphone className="w-4 h-4 text-zinc-400" />} label="Phones" value={health.pending ? "Checking…" : health.unknown ? "Unavailable" : `${connectedCount}/${phones.length}`} />
                 <StatBox icon={<MessageSquare className="w-4 h-4 text-zinc-400" />} label="Total Messages" value={displayMetric(totalMessages, progressAvailable || phoneMessageTotal > 0)} />
-                <StatBox icon={<Zap className="w-4 h-4 text-zinc-400" />} label="Market opportunities" value={displayMetric(totalParsed, statsAvailable)} />
-                <StatBox icon={<List className="w-4 h-4 text-zinc-400" />} label="Listings / Requirements" value={`${displayMetric(totalListings, statsAvailable)} / ${displayMetric(totalRequirements, statsAvailable)}`} />
               </div>
             </Section>
 
