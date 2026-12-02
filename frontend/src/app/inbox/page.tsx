@@ -3293,7 +3293,7 @@ Search messages
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500">
                         {rawScope === "dms" && <span className="font-semibold text-zinc-300">{item.conversation_name || item.sender || dmPhone || "Direct Message"}</span>}
-                        {rawScope !== "dms" && displayGroupName(item.group_name) && <span>{displayGroupName(item.group_name)}</span>}
+                        {rawScope !== "dms" && item.group_name && <span>{/@g\.us$|@newsletter$|^[0-9-]{10,}$/i.test(String(item.group_name).trim()) ? "WhatsApp group" : item.group_name}</span>}
                         {item.sender && <span>From {item.sender}</span>}
                         {receivedAt && <time dateTime={receivedAt}>{formatDateTimeIST(receivedAt)}</time>}
                         {rawScope === "dms" && item._dm_thread_count > 1 && <span>{item._dm_thread_count} captured messages in this chat</span>}
