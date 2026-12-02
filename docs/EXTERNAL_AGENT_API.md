@@ -203,6 +203,10 @@ become private workspace data through a client connection.
 
 Optional private CRM writes (only for a key with the matching write scope):
 
+| `GET /inventory/cards` | List own cards (text, stage, follow-up, visibility) | `inventory:read` |
+| `PATCH /inventory/{id}` | Edit a card: text, fields, stage, follow_up_date, visibility (+visibility_confirmed). Update only | `inventory:write` |
+| `PATCH /requirements/{id}` | Edit a saved requirement | `requirements:write` |
+| `PATCH /followups/{id}` | Mark done or move date | `followups:write` |
 | `POST /inventory` | Create private CRM inventory | `inventory:write`; requires `building_name` or `location` |
 | `POST /requirements` | Create a private buyer/tenant requirement | `requirements:write`; requires `raw_text` or `location_pref` |
 | `POST /standing-searches` | Create a private standing search | `standing_searches:write`; requires `confirmed:true` |

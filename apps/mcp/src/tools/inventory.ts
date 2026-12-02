@@ -61,4 +61,91 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
       : `Already in your PropAI Inventory (card ${data.id}). Nothing new was saved.${ph}`;
     return { content: [{ type: "text" as const, text }], structuredContent: data as Record<string, unknown> };
   });
+
+  async function post(path: string, payload: Record<string, unknown>) {
+    const tenantId = context?.user?.tenant_id;
+    const userId = context?.user?.id;
+    if (!tenantId || !userId) throw new Error("Authenticated workspace and user are required");
+    const token = serviceToken();
+    if (!token) throw new Error("Not configured");
+    const res = await fetch(`${API_BASE()}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-PropAI-Internal-Token": token },
+      body: JSON.stringify({ tenant_id: tenantId, user_id: userId, ...payload }),
+    });
+    const data: any = await res.json().catch(() => ({}));
+    return { ok: res.ok, data };
+  }
+  const reply = (text: string, data?: Record<string, unknown>) => ({ content: [{ type: "text" as const, text }], ...(data ? { structuredContent: data } : {}) });
+
+  server.registerTool("list_my_inventory", {
+    description: "List the broker's OWN saved property cards (the Inventory page): their original text, stage, follow-up date and whether each is private or shared. Use it to find a card before editing it. Read only.",
+    inputSchema: {
+      q: z.string().max(120).optional().describe("Words to look for in the card text, building or location"),
+      stage: z.enum(["New", "Follow up", "Viewing", "Negotiation", "Closed"]).optional(),
+      visibility: z.enum(["private", "shared"]).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+      offset: z.number().int().min(0).optional(),
+    },
+  }, async (input) => {
+    const { ok, data } = await post("/api/internal/crm/cards-list", input);
+    if (!ok) return reply(`Could not list cards: ${String(data?.detail || "error")}`);
+    return reply(`${data.count} card(s).`, data);
+  });
+
+  server.registerTool("update_inventory", {
+    description: "Edit one of the broker's OWN cards: change its text or details, stage, next follow-up date, or make it private/shared. Update only: never deletes. Find the card id with list_my_inventory. Sharing puts the card in the shared PropAI broker pool with the broker's chosen contact, so set visibility shared and visibility_confirmed true ONLY after the broker clearly said yes to sharing. Making it private again needs no extra yes and removes it from the pool. Ask the broker before changing anything they did not ask to change.",
+    inputSchema: {
+      inventory_id: z.number().int().positive(),
+      raw_text: z.string().min(1).max(20000).optional().describe("New full text for the card, in the broker's own words"),
+      stage: z.enum(["New", "Follow up", "Viewing", "Negotiation", "Closed"]).optional(),
+      follow_up_date: z.string().max(10).optional().describe("YYYY-MM-DD, or empty to clear"),
+      visibility: z.enum(["private", "shared"]).optional(),
+      visibility_confirmed: z.boolean().optional().describe("True only if the broker explicitly said yes to sharing"),
+      building_name: z.string().max(200).optional(), location: z.string().max(200).optional(), tower: z.string().max(100).optional(),
+      bhk: z.string().max(40).optional(), floor: z.string().max(60).optional(), area_sqft: z.string().max(40).optional(),
+      quote: z.string().max(100).optional(), furnishing: z.string().max(100).optional(), amenities: z.string().max(500).optional(),
+      availability: z.string().max(200).optional(), pets_okay: z.string().max(40).optional(),
+      owner_name: z.string().max(200).optional(), contact_name: z.string().max(200).optional(), contact_number: z.string().max(64).optional(),
+    },
+  }, async (input) => {
+    const { inventory_id, ...changes } = input;
+    await logToolCall(context?.user?.tenant_id, "update_inventory", { id: inventory_id, keys: Object.keys(changes) });
+    const { ok, data } = await post("/api/internal/crm/card-update", { inventory_id, changes });
+    if (!ok) return reply(`Not changed: ${String(data?.detail || "error")}`);
+    const note = data.share_error ? ` ${data.share_error}` : data.card?.visibility === "shared" ? " It is shared with PropAI brokers." : "";
+    return reply(`Updated card ${inventory_id}.${note} Nothing was sent to anyone.`, data);
+  });
+
+  server.registerTool("update_requirement", {
+    description: "Edit one of the broker's OWN saved requirements: text, budget, BHK, area or location. Update only. Find the id with saved_requirements.",
+    inputSchema: {
+      requirement_id: z.number().int().positive(),
+      raw_text: z.string().min(1).max(20000).optional(),
+      bhk: z.string().max(100).optional(),
+      budget_min: z.number().optional(), budget_max: z.number().optional(),
+      micro_market: z.string().max(200).optional(),
+      area_min_sqft: z.number().optional(), area_max_sqft: z.number().optional(),
+    },
+  }, async (input) => {
+    const { requirement_id, ...changes } = input;
+    const { ok, data } = await post("/api/internal/crm/requirement-update", { requirement_id, changes });
+    if (!ok) return reply(`Not changed: ${String(data?.detail || "error")}`);
+    return reply(`Updated requirement ${requirement_id}.`, data);
+  });
+
+  server.registerTool("update_follow_up", {
+    description: "Mark one of the broker's own follow-ups done, or move its date. Update only. Nothing is sent to anyone.",
+    inputSchema: {
+      followup_id: z.number().int().positive(),
+      status: z.enum(["pending", "done"]).optional(),
+      due_date: z.string().max(10).optional().describe("YYYY-MM-DD"),
+      notes: z.string().max(2000).optional(),
+    },
+  }, async (input) => {
+    const { followup_id, ...changes } = input;
+    const { ok, data } = await post("/api/internal/crm/followup-update", { followup_id, changes });
+    if (!ok) return reply(`Not changed: ${String(data?.detail || "error")}`);
+    return reply(`Updated follow-up ${followup_id}.`, data);
+  });
 }

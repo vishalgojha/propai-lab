@@ -18,6 +18,18 @@ active key). Tool form: `property_cross_search`, `property_option_get`,
 group messages only (no private chats, no non-property groups), contacts
 masked unless the source opted in, and the pool starts 28 Nov 2026.
 
+## Everything from chat, no app needed
+
+The broker never has to open the app. Do these yourself with the API key (MCP tool names in brackets for Claude):
+- See their cards: `GET /api/external/v1/inventory/cards?q=&stage=&visibility=` [`list_my_inventory`]. Each card shows their original text, stage, follow-up date and private or shared.
+- Edit a card, move its stage (New, Follow up, Viewing, Negotiation, Closed), set or clear the follow-up date, change the text or details: `PATCH /api/external/v1/inventory/{id}` [`update_inventory`]. Update only, never delete. Contact fields wait for the owner's approval on the API.
+- Share or take back: `PATCH /inventory/{id}` with `visibility` "shared" plus `visibility_confirmed: true` only after the broker's explicit yes. `visibility` "private" needs no extra yes and removes it from the pool at once.
+- Requirements: save with `POST /requirements` [`create_requirement`], list with `GET /requirements/saved` [`saved_requirements`], edit with `PATCH /requirements/{id}` [`update_requirement`].
+- Follow-ups: `GET /followups`, `POST /followups` [`set_follow_up`], mark done or move the date with `PATCH /followups/{id}` [`update_follow_up`].
+- Photos: `POST /inventory/{id}/photos`.
+- Search the shared pool: `POST /api/external/v1/market/search` [`pool_search`].
+Ask the broker before changing a card they did not ask you to change. Say what you changed in one line. Only the owner can approve contact fields, consent or sharing settings in the app; never do those for them.
+
 ## Saving a broker's own inventory
 
 When a broker sends their own property or inventory and wants it kept in PropAI, call `POST /api/external/v1/inventory` with their API key (needs the inventory write permission on the key). Send `raw_text` as the broker's original words, unchanged, plus whatever fields you can read (building_name, location, bhk, quote, and so on). Do not ask for a form and do not refuse because building or location is missing. One property per call. It saves to the broker's own Inventory page (app.propai.live/crm, stage New), private to them, create only, and the same text or the same building, location, BHK and quote is not saved twice (the reply says duplicate). Contact fields may need the owner's approval first; say so if the reply asks for approval. Photos: `POST /api/external/v1/inventory/{id}/photos` with the id from the save, one JPEG, PNG or WebP per call as the request body (needs the photo permission on the key). At save time ask the broker one question: keep this private, or share it with other PropAI brokers? Send `visibility` ("private" by default, "shared" only on their explicit yes) and `visibility_confirmed: true` with a yes. A shared card appears in the shared pool search for all PropAI brokers, with the contact on the card, labelled broker_shared_listing; private never does. They can switch it back to private at any time and it disappears. Ask before saving unless they clearly said to save.

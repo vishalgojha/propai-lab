@@ -1869,6 +1869,61 @@ async def external_create_followup(body: FollowupCreate, key: dict = Depends(ext
     return {"ok": True, "private": True, "outbound_sent": False, "followup": row}
 
 
+def _ops_call(fn, *a, **k):
+    from crm_agent_ops import OpError
+    try:
+        return fn(*a, **k)
+    except OpError as exc:
+        raise HTTPException(exc.status, exc.detail) from exc
+
+
+@router.get("/inventory/cards")
+async def external_list_cards(q: str = "", stage: str = "", visibility: str = "", limit: int = Query(50, ge=1, le=100), offset: int = Query(0, ge=0), key: dict = Depends(external_auth)):
+    """The broker's own cards in plain form: their original text, stage, follow-up date and visibility."""
+    _require_scope(key, "inventory:read")
+    import crm_agent_ops as ops
+    cards = await asyncio.to_thread(ops.list_cards, storage.client, str(key["tenant_id"]), q=q, stage=stage, visibility=visibility, limit=limit, offset=offset)
+    return {"private": True, "cards": cards, "count": len(cards), "offset": offset}
+
+
+@router.patch("/inventory/{inventory_id}")
+async def external_update_inventory(inventory_id: int, body: dict, key: dict = Depends(external_auth)):
+    """Edit one of the broker's own cards: text, fields, stage, follow-up date, visibility. Update only."""
+    _require_scope(key, "inventory:write")
+    import crm_agent_ops as ops
+    res = await asyncio.to_thread(_ops_call, ops.update_card, storage.client, str(key["tenant_id"]), str(key.get("created_by") or ""), inventory_id, body, hold_contact=not key.get("_approval_granted"))
+    out = {"ok": True, "card": ops.card_view(res["card"]), "shared": res["shared"], "share_error": res["share_error"]}
+    held = res["held_contact"]
+    if held:
+        audit_id = _write_audit_start(key, "update", "crm_inventory", held, sorted(held))
+        approval = storage.client.table("external_agent_write_approvals").insert({
+            "tenant_id": str(key["tenant_id"]), "audit_id": audit_id, "api_key_id": key.get("id"),
+            "operation": "update", "entity_type": "crm_inventory",
+            "payload": {"_contact_update_for": inventory_id, **held}, "sensitive_fields": sorted(held),
+        }).execute()
+        out["contact_fields_held_for_owner_approval"] = sorted(held)
+        out["approval_id"] = str(((approval.data or [None])[0] or {}).get("id") or "")
+    return out
+
+
+@router.patch("/requirements/{requirement_id}")
+async def external_update_requirement(requirement_id: int, body: dict, key: dict = Depends(external_auth)):
+    """Edit one of the broker's own saved requirements (text, budget, area, BHK, location). Update only."""
+    _require_scope(key, "requirements:write")
+    import crm_agent_ops as ops
+    row = await asyncio.to_thread(_ops_call, ops.update_requirement, storage.client, str(key["tenant_id"]), requirement_id, body)
+    return {"ok": True, "private": True, "record": row}
+
+
+@router.patch("/followups/{followup_id}")
+async def external_update_followup(followup_id: int, body: dict, key: dict = Depends(external_auth)):
+    """Mark a follow-up done or move its date. Update only."""
+    _require_scope(key, "followups:write")
+    import crm_agent_ops as ops
+    row = await asyncio.to_thread(_ops_call, ops.update_followup, storage.client, str(key["tenant_id"]), followup_id, body)
+    return {"ok": True, "private": True, "followup": row}
+
+
 @router.get("/approvals")
 async def list_external_write_approvals(
     user: dict = Depends(require_user), tenant_id: str = Depends(require_tenant),

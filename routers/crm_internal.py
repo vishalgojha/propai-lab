@@ -125,3 +125,74 @@ async def inventory_save(request: Request, body: dict[str, Any]):
     return {"status": "saved", "saved": True, "id": rows[0]["id"], "photos_added": added,
             "shared": bool(shared and not share_failed), "share_failed": share_failed,
             "has_building_or_location": bool(payload["building_name"] or payload["location"])}
+
+
+def _member_check(tenant_id: str, user_id: str):
+    r = storage.client.table("organization_members").select("user_id").eq(
+        "organization_id", tenant_id).eq("user_id", user_id).limit(1).execute().data
+    if not r:
+        raise HTTPException(403, "User is not a member of this workspace")
+
+
+def _op(fn, *a, **k):
+    from crm_agent_ops import OpError
+    try:
+        return fn(*a, **k)
+    except OpError as exc:
+        raise HTTPException(exc.status, exc.detail) from exc
+
+
+@router.post("/api/internal/crm/cards-list")
+async def cards_list(request: Request, body: dict[str, Any]):
+    _check_service_token(request)
+    tenant_id, user_id = _scope(body)
+    await asyncio.to_thread(_member_check, tenant_id, user_id)
+    import crm_agent_ops as ops
+    cards = await asyncio.to_thread(ops.list_cards, storage.client, tenant_id, q=str(body.get("q") or ""),
+                                    stage=str(body.get("stage") or ""), visibility=str(body.get("visibility") or ""),
+                                    limit=int(body.get("limit") or 50), offset=int(body.get("offset") or 0))
+    return {"cards": cards, "count": len(cards)}
+
+
+@router.post("/api/internal/crm/card-update")
+async def card_update(request: Request, body: dict[str, Any]):
+    """The authenticated broker edits their own card; contact fields apply directly (they are the owner)."""
+    _check_service_token(request)
+    tenant_id, user_id = _scope(body)
+    await asyncio.to_thread(_member_check, tenant_id, user_id)
+    import crm_agent_ops as ops
+    try:
+        card_id = int(body.get("inventory_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "inventory_id is required")
+    changes = body.get("changes") or {}
+    res = await asyncio.to_thread(_op, ops.update_card, storage.client, tenant_id, user_id, card_id, changes, hold_contact=False)
+    return {"ok": True, "card": ops.card_view(res["card"]), "shared": res["shared"], "share_error": res["share_error"]}
+
+
+@router.post("/api/internal/crm/requirement-update")
+async def requirement_update(request: Request, body: dict[str, Any]):
+    _check_service_token(request)
+    tenant_id, user_id = _scope(body)
+    await asyncio.to_thread(_member_check, tenant_id, user_id)
+    import crm_agent_ops as ops
+    try:
+        rid = int(body.get("requirement_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "requirement_id is required")
+    row = await asyncio.to_thread(_op, ops.update_requirement, storage.client, tenant_id, rid, body.get("changes") or {})
+    return {"ok": True, "record": row}
+
+
+@router.post("/api/internal/crm/followup-update")
+async def followup_update(request: Request, body: dict[str, Any]):
+    _check_service_token(request)
+    tenant_id, user_id = _scope(body)
+    await asyncio.to_thread(_member_check, tenant_id, user_id)
+    import crm_agent_ops as ops
+    try:
+        fid = int(body.get("followup_id"))
+    except (TypeError, ValueError):
+        raise HTTPException(400, "followup_id is required")
+    row = await asyncio.to_thread(_op, ops.update_followup, storage.client, tenant_id, fid, body.get("changes") or {})
+    return {"ok": True, "followup": row}
