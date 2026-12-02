@@ -212,7 +212,7 @@ export default function CrmWorkspace() {
     <div className="mx-auto max-w-[1500px]">
       <header className="flex flex-col gap-5 border-b border-[var(--border-subtle)] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div><h1 className="text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">Inventory</h1></div>
-        <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void addRow()} disabled={busy} className="rounded-lg bg-[var(--signal-dim)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Add property</button><input ref={fileRef} type="file" accept=".csv,.tsv,.json,.xlsx,.xls" className="hidden" onChange={event => void importFile(event.target.files?.[0])} /><button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className="rounded-lg border border-[var(--border-strong)] px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Import sheet</button></div>
+        <div className="flex flex-wrap gap-2"><button type="button" onClick={() => void addRow()} disabled={busy} className="rounded-lg bg-[var(--signal-dim)] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Add property</button><input ref={fileRef} type="file" accept=".csv,.tsv,.json,.xlsx,.xls" className="hidden" onChange={event => void importFile(event.target.files?.[0])} /></div>
       </header>
 
 
