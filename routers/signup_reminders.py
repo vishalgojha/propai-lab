@@ -234,6 +234,102 @@ async def run_cycle(dry_run: bool) -> dict:
     return summary
 
 
+
+# ---- One-time catch-up for older signups (owner approved 2 Dec 2026, 2:36 PM) ----
+CATCHUP_CAP = 40
+_INTERNAL_DOMAINS = ("@chaoscraftlabs.com", "@propai.live")
+
+
+def render_catchup(org_id: str = "<workspace-id>") -> dict:
+    connect = f"{FRONTEND_URL.rstrip('/')}/whatsapp"
+    text = (
+        "Hi,\n\n"
+        "A quick reminder: your PropAI account has no WhatsApp connected yet, so there are no group messages to search.\n\n"
+        f"Connect here: {connect}\n"
+        "Open the link, choose WhatsApp and scan the QR code from your phone. "
+        "You then pick which groups to save. You stay in control of that step.\n\n"
+        "Want a hand? Reply to this email and I will send you an Instinct invite and help you connect, "
+        "so you can set it all up together with me. Stuck on pairing? Reply too and I will help you personally.\n\n"
+        "Vishal Ojha\nPropAI\n\n"
+        f"Don't want these reminders? Unsubscribe: {unsubscribe_url(org_id)}"
+    )
+    return {"subject": "Your PropAI account is waiting for WhatsApp", "text": text}
+
+
+def _load_older() -> dict:
+    orgs: list[dict] = []
+    after_ts, after_id = "1970-01-01T00:00:00+00:00", "00000000-0000-0000-0000-000000000000"
+    while True:
+        page = storage.list_organizations_after(after_ts=after_ts, after_id=after_id, limit=100)
+        orgs.extend(page)
+        if len(page) < 100:
+            break
+        after_ts, after_id = str(page[-1]["created_at"]), str(page[-1]["id"])
+    cutoff = datetime.now(timezone.utc) - MAX_AGE
+    total = len(orgs)
+    orgs = [o for o in orgs if o.get("is_active") and (_parse_ts(o.get("created_at")) or cutoff) < cutoff]
+    ids = [str(o["id"]) for o in orgs]
+    connected: set[str] = set()
+    ledger: dict[str, set[str]] = {}
+    for i in range(0, len(ids), 100):
+        chunk = ids[i:i + 100]
+        rows = storage.client.table("org_whatsapp_connections").select("organization_id,is_active") \
+            .in_("organization_id", chunk).execute().data or []
+        connected |= {str(r["organization_id"]) for r in rows if r.get("is_active")}
+        led = storage.client.table("signup_reminder_emails").select("organization_id,stage") \
+            .in_("organization_id", chunk).execute().data or []
+        for r in led:
+            ledger.setdefault(str(r["organization_id"]), set()).add(r["stage"])
+    return {"orgs": orgs, "connected": connected, "ledger": ledger, "total_orgs": total}
+
+
+@router.post("/api/internal/signup-reminders/catchup")
+async def catchup(request: Request, dry_run: bool = True, confirm: str = ""):
+    """One-time email to older owners with no active WhatsApp connection. Counts only in the reply.
+
+    Independent of SIGNUP_REMINDERS_ENABLED (the hourly sender stays off). A real send needs
+    dry_run=false and confirm=send-catchup-once. The ledger row (stage day1) is written before each
+    send, and anyone with any ledger row (sent, day3 or optout) is skipped, so nobody gets it twice.
+    """
+    _check_token(request)
+    data = await asyncio.to_thread(_load_older)
+    todo = [o for o in data["orgs"] if str(o["id"]) not in data["connected"] and not data["ledger"].get(str(o["id"]))]
+    await asyncio.to_thread(storage._attach_admin_owner_details, todo)
+    eligible, no_email, internal = [], 0, 0
+    for o in todo:
+        email = str(o.get("owner_email") or "").strip().lower()
+        if "@" not in email:
+            no_email += 1
+        elif email.endswith(_INTERNAL_DOMAINS):
+            internal += 1
+        else:
+            eligible.append((o, email))
+    summary = {
+        "dry_run": dry_run, "orgs_total": data["total_orgs"], "older_active": len(data["orgs"]),
+        "older_connected": sum(1 for o in data["orgs"] if str(o["id"]) in data["connected"]),
+        "older_opted_out": sum(1 for o in data["orgs"] if "optout" in data["ledger"].get(str(o["id"]), set())),
+        "older_already_mailed": sum(1 for o in data["orgs"] if data["ledger"].get(str(o["id"])) and "optout" not in data["ledger"][str(o["id"])]),
+        "no_owner_email": no_email, "internal_skipped": internal, "eligible": len(eligible), "sent": 0, "failed": 0,
+    }
+    if dry_run:
+        return summary
+    if confirm != "send-catchup-once":
+        raise HTTPException(400, "confirm=send-catchup-once is required to send")
+    if len(eligible) > CATCHUP_CAP:
+        raise HTTPException(409, f"More than {CATCHUP_CAP} eligible; refusing")
+    for o, email in eligible:
+        try:
+            await asyncio.to_thread(lambda: storage.client.table("signup_reminder_emails").insert(
+                {"organization_id": str(o["id"]), "stage": "day1"}).execute())
+        except Exception:
+            summary["failed"] += 1
+            continue
+        mail = render_catchup(str(o["id"]))
+        ok = await _send(email, mail["subject"], mail["text"], str(o["id"]))
+        summary["sent" if ok else "failed"] += 1
+    return summary
+
+
 @router.get("/api/public/reminders/unsubscribe", response_class=HTMLResponse)
 async def unsubscribe(org: str, t: str):
     if not hmac.compare_digest(t, unsubscribe_token(org)):
