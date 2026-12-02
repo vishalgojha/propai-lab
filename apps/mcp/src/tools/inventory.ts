@@ -30,6 +30,8 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
       pets_okay: z.string().max(40).optional(),
       contact_name: z.string().max(200).optional(),
       contact_number: z.string().max(64).optional(),
+      visibility: z.enum(["private", "shared"]).optional().describe("Ask the broker once at save time: share with other PropAI brokers, or keep private. Default private"),
+      visibility_confirmed: z.boolean().optional().describe("True only if the broker explicitly said yes to sharing in this save"),
       confirmed: z.boolean().describe("True only after the broker agreed to save this"),
     },
   }, async (input) => {
@@ -40,14 +42,14 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
     const token = serviceToken();
     if (!token) throw new Error("Inventory save is not configured");
     await logToolCall(tenantId, "save_inventory", { length: (input.raw_text || "").length, photos: (input.photos || []).length });
-    const { raw_text, inventory_id, photos, confirmed: _c, ...rest } = input;
+    const { raw_text, inventory_id, photos, visibility, visibility_confirmed, confirmed: _c, ...rest } = input;
     if (!inventory_id && (!raw_text || raw_text.length < 4)) return { content: [{ type: "text" as const, text: "Not saved: pass the broker's original words as raw_text." }] };
     const fields: Record<string, string> = {};
     for (const [k, v] of Object.entries(rest)) if (v !== undefined && v !== "") fields[k] = String(v);
     const res = await fetch(`${API_BASE()}/api/internal/crm/inventory-save`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-PropAI-Internal-Token": token },
-      body: JSON.stringify({ tenant_id: tenantId, user_id: userId, raw_text, fields, inventory_id, photos }),
+      body: JSON.stringify({ tenant_id: tenantId, user_id: userId, raw_text, fields, inventory_id, photos, visibility, visibility_confirmed }),
     });
     const data: any = await res.json().catch(() => ({}));
     if (!res.ok) return { content: [{ type: "text" as const, text: `Not saved: ${String(data?.detail || res.status)}` }] };

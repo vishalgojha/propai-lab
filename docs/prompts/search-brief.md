@@ -57,5 +57,5 @@ Own feed versus shared pool:
 Saving the broker's own inventory: call `POST /api/external/v1/inventory` with
 the broker's key. Pass the broker's original words as `raw_text` plus any
 fields you can parse. Never refuse for a missing building or location. One
-property per call. Ask first unless the broker clearly said to save. Photos:
+property per call. At save time ask once: private or share with other PropAI brokers? Send `visibility` (private by default) and `visibility_confirmed: true` only on an explicit yes. It is only recorded for now; do not promise others can see it. Ask first unless the broker clearly said to save. Photos:
 `POST /api/external/v1/inventory/{id}/photos` with the id from the save.

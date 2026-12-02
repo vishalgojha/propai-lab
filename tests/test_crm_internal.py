@@ -78,3 +78,39 @@ def test_external_route_accepts_raw_text_and_dedupes(monkeypatch):
     monkeypatch.setattr(ea, "_require_scope", lambda k, s: None)
     out = asyncio.run(ea.external_create_inventory({"raw_text": "hello flat"}, key, None))
     assert out["duplicate"] is True and out["record"]["id"] == 9 and not db["inserted"]
+
+
+def _ext(monkeypatch, rows):
+    from routers import external_agent as ea
+    db = setup(monkeypatch, rows=rows)
+    monkeypatch.setattr(ea, "storage", ci.storage)
+    monkeypatch.setattr(ea, "_write_audit_start", lambda *a, **k: "a1")
+    monkeypatch.setattr(ea, "_write_audit_finish", lambda *a, **k: None)
+    monkeypatch.setattr(ea, "_require_scope", lambda k, s: None)
+    return ea, db
+
+
+def test_inventory_saves_card_and_holds_only_contact(monkeypatch):
+    ea, db = _ext(monkeypatch, [])
+    key = {"tenant_id": "t", "id": "k", "created_by": "u", "label": "x"}
+    out = asyncio.run(ea.external_create_inventory({"raw_text": "2bhk powai 1cr call 9876543210", "building_name": "Hiranandani", "contact_number": "9876543210"}, key, None))
+    saved = db["inserted"][0]
+    assert out["ok"] and saved["building_name"] == "Hiranandani" and saved["contact_number"] == ""
+    assert out["contact_fields_held_for_owner_approval"] == ["contact_number"]
+    assert db["inserted"][1]["payload"]["contact_number"] == "9876543210"
+
+
+def test_requirement_duplicate_text(monkeypatch):
+    ea, db = _ext(monkeypatch, [{"id": 3, "client_id": 8, "notes": "Need 2bhk  bandra"}])
+    key = {"tenant_id": "t", "id": "k", "created_by": "u"}
+    out = asyncio.run(ea.external_create_requirement({"raw_text": "need 2bhk bandra"}, key))
+    assert out["duplicate"] and out["record"]["id"] == 3 and not db["inserted"]
+
+
+def test_visibility_default_private_and_shared_needs_yes(monkeypatch):
+    ea, db = _ext(monkeypatch, [])
+    key = {"tenant_id": "t", "id": "k", "created_by": "u", "label": "x"}
+    asyncio.run(ea.external_create_inventory({"raw_text": "flat one here", "visibility": "shared"}, key, None))
+    asyncio.run(ea.external_create_inventory({"raw_text": "flat two here", "visibility": "shared", "visibility_confirmed": True}, key, None))
+    assert db["inserted"][0]["custom_fields"]["visibility"] == "private"
+    assert db["inserted"][1]["custom_fields"]["visibility"] == "shared"

@@ -56,10 +56,13 @@ DEFAULT_READ_SCOPES = {
     # default. Existing keys keep their minted scopes untouched; owners remove
     # the scope per key at any time (Account -> Integrations).
     "broker_market:read",
+    # Saving the broker's own inventory and its photos is on by default too
+    # (own workspace only, create only). Owner decision 2 Dec 2026.
+    "inventory:write", "photos:write",
     *TOOL_READ_SCOPES,
 }
-SENSITIVE_INVENTORY_FIELDS = {"contact_number", "owner_name", "contact_name", "quote"}
-SENSITIVE_REQUIREMENT_FIELDS = {"phone", "budget_min", "budget_max"}
+SENSITIVE_INVENTORY_FIELDS = {"contact_number", "owner_name", "contact_name"}
+SENSITIVE_REQUIREMENT_FIELDS = {"phone"}
 
 
 def _effective_external_scopes(scopes) -> list[str]:
@@ -1514,28 +1517,18 @@ async def external_create_inventory(
     # top-level _idempotency_key column and PostgREST rejects unknown keys.
     sensitive_fields = _sensitive_fields(payload, SENSITIVE_INVENTORY_FIELDS)
     audit_id = str(key.get("_audit_id") or "") if key.get("_approval_granted") else _write_audit_start(key, "create", "crm_inventory", payload, sensitive_fields)
+    # The card itself always saves. Only the contact fields wait for the owner.
+    held_contact: dict = {}
     if sensitive_fields and not key.get("_approval_granted"):
-        approval = storage.client.table("external_agent_write_approvals").insert({
-            "tenant_id": str(key["tenant_id"]),
-            "audit_id": audit_id,
-            "api_key_id": key.get("id"),
-            "operation": "create",
-            "entity_type": "crm_inventory",
-            "payload": payload,
-            "sensitive_fields": sensitive_fields,
-        }).execute()
-        approval_id = ((approval.data or [None])[0] or {}).get("id") if approval else None
-        if not approval_id:
-            _write_audit_finish(audit_id, "failed", error_code="approval_unavailable")
-            raise HTTPException(503, "Approval request could not be created")
-        _write_audit_finish(audit_id, "pending_approval")
-        return JSONResponse(status_code=202, content={
-            "ok": False, "private": True, "approval_required": True,
-            "approval_id": str(approval_id), "audit_id": audit_id,
-            "sensitive_fields": sensitive_fields,
-        })
+        held_contact = {f: payload[f] for f in sensitive_fields}
+        for f in sensitive_fields:
+            payload[f] = ""
     custom_fields = dict(payload.get("custom_fields") or {})
     custom_fields["_external_agent"] = str(key.get("label") or "external_agent")[:80]
+    # Visibility is stored only. Nothing here puts a card into the shared pool.
+    # "shared" counts only with the broker's explicit yes given in this save.
+    wants_shared = str(body.get("visibility") or "").lower() == "shared" and body.get("visibility_confirmed") is True
+    custom_fields["visibility"] = "shared" if wants_shared else "private"
     if normalized_idempotency_key:
         existing = storage.client.table("crm_inventory").select("*").eq(
             "tenant_id", str(key["tenant_id"])
@@ -1557,6 +1550,19 @@ async def external_create_inventory(
         _write_audit_finish(audit_id, "failed", error_code="inventory_insert_empty")
         raise HTTPException(503, "Private inventory could not be saved")
     _write_audit_finish(audit_id, "succeeded", entity_id=str(row.get("id") or ""), result={"private": True})
+    if held_contact:
+        approval = storage.client.table("external_agent_write_approvals").insert({
+            "tenant_id": str(key["tenant_id"]),
+            "audit_id": audit_id,
+            "api_key_id": key.get("id"),
+            "operation": "create",
+            "entity_type": "crm_inventory",
+            "payload": {"_contact_update_for": row.get("id"), **held_contact},
+            "sensitive_fields": sorted(held_contact),
+        }).execute()
+        approval_id = ((approval.data or [None])[0] or {}).get("id") if approval else None
+        return {"ok": True, "private": True, "entity": "crm_inventory", "record": row,
+                "contact_fields_held_for_owner_approval": sorted(held_contact), "approval_id": str(approval_id or "")}
     return {"ok": True, "private": True, "entity": "crm_inventory", "record": row}
 
 
@@ -1575,30 +1581,19 @@ async def external_create_requirement(
         raise HTTPException(400, "raw_text or location_pref is required")
     sensitive_fields = _sensitive_fields(body, SENSITIVE_REQUIREMENT_FIELDS)
     audit_id = str(key.get("_audit_id") or "") if key.get("_approval_granted") else _write_audit_start(key, "create", "client_requirements", body, sensitive_fields)
-    if sensitive_fields and not key.get("_approval_granted"):
-        approval = storage.client.table("external_agent_write_approvals").insert({
-            "tenant_id": tenant_id,
-            "audit_id": audit_id,
-            "api_key_id": key.get("id"),
-            "operation": "create",
-            "entity_type": "client_requirements",
-            "payload": body,
-            "sensitive_fields": sensitive_fields,
-        }).execute()
-        approval_id = ((approval.data or [None])[0] or {}).get("id") if approval else None
-        if not approval_id:
-            _write_audit_finish(audit_id, "failed", error_code="approval_unavailable")
-            raise HTTPException(503, "Approval request could not be created")
-        _write_audit_finish(audit_id, "pending_approval")
-        return JSONResponse(status_code=202, content={
-            "ok": False, "private": True, "approval_required": True,
-            "approval_id": str(approval_id), "audit_id": audit_id,
-            "sensitive_fields": sensitive_fields,
-        })
-    clients = storage.client.table("clients").select("id").eq("tenant_id", tenant_id)
+    # The requirement always saves. Only the phone number waits for the owner.
+    held_phone = phone if (sensitive_fields and not key.get("_approval_granted")) else None
+    if held_phone:
+        phone = None
+    norm = lambda t: re.sub(r"\s+", " ", (t or "").strip().lower())
+    if raw_text and not key.get("_approval_granted"):
+        recent = storage.client.table("client_requirements").select("id,client_id,notes").eq("tenant_id", tenant_id).order("id", desc=True).limit(500).execute().data or []
+        for r in recent:
+            if norm(r.get("notes")) == norm(raw_text):
+                return {"ok": True, "private": True, "entity": "client_requirements", "duplicate": True, "client_id": r.get("client_id"), "record": {"id": r["id"]}}
+    client_rows = []
     if phone:
-        clients = clients.eq("phone", phone)
-    client_rows = clients.limit(1).execute().data or []
+        client_rows = storage.client.table("clients").select("id").eq("tenant_id", tenant_id).eq("phone", phone).limit(1).execute().data or []
     client_id = client_rows[0]["id"] if client_rows else None
     if client_id is None:
         client = storage.client.table("clients").insert({
@@ -1630,6 +1625,16 @@ async def external_create_requirement(
         _write_audit_finish(audit_id, "failed", error_code="requirement_insert_empty")
         raise HTTPException(503, "Requirement could not be saved")
     _write_audit_finish(audit_id, "succeeded", entity_id=str(row.get("id") or ""), result={"client_id": client_id, "private": True})
+    if held_phone:
+        approval = storage.client.table("external_agent_write_approvals").insert({
+            "tenant_id": tenant_id, "audit_id": audit_id, "api_key_id": key.get("id"),
+            "operation": "create", "entity_type": "client_requirements",
+            "payload": {"_phone_update_for_client": client_id, "phone": held_phone},
+            "sensitive_fields": ["phone"],
+        }).execute()
+        approval_id = ((approval.data or [None])[0] or {}).get("id") if approval else None
+        return {"ok": True, "private": True, "entity": "client_requirements", "client_id": client_id, "record": row,
+                "contact_fields_held_for_owner_approval": ["phone"], "approval_id": str(approval_id or "")}
     return {"ok": True, "private": True, "entity": "client_requirements", "client_id": client_id, "record": row}
 
 
@@ -1899,8 +1904,15 @@ async def decide_external_write_approval(
     key["_approval_granted"] = True
     key["_audit_id"] = str(approval["audit_id"])
     payload = approval.get("payload") or {}
-    if approval.get("entity_type") == "crm_inventory":
+    if approval.get("entity_type") == "crm_inventory" and payload.get("_contact_update_for"):
+        fields = {f: payload.get(f) for f in SENSITIVE_INVENTORY_FIELDS if payload.get(f)}
+        upd = storage.client.table("crm_inventory").update(fields).eq("id", payload["_contact_update_for"]).eq("tenant_id", tenant_id).execute()
+        record = {"ok": True, "record": (upd.data or [None])[0]}
+    elif approval.get("entity_type") == "crm_inventory":
         record = await external_create_inventory(payload, key, payload.get("_idempotency_key"))
+    elif approval.get("entity_type") == "client_requirements" and payload.get("_phone_update_for_client"):
+        upd = storage.client.table("clients").update({"phone": str(payload.get("phone") or "")}).eq("id", payload["_phone_update_for_client"]).eq("tenant_id", tenant_id).execute()
+        record = {"ok": True, "updated": bool(upd.data)}
     elif approval.get("entity_type") == "client_requirements":
         record = await external_create_requirement(payload, key)
     else:

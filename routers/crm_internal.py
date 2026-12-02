@@ -98,6 +98,8 @@ async def inventory_save(request: Request, body: dict[str, Any]):
         {**{k: fields.get(k) for k in _FIELDS}, "notes": raw}, allow_evidence_only=True)
     payload["notes"] = raw
     payload.update({"tenant_id": tenant_id, "created_by": user_id, "source": "chat"})
+    shared = str(body.get("visibility") or "").lower() == "shared" and body.get("visibility_confirmed") is True
+    payload["custom_fields"] = {**(payload.get("custom_fields") or {}), "visibility": "shared" if shared else "private"}
 
     dupe = await asyncio.to_thread(find_duplicate_inventory, tenant_id, payload, raw)
     if dupe:
