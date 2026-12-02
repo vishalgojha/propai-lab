@@ -32,6 +32,19 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", (text or "").strip().lower())
 
 
+def find_duplicate_inventory(tenant_id: str, payload: dict, raw: str):
+    """Existing card in this workspace with the same text, or same building, location, BHK and quote."""
+    rows = storage.client.table("crm_inventory").select("id,notes,building_name,location,bhk,quote").eq(
+        "tenant_id", tenant_id).order("id", desc=True).limit(500).execute().data or []
+    keys = [_norm(str(payload.get(k) or "")) for k in ("building_name", "location", "bhk", "quote")]
+    for r in rows:
+        if raw and _norm(r.get("notes") or "") == _norm(raw):
+            return r
+        if all(keys) and keys == [_norm(str(r.get(k) or "")) for k in ("building_name", "location", "bhk", "quote")]:
+            return r
+    return None
+
+
 @router.post("/api/internal/crm/inventory-save")
 async def inventory_save(request: Request, body: dict[str, Any]):
     _check_service_token(request)
@@ -86,19 +99,7 @@ async def inventory_save(request: Request, body: dict[str, Any]):
     payload["notes"] = raw
     payload.update({"tenant_id": tenant_id, "created_by": user_id, "source": "chat"})
 
-    def find_dupe():
-        table = storage.client.table("crm_inventory")
-        rows = table.select("id,notes,building_name,location,bhk,quote").eq("tenant_id", tenant_id) \
-            .order("id", desc=True).limit(500).execute().data or []
-        for r in rows:
-            if _norm(r.get("notes") or "") == _norm(raw):
-                return r
-            keys = [_norm(str(payload.get(k) or "")) for k in ("building_name", "location", "bhk", "quote")]
-            if keys[0] and keys[1] and all(keys) and keys == [_norm(str(r.get(k) or "")) for k in ("building_name", "location", "bhk", "quote")]:
-                return r
-        return None
-
-    dupe = await asyncio.to_thread(find_dupe)
+    dupe = await asyncio.to_thread(find_duplicate_inventory, tenant_id, payload, raw)
     if dupe:
         added = await attach(dupe["id"]) if photos else 0
         return {"status": "duplicate", "saved": False, "id": dupe["id"], "photos_added": added}

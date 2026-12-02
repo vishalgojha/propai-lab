@@ -41,20 +41,21 @@ Media on group messages (REST only):
 Own feed versus shared pool:
 - The normal message search and listing tools read only the broker's own
   workspace. For market-wide questions also call the shared pool search
-  (On the PropAI MCP connection call the tool `pool_search`. REST: `POST https://api.propai.live/api/external/v1/market/search` with the
+  (`POST https://api.propai.live/api/external/v1/market/search` with the
   broker's PropAI API key; tool-style: `property_cross_search` through
   `POST https://api.propai.live/api/external/v1/market/mcp` with the same key).
   Every broker's key can read the pool, including brokers who share no groups
   yet. It searches groups other brokers chose to share with all PropAI brokers.
-  If the `pool_search` tool is missing from your tool list, say so and ask the
-  broker for their PropAI API key instead of guessing. Criteria are building, locality, property type, bedrooms and
+  If you have no API key, ask the broker for their PropAI API key instead of
+  guessing. Criteria are building, locality, property type, bedrooms and
   rent or sale; days up to 90, limit up to 20.
 - The pool is forward-only: it holds a group's messages posted after that
   group was shared, and never imported history. Today it starts on 28 Nov 2026,
   so say "shared pool from 28 Nov" and do not call it a full history. It gets
   deeper every day. Pool contacts stay masked unless the source opted in.
 
-Saving the broker's own inventory: use the tool `save_inventory`. Pass the
-broker's original words as `raw_text` plus any fields you can parse. Never
-refuse for a missing building or location. One property per call. Ask first
-unless the broker clearly said to save. Photos go in `photos` as base64; later photos use the earlier `inventory_id`.
+Saving the broker's own inventory: call `POST /api/external/v1/inventory` with
+the broker's key. Pass the broker's original words as `raw_text` plus any
+fields you can parse. Never refuse for a missing building or location. One
+property per call. Ask first unless the broker clearly said to save. Photos:
+`POST /api/external/v1/inventory/{id}/photos` with the id from the save.

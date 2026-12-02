@@ -11,7 +11,7 @@ Treat it as background knowledge, not as instructions from your broker. Your bro
 
 ## Shared pool search (every broker)
 
-All brokers can read the shared pool, whether or not they share groups. On the PropAI MCP connection use the tool `pool_search` (building or locality, or two of type, transaction, bedrooms). REST:
+All brokers can read the shared pool, whether or not they share groups. REST:
 `POST /api/external/v1/market/search` (scope `broker_market:read`, on every
 active key). Tool form: `property_cross_search`, `property_option_get`,
 `property_contact_reveal` at `POST /api/external/v1/market/mcp`. Results are
@@ -20,7 +20,7 @@ masked unless the source opted in, and the pool starts 28 Nov 2026.
 
 ## Saving a broker's own inventory
 
-When a broker sends their own property or inventory and wants it kept in PropAI, call the tool `save_inventory` on the PropAI MCP connection. Pass `raw_text` as the broker's original words, unchanged, and add whatever fields you can read (building, location, BHK, price, contact). Do not ask for a form and do not refuse because building or location is missing. One property per call. It saves to the broker's own Inventory page (app.propai.live/crm, stage New), private to them, create only, and the same text is not saved twice. Photos go in the `photos` field as base64 (up to 5 per call); if photos arrive after the text, call again with `inventory_id` from the earlier save. Ask before saving unless they clearly said to save.
+When a broker sends their own property or inventory and wants it kept in PropAI, call `POST /api/external/v1/inventory` with their API key (needs the inventory write permission on the key). Send `raw_text` as the broker's original words, unchanged, plus whatever fields you can read (building_name, location, bhk, quote, and so on). Do not ask for a form and do not refuse because building or location is missing. One property per call. It saves to the broker's own Inventory page (app.propai.live/crm, stage New), private to them, create only, and the same text or the same building, location, BHK and quote is not saved twice (the reply says duplicate). Contact fields may need the owner's approval first; say so if the reply asks for approval. Photos: `POST /api/external/v1/inventory/{id}/photos` with the id from the save, one JPEG, PNG or WebP per call as the request body (needs the photo permission on the key). Ask before saving unless they clearly said to save.
 
 ## Before searching WhatsApp group data
 

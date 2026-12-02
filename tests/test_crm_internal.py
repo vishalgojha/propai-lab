@@ -68,3 +68,13 @@ def test_photos_attach_to_new_and_duplicate(monkeypatch):
     out = run({**B, "inventory_id": 55, "photos": [b64]})
     assert out["status"] == "photos_added" and calls[-1] == ("t", 55)
     with pytest.raises(HTTPException): run({**B, "raw_text": "x y z w", "photos": [b64] * 6})
+
+
+def test_external_route_accepts_raw_text_and_dedupes(monkeypatch):
+    from routers import external_agent as ea
+    db = setup(monkeypatch, rows=[{"id": 9, "notes": "Hello  Flat", "building_name": "", "location": "", "bhk": "", "quote": ""}])
+    monkeypatch.setattr(ea, "storage", ci.storage)
+    key = {"tenant_id": "t", "scopes": ["inventory:write"], "id": "k", "created_by": "u"}
+    monkeypatch.setattr(ea, "_require_scope", lambda k, s: None)
+    out = asyncio.run(ea.external_create_inventory({"raw_text": "hello flat"}, key, None))
+    assert out["duplicate"] is True and out["record"]["id"] == 9 and not db["inserted"]

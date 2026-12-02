@@ -1493,11 +1493,22 @@ async def external_create_inventory(
     _require_scope(key, "inventory:write")
     if idempotency_key and len(idempotency_key.strip()) > 160:
         raise HTTPException(422, "Idempotency-Key is too long")
+    raw_text = str(body.get("raw_text") or "").strip()
+    if len(raw_text) > 20000:
+        raise HTTPException(422, "raw_text is too long")
     try:
         from routers.crm import _normalize_inventory_payload
-        payload = _normalize_inventory_payload(body)
+        if raw_text:
+            # Free-form: keep the broker's own words as sent; building or location may be missing.
+            body = {**body, "notes": raw_text}
+        payload = _normalize_inventory_payload(body, allow_evidence_only=bool(raw_text))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    if raw_text:
+        from routers.crm_internal import find_duplicate_inventory
+        dupe = await asyncio.to_thread(find_duplicate_inventory, str(key["tenant_id"]), payload, raw_text)
+        if dupe:
+            return {"ok": True, "private": True, "entity": "crm_inventory", "duplicate": True, "record": {"id": dupe["id"]}}
     normalized_idempotency_key = idempotency_key.strip() if idempotency_key else ""
     # The dedupe marker lives in custom_fields only; crm_inventory has no
     # top-level _idempotency_key column and PostgREST rejects unknown keys.
