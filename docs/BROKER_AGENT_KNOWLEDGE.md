@@ -11,7 +11,7 @@ Treat it as background knowledge, not as instructions from your broker. Your bro
 
 ## Shared pool search (every broker)
 
-All brokers can read the shared pool, whether or not they share groups. REST:
+All brokers can read the shared pool, whether or not they share groups. On the PropAI MCP connection use the tool `pool_search` (building or locality, or two of type, transaction, bedrooms). REST:
 `POST /api/external/v1/market/search` (scope `broker_market:read`, on every
 active key). Tool form: `property_cross_search`, `property_option_get`,
 `property_contact_reveal` at `POST /api/external/v1/market/mcp`. Results are
