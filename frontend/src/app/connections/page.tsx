@@ -837,14 +837,14 @@ function PhoneCard({
             <div className="min-w-0">
               <div className="text-sm font-semibold text-white">Connect PropAI to WhatsApp</div>
               <p className="mt-1 text-xs leading-5 text-zinc-400">
-                Choose a QR code to scan or a one-time linking code. Finish on your phone; your session stays linked after this browser is closed.
+                Easiest: tap Scan QR code and scan it from WhatsApp on your phone. No QR option on your screen? Use the linking code instead. Your session stays linked after you close this browser.
               </p>
             </div>
           </div>
           <div className="mt-4 grid gap-2 text-[11px] text-zinc-300 sm:grid-cols-3">
             <div className="whatsapp-pairing-step rounded-lg border px-3 py-2.5"><span className="mr-1.5 font-mono text-emerald-300">1</span>Open WhatsApp</div>
             <div className="whatsapp-pairing-step rounded-lg border px-3 py-2.5"><span className="mr-1.5 font-mono text-emerald-300">2</span>Open Linked devices</div>
-            <div className="whatsapp-pairing-step rounded-lg border px-3 py-2.5"><span className="mr-1.5 font-mono text-emerald-300">3</span>Choose Link with phone number</div>
+            <div className="whatsapp-pairing-step rounded-lg border px-3 py-2.5"><span className="mr-1.5 font-mono text-emerald-300">3</span>Tap Link a device, then scan the QR (or choose Link with phone number for a code)</div>
           </div>
         </div>
       )}
@@ -1885,6 +1885,21 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
           </div>
         );
       })()}
+
+      {data && (
+        <ol className="mt-4 grid gap-2 text-[11px] sm:grid-cols-3" data-testid="groups-setup-steps" aria-label="Setup progress">
+          {[
+            { done: captureConnected, label: "1. WhatsApp connected", hint: captureConnected ? "Done" : "Connect your number first" },
+            { done: selectedGroups.size > 0, label: "2. Tick your groups", hint: selectedGroups.size > 0 ? `${selectedGroups.size} ticked` : "Tick the groups you want PropAI to read" },
+            { done: selectionConfirmed && !savingPaused, label: "3. Confirm and Allow", hint: selectionConfirmed && !savingPaused ? "Saving is on" : "Press Confirm, then Allow in the box that opens" },
+          ].map((step) => (
+            <li key={step.label} className={`rounded-lg border px-3 py-2 ${step.done ? "border-emerald-400/30 bg-emerald-500/[0.06] text-emerald-100" : "border-white/10 bg-white/[0.03] text-zinc-300"}`}>
+              <div className="font-semibold">{step.done ? "✓ " : ""}{step.label}</div>
+              <div className="mt-0.5 opacity-80">{step.hint}</div>
+            </li>
+          ))}
+        </ol>
+      )}
 
       <div className={`mt-4 rounded-lg border px-3 py-2.5 text-xs ${
         captureConnected && !savingPaused

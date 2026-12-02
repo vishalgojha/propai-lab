@@ -2947,7 +2947,7 @@ function UnifiedMarketInbox() {
               <div>
                 <div className="text-xs font-bold text-white">Finish setup to start receiving listings</div>
                 <ol className="mt-1 space-y-0.5 text-[11px] text-amber-100/80">
-                  <li><span className="font-bold text-white">Step 1: Connect WhatsApp.</span> Scan the QR from Linked devices in your WhatsApp.</li>
+                  <li><span className="font-bold text-white">Step 1: Connect WhatsApp.</span> On your phone open WhatsApp, Linked devices, Link a device, and scan the QR.</li>
                   <li><span className="font-bold text-white">Step 2: Allow and pick your groups.</span> You choose the groups yourself, and only new messages after that are saved.</li>
                 </ol>
               </div>
