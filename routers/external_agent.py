@@ -1550,6 +1550,8 @@ async def external_create_inventory(
         _write_audit_finish(audit_id, "failed", error_code="inventory_insert_empty")
         raise HTTPException(503, "Private inventory could not be saved")
     _write_audit_finish(audit_id, "succeeded", entity_id=str(row.get("id") or ""), result={"private": True})
+    import card_match
+    card_match.refresh_in_background(storage.client, str(key["tenant_id"]))
     share_failed = False
     if wants_shared:
         from broker_listing_share import sync_listing_share
@@ -1637,6 +1639,8 @@ async def external_create_requirement(
         _write_audit_finish(audit_id, "failed", error_code="requirement_insert_empty")
         raise HTTPException(503, "Requirement could not be saved")
     _write_audit_finish(audit_id, "succeeded", entity_id=str(row.get("id") or ""), result={"client_id": client_id, "private": True})
+    import card_match
+    card_match.refresh_in_background(storage.client, tenant_id)
     if held_phone:
         approval = storage.client.table("external_agent_write_approvals").insert({
             "tenant_id": tenant_id, "audit_id": audit_id, "api_key_id": key.get("id"),
@@ -1735,8 +1739,15 @@ async def external_workspace_attention(key: dict = Depends(external_auth)):
     ).limit(50).execute()
     searches = await asyncio.to_thread(storage.list_saved_market_searches, tenant_id)
     connection_health = await asyncio.to_thread(_connection_health, tenant_id)
+    import card_match
+    await asyncio.to_thread(card_match.refresh_safe, storage.client, tenant_id)
+    try:
+        new_matches = await asyncio.to_thread(card_match.list_matches, storage.client, tenant_id, status="new", tier="strict", limit=10)
+    except Exception:
+        new_matches = []
     return {
         "attention": {
+            "new_card_matches": new_matches,
             "open_followups": followups.data or [],
             "standing_searches": searches,
             "counts": {"open_followups": len(followups.data or []), "standing_searches": len(searches)},
@@ -1893,6 +1904,8 @@ async def external_update_inventory(inventory_id: int, body: dict, key: dict = D
     import crm_agent_ops as ops
     res = await asyncio.to_thread(_ops_call, ops.update_card, storage.client, str(key["tenant_id"]), str(key.get("created_by") or ""), inventory_id, body, hold_contact=not key.get("_approval_granted"))
     out = {"ok": True, "card": ops.card_view(res["card"]), "shared": res["shared"], "share_error": res["share_error"]}
+    import card_match
+    card_match.refresh_in_background(storage.client, str(key["tenant_id"]))
     held = res["held_contact"]
     if held:
         audit_id = _write_audit_start(key, "update", "crm_inventory", held, sorted(held))
@@ -1922,6 +1935,34 @@ async def external_update_followup(followup_id: int, body: dict, key: dict = Dep
     import crm_agent_ops as ops
     row = await asyncio.to_thread(_ops_call, ops.update_followup, storage.client, str(key["tenant_id"]), followup_id, body)
     return {"ok": True, "private": True, "followup": row}
+
+
+@router.get("/card-matches")
+async def external_card_matches(status: str = "new", tier: str = "", limit: int = Query(20, ge=1, le=50), key: dict = Depends(external_auth)):
+    """Strict matches between the broker's own cards and requirements in their own workspace. Alerts for the broker only."""
+    _require_scope(key, "inventory:read")
+    import card_match
+    tenant_id = str(key["tenant_id"])
+    await asyncio.to_thread(card_match.refresh_safe, storage.client, tenant_id)
+    try:
+        rows = await asyncio.to_thread(card_match.list_matches, storage.client, tenant_id, status=status, tier=tier, limit=limit)
+    except Exception:
+        raise HTTPException(503, "Card matching is not available yet")
+    return {"private": True, "matches": rows, "count": len(rows), "outbound_actions": "none",
+            "note": "strict = BHK, rent or sale, price in budget and the area named on the card. possible = same but the card does not name the area. No broker was contacted."}
+
+
+@router.post("/card-matches/{match_id}/status")
+async def external_card_match_status(match_id: int, body: dict, key: dict = Depends(external_auth)):
+    _require_scope(key, "inventory:write")
+    import card_match
+    try:
+        row = await asyncio.to_thread(card_match.set_status, storage.client, str(key["tenant_id"]), match_id, str(body.get("status") or ""))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True, "match_id": row["id"], "status": row["status"]}
 
 
 @router.get("/approvals")

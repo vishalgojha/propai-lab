@@ -148,4 +148,26 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
     if (!ok) return reply(`Not changed: ${String(data?.detail || "error")}`);
     return reply(`Updated follow-up ${followup_id}.`, data);
   });
+
+  server.registerTool("card_matches", {
+    description: "Show matches between the broker's OWN saved cards and requirements in their own workspace (requirements from their groups and ones they saved). strict = same BHK, rent or sale, price inside the budget, and the area or building named on the card; possible = same but the card does not name the area. The reason is on each match. Only the broker sees this: nothing is sent to anyone. Call it when the broker asks about matches, after saving a card or requirement, and at the start of a session.",
+    inputSchema: {
+      status: z.enum(["new", "seen", "dismissed"]).optional(),
+      tier: z.enum(["strict", "possible"]).optional(),
+      limit: z.number().int().min(1).max(50).optional(),
+    },
+  }, async (input) => {
+    const { ok, data } = await post("/api/internal/crm/card-matches", input);
+    if (!ok) return reply(`Could not read matches: ${String(data?.detail || "error")}`);
+    return reply(`${data.count} match(es).`, data);
+  });
+
+  server.registerTool("card_match_update", {
+    description: "Mark a card match seen or dismissed after the broker has been told about it. Update only.",
+    inputSchema: { match_id: z.number().int().positive(), status: z.enum(["seen", "dismissed", "new"]) },
+  }, async (input) => {
+    const { ok, data } = await post("/api/internal/crm/card-match-status", input);
+    if (!ok) return reply(`Not changed: ${String(data?.detail || "error")}`);
+    return reply(`Match ${input.match_id} marked ${input.status}.`, data);
+  });
 }

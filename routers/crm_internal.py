@@ -122,6 +122,8 @@ async def inventory_save(request: Request, body: dict[str, Any]):
             share_failed = True
             cf = {**(rows[0].get("custom_fields") or {}), "visibility": "private"}
             storage.client.table("crm_inventory").update({"custom_fields": cf}).eq("id", rows[0]["id"]).eq("tenant_id", tenant_id).execute()
+    import card_match
+    card_match.refresh_in_background(storage.client, tenant_id)
     return {"status": "saved", "saved": True, "id": rows[0]["id"], "photos_added": added,
             "shared": bool(shared and not share_failed), "share_failed": share_failed,
             "has_building_or_location": bool(payload["building_name"] or payload["location"])}
@@ -167,6 +169,8 @@ async def card_update(request: Request, body: dict[str, Any]):
         raise HTTPException(400, "inventory_id is required")
     changes = body.get("changes") or {}
     res = await asyncio.to_thread(_op, ops.update_card, storage.client, tenant_id, user_id, card_id, changes, hold_contact=False)
+    import card_match
+    card_match.refresh_in_background(storage.client, tenant_id)
     return {"ok": True, "card": ops.card_view(res["card"]), "shared": res["shared"], "share_error": res["share_error"]}
 
 
@@ -196,3 +200,33 @@ async def followup_update(request: Request, body: dict[str, Any]):
         raise HTTPException(400, "followup_id is required")
     row = await asyncio.to_thread(_op, ops.update_followup, storage.client, tenant_id, fid, body.get("changes") or {})
     return {"ok": True, "followup": row}
+
+
+@router.post("/api/internal/crm/card-matches")
+async def card_matches(request: Request, body: dict[str, Any]):
+    _check_service_token(request)
+    tenant_id, user_id = _scope(body)
+    await asyncio.to_thread(_member_check, tenant_id, user_id)
+    import card_match
+    await asyncio.to_thread(card_match.refresh_safe, storage.client, tenant_id)
+    try:
+        rows = await asyncio.to_thread(card_match.list_matches, storage.client, tenant_id, status=str(body.get("status") or "new"),
+                                       tier=str(body.get("tier") or ""), limit=int(body.get("limit") or 20))
+    except Exception:
+        raise HTTPException(503, "Card matching is not available yet")
+    return {"matches": rows, "count": len(rows)}
+
+
+@router.post("/api/internal/crm/card-match-status")
+async def card_match_status(request: Request, body: dict[str, Any]):
+    _check_service_token(request)
+    tenant_id, user_id = _scope(body)
+    await asyncio.to_thread(_member_check, tenant_id, user_id)
+    import card_match
+    try:
+        row = await asyncio.to_thread(card_match.set_status, storage.client, tenant_id, int(body.get("match_id")), str(body.get("status") or ""))
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {"ok": True, "match_id": row["id"], "status": row["status"]}

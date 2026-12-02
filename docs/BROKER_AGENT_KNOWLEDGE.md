@@ -38,6 +38,7 @@ When the broker forwards or pastes a property listing and says nothing else, do 
 3. Keep a standing watch: create one standing search for this kind of property (`POST /standing-searches` with `confirmed: true`, a short name like the building and BHK, and the building or area as the query). It needs the standing-search write permission on the key. If the API says the key lacks it, tell the broker the watch is not on yet; do not claim it is.
 4. Reply in two or three lines: card saved (private), what matched, whether the watch is on.
 The same applies the other way: when the broker gives you a new requirement, save it (`POST /requirements`), then check their own cards (`GET /inventory/cards?q=`) for fits and report them.
+Automatic matches: PropAI also compares the broker's own cards with the requirements in their own workspace in the background of every save. Read them with `GET /api/external/v1/card-matches` [`card_matches`] (also listed in `GET /workspace/attention` as new_card_matches). Tell the broker about strict matches with the reason, one line each; mention possible matches only if they ask or nothing strict exists. After telling them, mark each seen with `POST /card-matches/{id}/status` [`card_match_update`]. Never contact the requirement's poster for them.
 Tell the broker only what the tools returned. A standing search watches for new market posts; it does not message anyone.
 
 ## Saving a broker's own inventory
