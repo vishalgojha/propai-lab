@@ -18,5 +18,5 @@ export default function AccountPage() {
     : tabs.some((tab) => tab.id === requestedTab)
       ? requestedTab!
       : "profile";
-  return <main><div className="mx-auto max-w-4xl px-4 pt-8 lg:px-6"><h1 className="mb-1 text-2xl font-semibold text-white">Account</h1><p className="mb-6 text-sm text-zinc-500">Your profile, team, plan, workspace AI settings, and integrations.</p><GroupedTabs tabs={tabs} active={active} /></div>{active === "team" ? <MembersPage /> : active === "billing" ? <BillingPage /> : active === "ai-providers" ? <LLMProvidersPage /> : active === "mcp" ? <McpWorkspacePage /> : <ProfilePage />}</main>;
+  return <main><div className="mx-auto max-w-4xl px-4 pt-8 lg:px-6"><h1 className="mb-6 text-3xl font-semibold text-white">Account</h1><GroupedTabs tabs={tabs} active={active} /></div>{active === "team" ? <MembersPage /> : active === "billing" ? <BillingPage /> : active === "ai-providers" ? <LLMProvidersPage /> : active === "mcp" ? <McpWorkspacePage /> : <ProfilePage />}</main>;
 }

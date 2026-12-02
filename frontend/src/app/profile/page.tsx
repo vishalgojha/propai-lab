@@ -285,8 +285,7 @@ export function ProfilePage() {
       <header className="sticky top-0 z-20 bg-black/95 backdrop-blur border-b border-white/10">
         <div className="max-w-[1400px] mx-auto px-4 lg:px-6 py-4 flex items-center justify-between gap-4">
           <div>
-            <h1 className="text-lg font-bold text-white">Profile</h1>
-            <p className="text-sm text-zinc-500">Personal details and account settings</p>
+            <h1 className="text-3xl font-semibold text-white">Profile</h1>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {saved && <span className="text-xs text-emerald-400 bg-emerald-400/10 px-2 py-1 rounded">Saved</span>}
@@ -353,9 +352,6 @@ export function ProfilePage() {
                     placeholder="your@email.com"
                   />
                 </div>
-                <p className="mt-1.5 text-xs text-zinc-600">
-                  To change the email used to sign in, use a verified account-security flow.
-                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -630,7 +626,6 @@ export function ProfilePage() {
                   className="mt-1 w-full rounded-lg border border-white/10 bg-zinc-800/50 px-3 py-2.5 text-sm text-white placeholder-zinc-500 outline-none focus:border-emerald-500/50 transition-colors"
                   placeholder="e.g. Ananta Realty"
                 />
-                <p className="mt-1 text-[11px] text-zinc-500">This is the workspace name shown across the app.</p>
               </div>
               <dl className="space-y-3 text-sm">
                 <div className="flex justify-between">
