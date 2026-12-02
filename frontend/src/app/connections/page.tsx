@@ -107,7 +107,7 @@ function StatBox({ icon, label, value, status }: { icon: React.ReactNode; label:
       <div className="flex-1 min-w-0">
         <div className="text-xs text-zinc-500 uppercase tracking-wider">{label}</div>
         <div className="mt-0.5 flex items-center gap-2">
-          <span className="text-sm font-bold text-white break-words">{value}</span>
+          <span className="text-lg font-semibold text-white break-words">{value}</span>
           {status && <StatusDot status={status} />}
         </div>
       </div>
@@ -752,7 +752,7 @@ function PhoneCard({
   }, [showMenu]);
 
   return (
-    <div className={`whatsapp-connection-card w-full rounded-xl border border-white/10 p-4 ${!isConnected ? "whatsapp-connection-card-disconnected" : ""}`}>
+    <div className={`whatsapp-connection-card w-full rounded-3xl border border-white/10 p-6 ${!isConnected ? "whatsapp-connection-card-disconnected" : ""}`}>
       {/* Row 1: Avatar + Name + Phone + Status dot */}
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/[0.03] shrink-0">
@@ -1735,6 +1735,7 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
 
   return (
     <div className="w-full">
+      <details open={savingPaused} className="mb-4 rounded-2xl border border-white/10 px-4 py-4"><summary className="cursor-pointer text-base font-medium text-zinc-200">Capture status and settings</summary><div className="mt-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -1995,19 +1996,8 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
         </div>
       )}
 
-      {networkGroupCount > 0 && (
-        <div className="mt-3 rounded-lg border border-emerald-400/20 bg-emerald-500/[0.05] px-3 py-2 text-[11px] text-emerald-100">
-          <span className="font-semibold text-emerald-300">PropAI network coverage: {networkGroupCount} groups</span>
-          <span className="ml-1.5">These groups are already captured by PropAI&apos;s shared WhatsApp network. Include them here too when you want this phone&apos;s broadcasts and messages processed.</span>
-        </div>
-      )}
 
-      {data && data.groups.length > 0 && (
-          <div className="mt-3 border-y border-cyan-500/20 bg-cyan-500/[0.03] px-3 py-2 text-[11px] text-cyan-100">
-            Confirm group choices to configure extraction. This does not request a history import and applies only to group messages. Private messages are never captured. Groups already covered by another active connection are unavailable for this extraction selection.
-        </div>
-      )}
-
+      </div></details>
       <div className="mt-4">
         {data?.groups?.length ? (
           <>
@@ -2706,12 +2696,12 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
   const displayMetric = (value: number, live: boolean) => connectionMetric(value, live, statsLoading);
 
   return (
-    <div className={`theme-connections mx-auto w-full px-4 pb-12 pt-8 lg:px-8 ${view === "groups" ? "max-w-[1800px]" : "max-w-6xl"}`}>
+    <div className={`theme-connections mx-auto w-full px-0 pb-12 pt-0 lg:px-8 ${view === "groups" ? "max-w-[1800px]" : "max-w-6xl"}`}>
       {/* Compact Header */}
       {view === "numbers" && <div className="mb-7 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div>
-            <p className="text-sm text-zinc-400">{health.detail}</p>
+            
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -2744,7 +2734,7 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
           )}
           {/* Phone Cards - Compact Grid */}
           {view === "numbers" && phones.length > 0 && (
-            <div className="grid w-full grid-cols-1 gap-4 mb-8 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid w-full grid-cols-1 gap-6 mb-8 md:grid-cols-2 xl:grid-cols-3">
               {phones.map((phone) => (
                 <PhoneCard
                   key={phone.id}
@@ -2808,6 +2798,10 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
             </div>
           ) : null}
 
+          {view === "groups" && (
+          <details className="order-6 mb-8 rounded-xl border border-white/10 px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium text-zinc-300">Status and sync details</summary>
+            <div className="mt-4 flex flex-col gap-4">
           {/* Summary Stats - Compact */}
           {view === "groups" && <div className="order-1 grid lg:grid-cols-2 gap-4 mb-8">
             <Section title="Summary">
@@ -2897,6 +2891,9 @@ export function ConnectionCenterPage({ view = "numbers" }: { view?: "numbers" | 
               )) : <div className="px-4 py-4 text-xs text-zinc-500">No parsed messages returned yet.</div>}
             </div>
           </Section></div>}
+            </div>
+          </details>
+          )}
         </div>
       )}
     </div>

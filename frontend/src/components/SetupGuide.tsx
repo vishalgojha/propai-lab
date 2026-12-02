@@ -189,6 +189,26 @@ export default function SetupGuide({ variant = "page" }: { variant?: "page" | "c
     }
   })();
 
+  if ((variant as string) === "card") {
+    const next = steps.find((step) => step.state === "active") ?? steps.find((step) => step.state !== "done");
+    if (!next || !next.cta) return null;
+    const cta = next.cta;
+    const className = "setup-guide-cta flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-6 text-base font-semibold text-black hover:bg-emerald-300";
+    return (
+      <section aria-label="PropAI setup guide" className="rounded-3xl border border-white/10 bg-zinc-950 p-7">
+        <p className="text-sm text-zinc-500">{doneCount} of {steps.length}</p>
+        <h2 className="mt-2 text-2xl font-semibold leading-tight text-white">{next.title}</h2>
+        <div className="mt-8">
+          {cta.external ? (
+            <a href={cta.href} target="_blank" rel="noreferrer" className={className}>{cta.label} <ChevronRight className="h-4 w-4" /></a>
+          ) : (
+            <Link href={cta.href} className={className}>{cta.label} <ChevronRight className="h-4 w-4" /></Link>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label="PropAI setup guide"

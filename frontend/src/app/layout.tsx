@@ -674,8 +674,8 @@ function AppShell({ children }: { children: React.ReactNode }) {
           <div className="h-full w-1/3 animate-[pulse_1.4s_ease-in-out_infinite] rounded-r-full bg-emerald-400" />
         </div>
       )}
-      {disconnectNoticeOpen && (
-        <div className="fixed right-4 top-4 z-[1100] w-[min(380px,calc(100vw-2rem))] rounded-xl border border-red-400/30 bg-zinc-950 px-4 py-3 shadow-2xl shadow-black/50" role="alert">
+      {disconnectNoticeOpen && pathname !== "/whatsapp" && (
+        <div className="max-lg:hidden fixed right-4 top-4 z-[1100] w-[min(380px,calc(100vw-2rem))] rounded-xl border border-red-400/30 bg-zinc-950 px-4 py-3 shadow-2xl shadow-black/50" role="alert">
           <div className="flex items-start gap-3">
             <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
             <div className="min-w-0 flex-1">
@@ -968,23 +968,8 @@ function AppShell({ children }: { children: React.ReactNode }) {
               aria-expanded={mobileStatusExpanded}
               aria-label="Show system status details"
             >
-              {whatsappHealth === "checking" && captureHealth === "checking" ? (
-                <div className="flex items-center gap-2 truncate text-[10px] font-medium text-zinc-500">
-                  <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-zinc-500" />
-                  <span className="truncate">Checking connection…</span>
-                </div>
-              ) : (
-                <div className="min-w-0 space-y-0.5">
-                  <div className={`flex items-center gap-2 truncate text-[10px] font-semibold ${whatsappHealth === "healthy" ? "text-accent" : whatsappHealth === "error" ? "text-red-300" : whatsappHealth === "checking" ? "text-zinc-400" : "text-amber-300"}`}>
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${whatsappHealth === "healthy" ? "bg-accent" : whatsappHealth === "error" ? "bg-red-400" : whatsappHealth === "checking" ? "bg-zinc-500 animate-pulse" : "bg-amber-300"}`} />
-                    <span className="truncate">{whatsappLabel}</span>
-                  </div>
-                  <div className={`flex items-center gap-2 truncate text-[10px] font-medium ${captureHealth === "healthy" ? "text-zinc-400" : captureHealth === "error" ? "text-red-300" : "text-zinc-500"}`}>
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${captureHealth === "healthy" ? "bg-accent" : captureHealth === "error" ? "bg-red-400" : captureHealth === "checking" ? "bg-zinc-500 animate-pulse" : "bg-amber-300"}`} />
-                    <span className="truncate">{captureLabel}</span>
-                  </div>
-                </div>
-              )}
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${whatsappHealth === "healthy" ? "bg-accent" : whatsappHealth === "error" ? "bg-red-400" : whatsappHealth === "checking" ? "bg-zinc-500 animate-pulse" : "bg-amber-300"}`} />
+              <span className="truncate text-sm font-medium text-zinc-300">{whatsappHealth === "healthy" ? "Connected" : whatsappHealth === "error" ? "Disconnected" : whatsappHealth === "checking" ? "Checking" : "Check WhatsApp"}</span>
             </button>
             <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 lg:flex">
               {offline && (

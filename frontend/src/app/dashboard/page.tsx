@@ -118,6 +118,33 @@ export default function DashboardPage() {
         <div>
           <h1>Home</h1>
         </div>
+      </header>
+
+      {dataError && (
+        <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-orange-300/30 bg-orange-50/70 px-4 py-3 text-sm text-orange-950">
+          <span>{dataError}</span>
+          <button type="button" onClick={() => void loadAll()} className="shrink-0 rounded-lg border border-orange-300/50 px-3 py-1.5 text-xs font-semibold hover:bg-orange-100">Try again</button>
+        </div>
+      )}
+
+      {!dataError && loadingData && <div className="dashboard-loading" aria-live="polite"><span className="dashboard-loading-dot" /> Syncing the latest workspace activity…</div>}
+      <SetupGuide variant="card" />
+
+      {!dataError && !loadingData && attentionItems.length > 0 && (
+        <section className="dashboard-attention" aria-labelledby="attention-heading">
+          <div className="dashboard-section-heading"><div><h2 id="attention-heading">Attention now</h2></div><span className="dashboard-live-label"><span />Live checks</span></div>
+          <div className="dashboard-attention-grid">
+            {attentionItems.map((item) => {
+              const AttentionIcon = item.icon;
+              return <button key={item.key} type="button" onClick={() => router.push(item.href)} className={`dashboard-attention-card dashboard-attention-${item.tone}`}><span className="dashboard-attention-icon"><AttentionIcon className="h-4 w-4" /></span><span className="min-w-0 flex-1 text-left"><strong>{item.label}</strong><small>{item.detail}</small></span><span className="dashboard-attention-count">{item.count.toLocaleString("en-IN")}</span><ArrowRight className="h-4 w-4 shrink-0" /></button>;
+            })}
+          </div>
+        </section>
+      )}
+
+      <details className="rounded-2xl border border-zinc-200/60 px-4 py-3">
+        <summary className="cursor-pointer text-sm font-medium">Activity</summary>
+        <div className="mt-4 space-y-7">
         <div className="dashboard-window-control" aria-label="Choose activity window">
           {WINDOWS.map((w) => (
             <button
@@ -130,16 +157,6 @@ export default function DashboardPage() {
             </button>
           ))}
         </div>
-      </header>
-
-      {dataError && (
-        <div role="alert" className="flex items-center justify-between gap-4 rounded-xl border border-orange-300/30 bg-orange-50/70 px-4 py-3 text-sm text-orange-950">
-          <span>{dataError}</span>
-          <button type="button" onClick={() => void loadAll()} className="shrink-0 rounded-lg border border-orange-300/50 px-3 py-1.5 text-xs font-semibold hover:bg-orange-100">Try again</button>
-        </div>
-      )}
-
-      {!dataError && loadingData && <div className="dashboard-loading" aria-live="polite"><span className="dashboard-loading-dot" /> Syncing the latest workspace activity…</div>}
       {!dataError && !loadingData && metrics && <section aria-labelledby="pulse-heading">
         <div className="dashboard-section-heading">
           <div><h2 id="pulse-heading">Pulse</h2></div>
@@ -169,20 +186,6 @@ export default function DashboardPage() {
         </div>
       </section>
       }
-
-      <SetupGuide variant="card" />
-
-      {!dataError && !loadingData && attentionItems.length > 0 && (
-        <section className="dashboard-attention" aria-labelledby="attention-heading">
-          <div className="dashboard-section-heading"><div><h2 id="attention-heading">Attention now</h2></div><span className="dashboard-live-label"><span />Live checks</span></div>
-          <div className="dashboard-attention-grid">
-            {attentionItems.map((item) => {
-              const AttentionIcon = item.icon;
-              return <button key={item.key} type="button" onClick={() => router.push(item.href)} className={`dashboard-attention-card dashboard-attention-${item.tone}`}><span className="dashboard-attention-icon"><AttentionIcon className="h-4 w-4" /></span><span className="min-w-0 flex-1 text-left"><strong>{item.label}</strong><small>{item.detail}</small></span><span className="dashboard-attention-count">{item.count.toLocaleString("en-IN")}</span><ArrowRight className="h-4 w-4 shrink-0" /></button>;
-            })}
-          </div>
-        </section>
-      )}
 
       {!dataError && !loadingData && insights && (
         <section className="dashboard-observed-intelligence border-t border-zinc-200/80 pt-6" aria-labelledby="observed-intelligence-heading">
@@ -252,9 +255,10 @@ export default function DashboardPage() {
           </div>
         </section>
       )}
-
-      <section aria-labelledby="actions-heading">
-        <div className="dashboard-section-heading"><div><h2 id="actions-heading">Move the work forward</h2><p>Jump straight into the parts of your workspace that need attention.</p></div></div>
+        </div>
+        {!dataError && !loadingData && <div className="mt-7"><LatestWhatsAppKnowledge feed={Array.isArray(feed) ? feed : []} onOpenInbox={() => router.push("/inbox")} /></div>}
+      <section aria-labelledby="actions-heading" className="mt-7">
+        <div className="dashboard-section-heading"><div><h2 id="actions-heading">Shortcuts</h2></div></div>
         <div className="dashboard-action-grid">
           {[
             { label: "Connect your assistant", count: "→", icon: Search, href: "/workspace/instinct", detail: "Use Instinct, Claude, or Gemini with your PropAI data" },
@@ -281,8 +285,8 @@ export default function DashboardPage() {
           ))}
         </div>
       </section>
+      </details>
 
-      {!dataError && !loadingData && <LatestWhatsAppKnowledge feed={feed} onOpenInbox={() => router.push("/inbox")} />}
     </div>
   );
 }
