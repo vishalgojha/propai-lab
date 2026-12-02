@@ -15,7 +15,26 @@ import { brokerGroupInviteUrl } from "@/lib/brokerGroupInvite";
 // Draft only. The owner edits and approves the wording on this page before use.
 const PREVIOUS_BASE_DRAFT =
   "Hi, this is Vishal. I built PropAI so brokers don't have to scroll through WhatsApp groups: you search captured group messages by locality, BHK, budget and furnishing, and see the original posts. It works best with an assistant like Instinct. If you want to try it, reply here and I'll send the setup steps. If something doesn't work, just send me a screenshot.";
-const BASE_DRAFT =
+const BASE_DRAFT = [
+  "Hi, this is Vishal. I built PropAI so brokers don't have to scroll through WhatsApp groups.",
+  "",
+  "*PropAI*",
+  "- Search captured group messages by locality, BHK, budget and furnishing",
+  "- Residential and commercial: sale, rent and requirements",
+  "- See the original post behind every result",
+  "",
+  "*Instinct* is an AI assistant you chat with on WhatsApp. On top of PropAI it can:",
+  "- Remember your clients and their briefs",
+  "- Set follow-ups and reminders",
+  "- Draft messages and emails",
+  "- Schedule site visits",
+  "- Share shortlists as PDF or Excel",
+  "",
+  "Reply \"yes\" and I'll send you an invite to Instinct and help you connect PropAI.",
+  "",
+  "If something doesn't work, just send me a screenshot.",
+].join("\n");
+const PREVIOUS_BASE_DRAFT_2 =
   "Hi, this is Vishal. I built PropAI so brokers don't have to scroll through WhatsApp groups: you search captured group messages by locality, BHK, budget and furnishing, and see the original posts. You can search these messages by chatting on WhatsApp with an AI assistant called Instinct. Reply if you'd like to try it. I'll send you an invite to Instinct and help you connect PropAI. If something doesn't work, just send me a screenshot.";
 // Demo video shown to brokers, sent as a link line (the owner chose this Instagram reel, Dec 2).
 const DEFAULT_VIDEO_URL = "https://www.instagram.com/reel/DgR6U6agBE7/";
@@ -25,8 +44,8 @@ const GROUP_INVITE = brokerGroupInviteUrl();
 const DRAFT_TEMPLATE = GROUP_INVITE ? `${BASE_DRAFT}\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}` : BASE_DRAFT;
 // A saved template that is still the previous unedited default moves to the new default; edited templates are kept.
 const PREVIOUS_DEFAULT_TEMPLATES = GROUP_INVITE
-  ? [PREVIOUS_BASE_DRAFT, `${PREVIOUS_BASE_DRAFT}\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}`]
-  : [PREVIOUS_BASE_DRAFT];
+  ? [PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2, `${PREVIOUS_BASE_DRAFT}\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}`, `${PREVIOUS_BASE_DRAFT_2}\n\nPropAI brokers WhatsApp group (optional): ${GROUP_INVITE}`]
+  : [PREVIOUS_BASE_DRAFT, PREVIOUS_BASE_DRAFT_2];
 
 type Row = {
   id: number | string;
