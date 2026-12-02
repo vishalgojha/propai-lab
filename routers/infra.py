@@ -1644,6 +1644,16 @@ async def email_ingest(req: EmailIngestRequest, request: Request):
         raise HTTPException(503, "Email persistence is temporarily unavailable") from exc
     return {"status": "accepted", "raw_id": raw_id, "message_uid": message_uid}
 
+# Short-lived broker→tenant cache for the webhook hot path. Resolving the
+# tenant costs a Supabase round trip per event; receipts and presence updates
+# arrive constantly, so a small TTL cache takes real load off the API. Only
+# positive resolutions are cached (a new broker is never hidden by a stale
+# miss), and a re-pointed broker converges within the TTL.
+_webhook_tenant_cache: dict[str, tuple[float, str]] = {}
+_WEBHOOK_TENANT_TTL_SECONDS = 300.0
+_WEBHOOK_TENANT_CACHE_MAX = 1000
+
+
 @router.post("/webhook")
 async def webhook(request: Request):
     expected_token = (
@@ -1666,13 +1676,21 @@ async def webhook(request: Request):
     webhook_broker_id = msg_data_for_instance.get("broker_id", "")
     resolved_tenant_id = None
     if webhook_broker_id:
-        try:
-            conn = await asyncio.to_thread(storage.get_org_whatsapp_connection_by_broker_id, webhook_broker_id)
-            if conn and conn.get("organization_id"):
-                resolved_tenant_id = conn["organization_id"]
-        except Exception as exc:
-            print(f"[webhook] tenant resolve error: {exc}", flush=True)
-            raise HTTPException(503, "WhatsApp webhook tenant resolution is temporarily unavailable")
+        cached_tenant = _webhook_tenant_cache.get(webhook_broker_id)
+        if cached_tenant and cached_tenant[0] > time.time():
+            resolved_tenant_id = cached_tenant[1]
+        else:
+            try:
+                conn = await asyncio.to_thread(storage.get_org_whatsapp_connection_by_broker_id, webhook_broker_id)
+                if conn and conn.get("organization_id"):
+                    resolved_tenant_id = conn["organization_id"]
+            except Exception as exc:
+                print(f"[webhook] tenant resolve error: {exc}", flush=True)
+                raise HTTPException(503, "WhatsApp webhook tenant resolution is temporarily unavailable")
+            if resolved_tenant_id:
+                if len(_webhook_tenant_cache) >= _WEBHOOK_TENANT_CACHE_MAX:
+                    _webhook_tenant_cache.clear()
+                _webhook_tenant_cache[webhook_broker_id] = (time.time() + _WEBHOOK_TENANT_TTL_SECONDS, resolved_tenant_id)
     if not resolved_tenant_id:
         print(f"[webhook] WARN: no tenant for broker_id={webhook_broker_id!r} — skipping message", flush=True)
         raise HTTPException(422, "WhatsApp webhook broker is not registered")
@@ -1690,10 +1708,12 @@ async def webhook(request: Request):
             except Exception as exc:
                 print(f"[webhook] group directory snapshot failed: {exc}", flush=True)
                 raise HTTPException(503, "Group directory snapshot was not saved; retry")
-        elif event_class in {"group", "conversation"}:
-            asyncio.create_task(asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id))
         else:
-            await asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id)
+            # Everything else (receipts, presence, contacts, connection and
+            # directory deltas) is high-volume telemetry. Acknowledge
+            # immediately and persist in the background so a slow database
+            # cannot hold the ingestor's webhook open until it times out.
+            asyncio.create_task(asyncio.to_thread(_handle_system_event, event_class, event, data, instance, resolved_tenant_id))
         return {"status": "event_handled", "event": event, "class": event_class}
     msg_data = data.get("data", data)
     key = msg_data.get("key", {})

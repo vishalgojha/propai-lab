@@ -51,6 +51,88 @@ class _CodedPairError(RuntimeError):
         self.code = code
 
 
+# ── Durable pairing state ─────────────────────────────────────────
+# Pairing state used to live only in _phone_pair_results, which is
+# per-process memory while the API runs several uvicorn workers: a status
+# poll landing on another worker saw nothing, and any restart wiped an
+# in-flight attempt. whatsapp_pairing_attempts is the cross-worker source
+# of truth and the audit log of every attempt. All writes are best-effort:
+# a persistence hiccup must never break the pairing flow itself.
+
+# A persisted attempt row is only trusted for this long; older "generating"
+# rows belong to abandoned attempts and must not pin the dashboard.
+_PAIR_ATTEMPT_STALE_SECONDS = 15 * 60
+
+
+def _pair_result_state(result: dict) -> str:
+    return str(result.get("state") or "generating")
+
+
+def _safe_insert_pair_attempt(phone_id: int, org_id: str, broker_id: str) -> int | None:
+    try:
+        return storage.insert_whatsapp_pairing_attempt(
+            phone_id, org_id, broker_id, "generating", {"ok": True, "state": "generating"}
+        )
+    except Exception:
+        _logger.warning("pairing attempt insert failed for phone_id=%s", phone_id, exc_info=True)
+        return None
+
+
+def _safe_update_pair_attempt(attempt_id: int | None, result: dict) -> None:
+    if attempt_id is None or not isinstance(result, dict):
+        return
+    try:
+        storage.update_whatsapp_pairing_attempt(
+            attempt_id,
+            _pair_result_state(result),
+            result,
+            result.get("pairing_error"),
+            result.get("pairing_error_code"),
+        )
+    except Exception:
+        _logger.warning("pairing attempt update failed for attempt_id=%s", attempt_id, exc_info=True)
+
+
+def _safe_mirror_latest_pair_attempt(phone_id: int, result: dict) -> None:
+    try:
+        row = storage.latest_whatsapp_pairing_attempt(phone_id)
+    except Exception:
+        _logger.warning("pairing attempt lookup failed for phone_id=%s", phone_id, exc_info=True)
+        return
+    if row:
+        _safe_update_pair_attempt(row.get("id"), result)
+
+
+def _persisted_pair_result(phone_id: int) -> dict:
+    """Latest durable pairing state for a status poll on a worker that never
+    saw the start. Only recent rows count; an abandoned attempt must not pin
+    the dashboard in "generating" forever."""
+    try:
+        row = storage.latest_whatsapp_pairing_attempt(phone_id)
+    except Exception:
+        _logger.warning("pairing attempt read failed for phone_id=%s", phone_id, exc_info=True)
+        return {}
+    if not row:
+        return {}
+    try:
+        created = datetime.fromisoformat(str(row.get("created_at") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return {}
+    if (datetime.now(timezone.utc) - created).total_seconds() > _PAIR_ATTEMPT_STALE_SECONDS:
+        return {}
+    if row.get("state") == "pairing_error":
+        return {
+            "ok": False,
+            "state": "pairing_error",
+            "pairing_error": row.get("error") or "WhatsApp did not accept the pairing request. Wait a minute, then request one new code.",
+            "pairing_error_code": row.get("error_code") or "",
+        }
+    result = row.get("result")
+    if isinstance(result, dict) and result.get("state"):
+        return result
+    return {"ok": True, "state": str(row.get("state") or "generating")}
+
+
 # ── Models ────────────────────────────────────────────────────────
 
 class BusinessApiConfigRequest(BaseModel):
@@ -1041,10 +1123,18 @@ async def pair_code_phone(
         "state": "generating",
         "started_at": datetime.now(timezone.utc).isoformat(),
     }
+    pair_attempt_id = await asyncio.to_thread(
+        _safe_insert_pair_attempt, phone_id, org_id, broker_id
+    )
 
     async def perform_pair_start() -> None:
         detail = ""
         last_code = ""
+
+        async def _set_result(result: dict) -> None:
+            _phone_pair_results[phone_id] = result
+            await asyncio.to_thread(_safe_update_pair_attempt, pair_attempt_id, result)
+
         try:
             for attempt in range(1, _PAIR_START_MAX_ATTEMPTS + 1):
                 if attempt > 1:
@@ -1059,11 +1149,11 @@ async def pair_code_phone(
                         # The POST may have reached the ingestor before its reply
                         # timed out. Keep polling status instead of replaying the
                         # mutation or presenting a false terminal error.
-                        _phone_pair_results[phone_id] = {
+                        await _set_result({
                             "ok": True,
                             "state": "generating",
                             "start_confirmation_pending": True,
-                        }
+                        })
                         return
                     raise RuntimeError("WhatsApp ingestor did not respond")
                 if resp.status_code in {200, 202}:
@@ -1072,7 +1162,7 @@ async def pair_code_phone(
                         raise RuntimeError("WhatsApp ingestor returned an invalid response")
                     result.setdefault("ok", True)
                     result.setdefault("state", "generating")
-                    _phone_pair_results[phone_id] = result
+                    await _set_result(result)
                     return
                 detail = (
                     _ingestor_failure_message(resp)
@@ -1090,25 +1180,25 @@ async def pair_code_phone(
                     "WhatsApp pairing start attempt %s/%s rejected for phone_id=%s: %s",
                     attempt, _PAIR_START_MAX_ATTEMPTS, phone_id, detail,
                 )
-                _phone_pair_results[phone_id] = {
+                await _set_result({
                     "ok": True,
                     "state": "generating",
                     "pairing_attempt": attempt + 1,
-                }
-            _phone_pair_results[phone_id] = {
+                })
+            await _set_result({
                 "ok": False,
                 "state": "pairing_error",
                 "pairing_error": detail or "WhatsApp did not accept the pairing request. Wait a minute, then request one new code.",
                 "pairing_error_code": last_code,
-            }
+            })
         except Exception as exc:
             _logger.exception("WhatsApp pairing start failed in background for phone_id=%s", phone_id)
-            _phone_pair_results[phone_id] = {
+            await _set_result({
                 "ok": False,
                 "state": "pairing_error",
                 "pairing_error": str(exc),
                 "pairing_error_code": getattr(exc, "code", ""),
-            }
+            })
         finally:
             _phone_pair_tasks.pop(phone_id, None)
 
@@ -1131,6 +1221,11 @@ async def pair_code_status(
     if not broker_id:
         raise HTTPException(400, "Phone is missing broker_id")
     local_result = _phone_pair_results.get(phone_id, {})
+    if not local_result:
+        # The start ran on another worker (per-process memory) or this worker
+        # restarted. Fall back to the durable attempt row so a poll never sees
+        # a blank state or a false 502 for an in-flight pairing.
+        local_result = await asyncio.to_thread(_persisted_pair_result, phone_id)
     _, resp = await _first_ingestor_response(
         "GET", "/pair-code/status", timeout=5, headers=_ingestor_broker_headers(broker_id)
     )
@@ -1143,6 +1238,8 @@ async def pair_code_status(
         # A background POST can time out after the ingestor accepted it. Trust
         # a useful live session over the stale local timeout/conflict result.
         if remote_result.get("pairing_code") or remote_state not in {"", "not_started", "unknown"}:
+            if str(remote_result.get("state") or "") != str(local_result.get("state") or ""):
+                await asyncio.to_thread(_safe_mirror_latest_pair_attempt, phone_id, remote_result)
             _phone_pair_results[phone_id] = remote_result
             return remote_result
         if local_result.get("state") == "pairing_error":

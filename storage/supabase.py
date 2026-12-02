@@ -4043,6 +4043,32 @@ class SupabaseStorage(Storage):
         res = self.client.table("org_whatsapp_connections").update(payload).eq("broker_id", broker_id).execute()
         return res.data[0] if res.data else None
 
+    def insert_whatsapp_pairing_attempt(self, phone_id: int, organization_id: str, broker_id: str, state: str = "generating", result: dict | None = None) -> int | None:
+        payload = {
+            "phone_id": phone_id,
+            "organization_id": organization_id,
+            "broker_id": broker_id,
+            "state": state,
+            "result": result or {},
+        }
+        res = self.client.table("whatsapp_pairing_attempts").insert(payload).execute()
+        return res.data[0].get("id") if res.data else None
+
+    def update_whatsapp_pairing_attempt(self, attempt_id: int, state: str, result: dict | None = None, error: str | None = None, error_code: str | None = None) -> None:
+        payload: dict = {"state": state, "updated_at": datetime.now(timezone.utc).isoformat()}
+        if result is not None:
+            payload["result"] = result
+        if error is not None:
+            payload["error"] = error
+        if error_code is not None:
+            payload["error_code"] = error_code
+        self.client.table("whatsapp_pairing_attempts").update(payload).eq("id", attempt_id).execute()
+
+    def latest_whatsapp_pairing_attempt(self, phone_id: int) -> dict | None:
+        res = self.client.table("whatsapp_pairing_attempts").select("*")\
+            .eq("phone_id", phone_id).order("id", desc=True).limit(1).execute()
+        return res.data[0] if res.data else None
+
     def remove_org_whatsapp_connection(self, conn_id: int) -> bool:
         res = self.client.table("org_whatsapp_connections").delete().eq("id", conn_id).execute()
         # PostgREST may legitimately return an empty body for DELETE even when
