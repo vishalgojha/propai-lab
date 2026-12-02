@@ -1818,3 +1818,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: `supabase db push` could not be used because production migration history contains versions absent from this checkout; the targeted migration was executed directly and read back successfully.
 - Next action: Refresh `/whatsapp?tab=numbers` and confirm the two malformed cards are gone.
 
+### Hide WhatsApp group JIDs in Raw Messages (2026-12-02)
+
+- Requested outcome: Stop the Raw Messages cards from displaying WhatsApp internal group identifiers such as `120363...@g.us` as user-facing labels.
+- Files/services changed: `frontend/src/app/inbox/page.tsx` and this report. Affected service: `propai-lab:main-app`.
+- Behavior: Raw-message cards now use the resolved group name when available and the neutral label `WhatsApp group` when only the internal JID exists. The JID remains available to internal data logic but is no longer the visible card label.
+- Verification performed: Impeccable detector returned `[]`; `git diff --check` passed. TypeScript verification was attempted but pnpm could not open its read-only local cache database.
+- Deployment/push status: Pending commit, push, and Coolify redeployment.
+- Known limitations or failures: Browser visual verification was not available in this environment; the change is limited to the raw-message metadata label.
+- Next action: Push and redeploy `propai-lab:main-app`, then refresh `/inbox`.
+

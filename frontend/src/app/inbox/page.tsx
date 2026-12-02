@@ -3293,7 +3293,7 @@ Search messages
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500">
                         {rawScope === "dms" && <span className="font-semibold text-zinc-300">{item.conversation_name || item.sender || dmPhone || "Direct Message"}</span>}
-                        {rawScope !== "dms" && item.group_name && <span>{item.group_name}</span>}
+                        {rawScope !== "dms" && displayGroupName(item.group_name) && <span>{displayGroupName(item.group_name)}</span>}
                         {item.sender && <span>From {item.sender}</span>}
                         {receivedAt && <time dateTime={receivedAt}>{formatDateTimeIST(receivedAt)}</time>}
                         {rawScope === "dms" && item._dm_thread_count > 1 && <span>{item._dm_thread_count} captured messages in this chat</span>}
@@ -4576,8 +4576,7 @@ return {
     if (knownGroupName) return knownGroupName;
     if (isRawWhatsAppId(text)) {
       const raw = text.split("@")[0];
-      const suffix = raw.includes("-") ? raw.split("-").pop()?.slice(-4) : raw.slice(-4);
-      return suffix ? `WhatsApp Group ${suffix}` : "WhatsApp Group";
+      return "WhatsApp group";
     }
     return stripDecorativeEmoji(text);
   };
