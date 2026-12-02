@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { supabase } from "../supabase.ts";
-import { fetchListingById, logToolCall } from "../data.ts";
+import { logToolCall } from "../data.ts";
 import type { ToolContext } from "../types.js";
 
 function textResponse(text: string, structured?: unknown) {
@@ -17,19 +17,37 @@ function requireTenantId(context?: ToolContext) {
   return id;
 }
 
-// Campaign-safe fields only: never contact names, phones or group names.
-const SAFE_LISTING_FIELDS = [
-  "title", "building_name", "location", "sub_area", "area", "bhk", "price", "price_unit",
-  "transaction_type", "property_type", "area_sqft", "furnishing", "floor", "possession", "availability",
-] as const;
+const API_BASE = () => (process.env.PROPAI_API_URL || "https://api.propai.live").replace(/\/$/, "");
 
-export function pickAdSafeFields(listing: Record<string, unknown>) {
-  const out: Record<string, unknown> = {};
-  for (const key of SAFE_LISTING_FIELDS) {
-    const value = listing[key];
-    if (value !== undefined && value !== null && value !== "") out[key] = value;
-  }
-  return out;
+function serviceToken() {
+  return (
+    process.env.PROPAI_INTERNAL_TOKEN ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    ""
+  ).trim();
+}
+
+function requireUserId(context?: ToolContext) {
+  const id = context?.user?.id;
+  if (!id) throw new Error("Authenticated user is required");
+  return id;
+}
+
+// Read-only calls to the PropAI API for data only it can see (own-listing
+// proof and the encrypted Meta connection). Scope is passed from the
+// authenticated MCP session, never from tool input.
+export async function adsApiPost(path: string, body: Record<string, unknown>) {
+  const token = serviceToken();
+  if (!token) throw new Error("Ads service is not configured");
+  const res = await fetch(`${API_BASE()}/api/internal/ads/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-PropAI-Internal-Token": token },
+    body: JSON.stringify(body),
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(String(data?.detail || `Ads service error (${res.status})`));
+  return data;
 }
 
 const DRAFT_COLUMNS = "id,title,listing_ref,headline,primary_text,description,call_to_action,audience,daily_budget_note,notes,status,created_at";
@@ -55,22 +73,54 @@ export function registerAdsTools(server: McpServer, context: ToolContext) {
     );
   });
 
+  server.registerTool("ad_my_listings", {
+    description:
+      "Read-only: the broker's OWN open listings (proved from their own WhatsApp messages), with campaign-safe facts. Contact names, phones and group names are never returned. Use source_schema and source_id with ad_listing_brief.",
+    inputSchema: { limit: z.number().int().min(1).max(50).optional().default(20) },
+  }, async (input) => {
+    const tenantId = requireTenantId(context);
+    const userId = requireUserId(context);
+    await logToolCall(tenantId, "ad_my_listings", input);
+    const data = await adsApiPost("my-listings", { tenant_id: tenantId, user_id: userId, limit: input.limit });
+    return textResponse(`${data.count} of your own open listing(s). Read-only.`, data);
+  });
+
   server.registerTool("ad_listing_brief", {
     description:
-      "Read-only: campaign-safe facts for one listing (price, BHK, area, location, furnishing) so you can write ad copy. Contact names, phone numbers and group names are never returned. PropAI cannot confirm from here that the listing is the broker's own: ask the broker to confirm before drafting an ad for it.",
+      "Read-only: campaign-safe facts for one of the broker's OWN listings (price, BHK, area, location, furnishing) so you can write ad copy. Refuses listings that are not the broker's own or are closed. Never returns contacts or group names.",
     inputSchema: {
-      listing_id: z.string().describe("Listing id, as returned by market_search / listing_get"),
+      source_schema: z.string().min(1).max(80).describe("From ad_my_listings"),
+      source_id: z.number().int().min(1).describe("From ad_my_listings"),
     },
   }, async (input) => {
     const tenantId = requireTenantId(context);
+    const userId = requireUserId(context);
     await logToolCall(tenantId, "ad_listing_brief", input);
-    const listing = await fetchListingById(input.listing_id, tenantId);
-    if (!listing) return textResponse(`Listing "${input.listing_id}" not found.`, { listing: null });
-    const facts = pickAdSafeFields(listing as unknown as Record<string, unknown>);
-    return textResponse(
-      "Campaign-safe listing facts. Use only these facts in the ad; do not invent others. Confirm with the broker that this is their own listing before saving a draft.",
-      { listing_id: input.listing_id, facts, ownership_verified: false },
-    );
+    try {
+      const data = await adsApiPost("listing-brief", { tenant_id: tenantId, user_id: userId, ...input });
+      return textResponse("Campaign-safe facts of your own listing. Use only these facts in the ad; do not invent others.", data);
+    } catch (e) {
+      return { isError: true, content: [{ type: "text" as const, text: (e as Error).message }] };
+    }
+  });
+
+  server.registerTool("ads_meta_read", {
+    description:
+      "Read-only: use the broker's connected Meta Ads account to read campaigns and reports. Call with no 'tool' to list the read-only Meta tools available, then call again with tool and arguments. Only read-only Meta tools are allowed; creating, pausing, budget changes and publishing are not available here.",
+    inputSchema: {
+      tool: z.string().max(120).optional().describe("Name from the list; omit to list available read tools"),
+      arguments: z.record(z.string(), z.any()).optional(),
+    },
+  }, async (input) => {
+    const tenantId = requireTenantId(context);
+    const userId = requireUserId(context);
+    await logToolCall(tenantId, "ads_meta_read", { tool: input.tool });
+    try {
+      const data = await adsApiPost("meta-read", { tenant_id: tenantId, user_id: userId, tool: input.tool, arguments: input.arguments });
+      return textResponse(data.message || (input.tool ? "Meta read result." : "Read-only Meta tools available."), data);
+    } catch (e) {
+      return { isError: true, content: [{ type: "text" as const, text: (e as Error).message }] };
+    }
   });
 
   server.registerTool("save_ad_draft", {

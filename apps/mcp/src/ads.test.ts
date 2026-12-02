@@ -20,41 +20,46 @@ function chain(table: string): any {
   return c;
 }
 mock.module("./supabase.js", { namedExports: { supabase: { from: chain } } });
-mock.module("./data.js", {
-  namedExports: {
-    logToolCall: async () => {},
-    fetchListingById: async (id: string, tenant: string) =>
-      tenant === "tenant-a" && id === "L1"
-        ? { title: "2BHK Bandra", bhk: "2", price: "1.2 cr", location: "Bandra", primary_contact_name: "Secret", contact_number: "9999", source_group: "G" }
-        : null,
-  },
-});
-const { registerAdsTools, pickAdSafeFields } = await import("./tools/ads.js");
+mock.module("./data.js", { namedExports: { logToolCall: async () => {} } });
+process.env.SUPABASE_SERVICE_KEY = "svc";
+const apiCalls: { url: string; token: string | null; body: any }[] = [];
+globalThis.fetch = (async (url: any, init: any) => {
+  const body = JSON.parse(init.body);
+  apiCalls.push({ url: String(url), token: init.headers["X-PropAI-Internal-Token"], body });
+  const path = String(url).split("/api/internal/ads/")[1];
+  const json = (o: any, status = 200) => new Response(JSON.stringify(o), { status });
+  if (path === "my-listings") return json({ count: 1, listings: [{ source_schema: "s", source_id: 5, title: "2BHK Bandra", details: { bhk: 2 } }] });
+  if (path === "listing-brief") return body.source_id === 5 ? json({ source_schema: "s", source_id: 5, title: "2BHK Bandra", details: { bhk: 2 } }) : json({ detail: "That listing is not one of your own listings" }, 404);
+  if (path === "meta-read") return json(body.tool ? { connected: true, result: { content: "campaign rows" } } : { connected: true, available: true, tools: [{ name: "get_campaigns", description: "read" }] });
+  return json({}, 404);
+}) as any;
+const { registerAdsTools } = await import("./tools/ads.js");
 
 async function connect(tenant: string | undefined) {
   const server = new McpServer({ name: "t", version: "1" });
-  registerAdsTools(server, { user: { id: "u", tenant_id: tenant } } as any);
+  registerAdsTools(server, { user: { id: "user-1", tenant_id: tenant } } as any);
   const client = new Client({ name: "c", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), client.connect(b)]);
   return client;
 }
 
-test("ad brief strips contact and group fields", () => {
-  const out = pickAdSafeFields({ title: "2BHK", bhk: "2", price: "1.2 cr", primary_contact_name: "X", contact_number: "999", source_group: "G", location: "Bandra" });
-  assert.deepEqual(Object.keys(out).sort(), ["bhk", "location", "price", "title"]);
-});
-
-test("tools run over MCP, tenant scoped, draft only", async () => {
+test("tools run over MCP, tenant scoped, read-only or draft only", async () => {
   const client = await connect("tenant-a");
   const names = (await client.listTools()).tools.map((t) => t.name).sort();
-  assert.deepEqual(names, ["ad_listing_brief", "ads_setup", "list_ad_drafts", "save_ad_draft"]);
-  const brief: any = await client.callTool({ name: "ad_listing_brief", arguments: { listing_id: "L1" } });
+  assert.deepEqual(names, ["ad_listing_brief", "ad_my_listings", "ads_meta_read", "ads_setup", "list_ad_drafts", "save_ad_draft"]);
+  const mine: any = await client.callTool({ name: "ad_my_listings", arguments: {} });
+  console.log("EXAMPLE ad_my_listings ->", JSON.stringify(mine.structuredContent));
+  assert.equal(apiCalls[0].body.tenant_id, "tenant-a");
+  assert.equal(apiCalls[0].body.user_id, "user-1");
+  assert.equal(apiCalls[0].token, "svc");
+  const brief: any = await client.callTool({ name: "ad_listing_brief", arguments: { source_schema: "s", source_id: 5 } });
   console.log("EXAMPLE ad_listing_brief ->", JSON.stringify(brief.structuredContent));
-  assert.equal(JSON.stringify(brief).includes("9999"), false);
-  const other = await connect("tenant-b");
-  const miss: any = await other.callTool({ name: "ad_listing_brief", arguments: { listing_id: "L1" } });
-  assert.equal(miss.structuredContent.listing, null);
+  const notMine: any = await client.callTool({ name: "ad_listing_brief", arguments: { source_schema: "s", source_id: 99 } });
+  console.log("EXAMPLE ad_listing_brief (not own) ->", notMine.content[0].text);
+  assert.equal(notMine.isError, true);
+  const list: any = await client.callTool({ name: "ads_meta_read", arguments: {} });
+  console.log("EXAMPLE ads_meta_read ->", JSON.stringify(list.structuredContent));
   const saved: any = await client.callTool({ name: "save_ad_draft", arguments: { title: "Bandra 2BHK", headline: "2BHK in Bandra" } });
   console.log("EXAMPLE save_ad_draft ->", JSON.stringify(saved.content[0].text));
   assert.equal(inserted[0].tenant_id, "tenant-a");

@@ -282,9 +282,11 @@ app.include_router(admin_router)
 from routers.admin_ops import router as admin_ops_router
 from routers.openclaw_ops import router as openclaw_ops_router
 from routers.social_flow import router as social_flow_router
+from routers.ads_internal import router as ads_internal_router
 app.include_router(admin_ops_router)
 app.include_router(openclaw_ops_router)
 app.include_router(social_flow_router)
+app.include_router(ads_internal_router)
 
 from routers.auth_org import router as auth_org_router
 app.include_router(auth_org_router)
