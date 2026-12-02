@@ -1798,3 +1798,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: The existing frontend lint/TypeScript/build issues documented in the previous report remain unrelated to this CSS-only fix.
 - Next action: Push and redeploy `propai-lab:main-app`, then check `/inbox` at desktop and mobile widths with long WhatsApp messages.
 
+### Make Ads Studio usable through Instinct or MCP (2026-12-02)
+
+- Requested outcome: Make Ads Studio work through the supported Instinct/MCP assistant path instead of forcing Meta setup first.
+- Files/services changed: `frontend/src/app/social-flow/page.tsx`, `frontend/src/app/globals.css`, and this report. No backend or campaign execution behavior changed.
+- Behavior: Ads Studio now presents Instinct and MCP as the primary drafting path, updates starter prompts and composer copy for approval-safe ad drafts, and keeps Meta connection behind an optional live-campaign-controls disclosure. The Current ads tab explains that live campaign data needs Meta while draft work remains available.
+- Verification performed: `git diff --check`; source review confirms the new Instinct handoff URL, MCP link, optional Meta controls, and unchanged approval flow. Browser visual verification and production build remain pending.
+- Deployment/push status: Pending commit and push; `propai-lab:main-app` requires redeployment.
+- Known limitations or failures: This changes the Ads Studio handoff and copy; it does not remove the existing Meta API integration or make live Meta campaign reads available without Meta authorization.
+- Next action: Push and redeploy `propai-lab:main-app`, then verify Ads Studio draft flow and Instinct/MCP links in the browser.
+
