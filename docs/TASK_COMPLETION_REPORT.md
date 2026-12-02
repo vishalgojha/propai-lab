@@ -1788,3 +1788,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: The setup guide and deeper observed-intelligence sections remain available; only their primary copy and density were reduced. Browser-level visual QA could not run in the current environment.
 - Next action: Confirm Coolify builds `774d9907`, then verify `/dashboard` at desktop and mobile widths.
 
+### Fix Review market data text overflow (2026-12-02)
+
+- Requested outcome: Stop long text on `https://app.propai.live/inbox` from overflowing market-data cards.
+- Files/services changed: `frontend/src/app/zone-contract.css` and this report. No API, database, or extraction behavior changed.
+- Behavior: Market inbox cards now allow every flex/grid text column to shrink, and long titles, broker/building names, addresses, links, and evidence text wrap within the card boundary.
+- Verification performed: `git diff --check` and source review of the extracted/raw market card markup. Browser visual verification and production build remain pending in this environment.
+- Deployment/push status: Pending commit and push; `propai-lab:main-app` requires redeployment after push.
+- Known limitations or failures: The existing frontend lint/TypeScript/build issues documented in the previous report remain unrelated to this CSS-only fix.
+- Next action: Push and redeploy `propai-lab:main-app`, then check `/inbox` at desktop and mobile widths with long WhatsApp messages.
+

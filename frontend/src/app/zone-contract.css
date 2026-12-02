@@ -3,8 +3,17 @@
 .propai-page-stage { overflow: auto; }
 .propai-page-stage .unified-market-inbox { min-height: 100%; }
 .propai-page-stage .market-inbox-card { overflow: hidden; }
-.propai-page-stage .market-card-content, .propai-page-stage .market-card-title { min-width: 0; }
-.propai-page-stage .market-card-title, .propai-page-stage .market-card-address { overflow-wrap: anywhere; }
+.propai-page-stage .unified-market-inbox,
+.propai-page-stage .market-inbox-card,
+.propai-page-stage .market-card-content,
+.propai-page-stage .market-card-primary,
+.propai-page-stage .market-card-primary > * { min-width: 0; }
+.propai-page-stage .market-card-title,
+.propai-page-stage .market-card-address,
+.propai-page-stage .market-card-content :where(p, span, a, b),
+.propai-page-stage .market-card-locality :where(a, span) { overflow-wrap: anywhere; word-break: normal; }
+.propai-page-stage .market-card-address > span { min-width: 0; }
+.propai-page-stage .market-card-building-link { min-width: 0; }
 .propai-page-stage .market-card-facts { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .propai-page-stage .market-card-actions button { min-width: 0; }
 .propai-page-stage .workspace-tab-strip :where(.workspace-tab, .workspace-tab-more) { flex: 0 0 auto; }
