@@ -2090,9 +2090,9 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
             <div className="mb-3 rounded-lg border border-sky-400/25 bg-sky-500/[0.05] px-3 py-2.5 text-xs text-sky-100" data-testid="groups-trust-box">
               <div className="font-semibold">You choose what PropAI reads</div>
               <ul className="mt-1 space-y-0.5 text-[11px] text-sky-100/85">
-                <li>✓ Only groups you tick and confirm are saved. Nothing is ticked for you.</li>
+                <li>✓ Ticks start as a draft. Only groups you confirm are saved, and nothing is saved until you press Confirm and then Allow.</li>
                 <li>✓ Your private chats and unticked groups are never saved.</li>
-                <li>✓ Many groups? Press Select property groups, untick any you do not want, then Confirm.</li>
+                <li>✓ Many groups? Press Select property groups to keep only property groups, untick any you do not want, then Confirm.</li>
               </ul>
             </div>
             <div className="mb-3 flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-3 py-2">
@@ -2263,12 +2263,12 @@ function OnboardingGroupPanel({ phone, liveStatus, onRefresh }: { phone: Phone; 
                     )}
                   </div>
                 )}
-                {group.selection_reason && <div className="mt-2 text-[11px] text-zinc-500">
+                {group.selection_reason && !(group.selection_reason.startsWith("Sender overlap not checked") && (selectedGroups.has(group.group_jid) || group.connected)) && <div className="mt-2 text-[11px] text-zinc-500">
                   {group.selection_reason.startsWith("Sender overlap not checked") ? (
                     <span className="flex flex-wrap items-center gap-2">
-                      <span>Review note: <span className="text-zinc-300">{group.selection_reason}</span></span>
+                      <span>Optional: see how many people in this group PropAI already knows.</span>
                       <button type="button" onClick={() => void handleCheckGroup(group)} disabled={checkingGroup !== null} className="rounded-md border border-cyan-300/30 px-2 py-1 text-[10px] font-semibold text-cyan-200 hover:bg-cyan-300/10 disabled:cursor-wait disabled:opacity-50">
-                        {checkingGroup === group.group_jid ? "Checking…" : "Check sender overlap"}
+                        {checkingGroup === group.group_jid ? "Checking…" : "Check group"}
                       </button>
                     </span>
                   ) : <span>Why this matters: <span className="text-zinc-300">{group.selection_reason}</span></span>}
