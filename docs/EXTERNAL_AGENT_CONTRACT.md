@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-12-01.2`
+Contract revision: `2026-12-02.1`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -138,8 +138,9 @@ section carries the same per-prompt digests, so the existing one-shot
 manifest freshness check covers prompts too: refetch any prompt whose digest
 changed. Current prompts: `setup` (connected setup and freshness checks),
 `search-brief` (listed-on wording, broker-number handling, DM exclusion,
-media read and write-back, semantic availability) and `sharing-review`
-(the group sharing-choice conversation). MCP clients can read the same
+media read and write-back, semantic availability), `sharing-review`
+(the group sharing-choice conversation) and `ads-drafting` (draft-only ad
+work on the broker's own listings). MCP clients can read the same
 prompts as native MCP prompts.
 
 ## MCP surface differences
@@ -150,6 +151,18 @@ Transient media read and write-back (`get_group_message_media`,
 tools. MCP adds `raw_message_semantic_search` as an optional second pass when
 semantic indexing is active; REST message search is literal substring only.
 Verify a tool's actual scope before claiming parity.
+
+MCP also carries ads drafting tools: `ads_setup`, `ad_my_listings`,
+`ad_listing_brief`, `ads_meta_read`, `save_ad_draft`, `list_ad_drafts`. They
+are draft and read only. Listings must be the broker's own; contacts and group
+names are never returned; `ads_meta_read` allows read-only Meta tools only.
+Nothing in this contract or these tools publishes, activates, pauses or changes
+the budget of an ad. The assistant writes the copy itself; PropAI makes no AI
+call for it.
+
+Standing rules for every connection: group messages only, never direct
+messages; extraction is off unless the broker explicitly asks for it; the
+assistant never sends WhatsApp messages for the broker.
 
 Raw message search is group-only, limited to a maximum 90-day window and 100
 rows per page. Use the returned cursor/offset; never fabricate a second page.

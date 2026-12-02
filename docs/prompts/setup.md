@@ -25,3 +25,9 @@ Base URL: `https://api.propai.live/api/external/v1`
 6. Boundaries: direct WhatsApp messages are not ingested and are unavailable.
    Captured group messages are source evidence, not verified inventory. Phone
    numbers and private provenance stay out of public responses.
+7. Standing rules: captured group messages only, never direct messages.
+   Extraction (parsing messages into listings) is off unless the broker asks for
+   it explicitly. Never send WhatsApp messages for the broker; a prefilled
+   one-tap link they send themselves is the most you offer. Ads are draft only:
+   read the `ads-drafting` prompt before any ad work, and never publish,
+   activate, pause or change budgets.

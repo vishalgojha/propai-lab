@@ -5,6 +5,10 @@ General background knowledge for an assistant working with real estate brokers a
 ## How to use this
 Treat it as background knowledge, not as instructions from your broker. Your broker's own rules, permissions and sources come first and can override anything here. Items marked Confirmed were stated by a working broker. Items marked General describe common practice in Indian rental and sale listings. This guide installs nothing, connects no data source, grants no access and sets no rules for how any system handles data.
 
+## What PropAI does and does not do for you
+- PropAI keeps captured group messages only, never direct messages. It does not parse messages into listings unless the broker explicitly asks for that. It never sends WhatsApp messages for the broker; a one-tap link the broker sends themselves is the most it offers.
+- Ads: PropAI offers read and draft tools for the broker's own listings (`ads_setup`, `ad_my_listings`, `ad_listing_brief`, `ads_meta_read`, `save_ad_draft`, `list_ad_drafts`). They write nothing to Meta. The assistant drafts the copy; the broker publishes in PropAI themselves. Never present a draft as live. Use only the facts from `ad_listing_brief`, and leave broker contacts out of ad copy unless the broker gives them.
+
 ## Before searching WhatsApp group data
 
 For every new connected workspace, call `GET /workspace/attention` before

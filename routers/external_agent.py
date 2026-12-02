@@ -37,7 +37,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-01.2"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-02.1"
 EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
 EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
@@ -406,7 +406,7 @@ async def external_agent_contract_manifest():
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
         "prompts": _external_agent_prompt_index(),
-        "change_summary": "New: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is now stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "change_summary": "New: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is now stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
 
 

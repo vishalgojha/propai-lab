@@ -21,9 +21,9 @@ async function fetchServedPrompt(name: string): Promise<string> {
   }
 }
 
-function registerServedPrompt(server: McpServer, name: string, title: string, description: string) {
+function registerServedPrompt(server: McpServer, name: string, title: string, description: string, apiName: string = name) {
   server.registerPrompt(name, { title, description }, async () => ({
-    messages: [{ role: "user" as const, content: { type: "text" as const, text: await fetchServedPrompt(name) } }],
+    messages: [{ role: "user" as const, content: { type: "text" as const, text: await fetchServedPrompt(apiName) } }],
   }));
 }
 
@@ -33,18 +33,28 @@ export function registerMcpPrompts(server: McpServer) {
     "propai_setup",
     "PropAI connected setup",
     "Current PropAI connected-setup prompt served by the API: read order, key handling, freshness checks, rate limits and boundaries. Always reflects the live contract revision.",
+    "setup",
   );
   registerServedPrompt(
     server,
     "propai_search_brief",
     "PropAI search brief",
     "Current PropAI search brief served by the API: listed-on wording rule, broker-number handling, DM exclusion, literal-search guidance, media read and write-back, semantic availability.",
+    "search-brief",
   );
   registerServedPrompt(
     server,
     "propai_sharing_review",
     "PropAI sharing review",
     "Current PropAI sharing-review prompt served by the API: how and when to raise exact group sharing choices with the broker.",
+    "sharing-review",
+  );
+  registerServedPrompt(
+    server,
+    "propai_ads_drafting",
+    "PropAI ads drafting",
+    "Current PropAI ads drafting prompt served by the API: draft-only ad work on the broker's own listings with the ads tools. Never publishes.",
+    "ads-drafting",
   );
   server.registerPrompt(
     "create_listing_ad",
@@ -61,7 +71,7 @@ export function registerMcpPrompts(server: McpServer) {
           role: "user",
           content: {
             type: "text",
-            text: `Create ads for my own listing: ${brief}. Preserve only supplied/source-backed facts, identify missing fields, and call listing_ad_pack. Show WhatsApp, Instagram, and portal versions. Do not send or publish anything; wait for my explicit confirmation before any future outbound action.`,
+            text: `Create ad drafts for my own listing: ${brief}. First read the PropAI ads drafting prompt (propai_ads_drafting). Use ad_my_listings to find my own listing and ad_listing_brief for its facts; use only those facts and name any missing fields. Show WhatsApp, Instagram, and portal versions, all labelled DRAFT. Save a draft with save_ad_draft only after I agree. Do not send or publish anything, and never claim an ad is live: publishing is not available through this connection.`,
           },
         },
       ],
