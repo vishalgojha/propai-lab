@@ -177,6 +177,7 @@ input, textarea, select { min-height: 2.25rem; border: 1px solid var(--input); b
 input::placeholder, textarea::placeholder { color: var(--muted-foreground); }
 input:focus, textarea:focus, select:focus { border-color: var(--ring); outline: 2px solid color-mix(in srgb, var(--ring) 25%, transparent); }
 .market-inbox-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.market-inbox-grid > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .market-card-primary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; min-width: 0; }
 .market-card-primary > *, .market-price-highlight, .market-price-value, .propai-price-display { min-width: 0; max-width: 100%; }
 .market-price-highlight { text-align: right; }
@@ -648,7 +649,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--ring); outline: 
 }
 
 @media (max-width: 900px) {
-  .market-inbox-grid, .broker-capability-grid { grid-template-columns: 1fr; }
+  .market-inbox-grid, .broker-capability-grid { grid-template-columns: minmax(0, 1fr); }
   .broker-pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .market-card-primary { grid-template-columns: 1fr; }
   .market-price-highlight { text-align: left; }
