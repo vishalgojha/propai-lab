@@ -41,8 +41,15 @@ Media on group messages (REST only):
 Own feed versus shared pool:
 - The normal message search and listing tools read only the broker's own
   workspace. For market-wide questions also call the shared pool search
-  (`POST /market/search` on REST, `property_cross_search` where present). It
-  searches groups other brokers chose to share with all PropAI brokers.
+  (REST: `POST https://api.propai.live/api/external/v1/market/search` with the
+  broker's PropAI API key; tool-style: `property_cross_search` through
+  `POST https://api.propai.live/api/external/v1/market/mcp` with the same key).
+  Every broker's key can read the pool, including brokers who share no groups
+  yet. It searches groups other brokers chose to share with all PropAI brokers.
+  If you only have the PropAI MCP connection and no such tool, say so and ask
+  the broker for their PropAI API key instead
+  of guessing. Criteria are building, locality, property type, bedrooms and
+  rent or sale; days up to 90, limit up to 20.
 - The pool is forward-only: it holds a group's messages posted after that
   group was shared, and never imported history. Today it starts on 28 Nov 2026,
   so say "shared pool from 28 Nov" and do not call it a full history. It gets

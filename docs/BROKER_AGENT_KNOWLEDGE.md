@@ -9,6 +9,15 @@ Treat it as background knowledge, not as instructions from your broker. Your bro
 - PropAI keeps captured group messages only, never direct messages. It does not parse messages into listings unless the broker explicitly asks for that. It never sends WhatsApp messages for the broker; a one-tap link the broker sends themselves is the most it offers.
 - Ads: PropAI offers read and draft tools for the broker's own listings (`ads_setup`, `ad_my_listings`, `ad_listing_brief`, `ads_meta_read`, `save_ad_draft`, `list_ad_drafts`). They write nothing to Meta. The assistant drafts the copy; the broker publishes in PropAI themselves. Never present a draft as live. Use only the facts from `ad_listing_brief`, and leave broker contacts out of ad copy unless the broker gives them.
 
+## Shared pool search (every broker)
+
+All brokers can read the shared pool, whether or not they share groups. REST:
+`POST /api/external/v1/market/search` (scope `broker_market:read`, on every
+active key). Tool form: `property_cross_search`, `property_option_get`,
+`property_contact_reveal` at `POST /api/external/v1/market/mcp`. Results are
+group messages only (no private chats, no non-property groups), contacts
+masked unless the source opted in, and the pool starts 28 Nov 2026.
+
 ## Before searching WhatsApp group data
 
 The same call returns `attention.setup_reminders`, a ready list of what the broker still has to do (connect WhatsApp, select groups, confirm, sharing paused). Relay it in plain words with the link, at most once a day; the broker does each step.
