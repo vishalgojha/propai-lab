@@ -6,7 +6,7 @@ import { ArrowDown, ArrowRight, PlugZap, Sparkles } from "lucide-react";
 const messageLines = [
   "Connect Instinct to PropAI",
   "Claude and others via MCP",
-  "Approval required",
+  "You send every message",
   "Private workspace only",
 ];
 
@@ -14,7 +14,7 @@ const fields = [
   ["Access", "Authorized"],
   ["Scope", "Your workspace"],
   ["Tools", "Search · Match"],
-  ["Control", "You approve"],
+  ["Control", "You send"],
 ];
 
 export default function BrokerSignature() {
@@ -49,7 +49,7 @@ export default function BrokerSignature() {
         <div className="broker-field-grid">
           {fields.map(([label, value], index) => <div key={label} className="broker-field" style={{ transitionDelay: `${900 + index * 140}ms` }}><span>{label}</span><b>{value}</b></div>)}
         </div>
-        <div className="broker-source-note">Source context stays attached. Nothing sends without approval.</div>
+        <div className="broker-source-note">Original message context is available. PropAI does not send WhatsApp messages for you.</div>
       </div>
     </div>
   );
