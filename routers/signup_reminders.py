@@ -10,10 +10,12 @@ No group or message content is ever included.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import hmac
 import logging
 import os
+import uuid as uuidlib
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -42,14 +44,51 @@ def _check_token(request: Request) -> None:
 
 
 def unsubscribe_token(org_id: str) -> str:
+    """Legacy hex token for links sent before Dec 3 2026. Kept so those
+    already-delivered unsubscribe links keep working."""
     secrets = _secrets()
     key = (secrets[0] if secrets else "").encode()
     return hmac.new(key, f"reminder-optout:{org_id}".encode(), hashlib.sha256).hexdigest()[:32]
 
 
+_COMPACT_SIG_BYTES = 12
+
+
+def compact_unsubscribe_token(org_id: str) -> str:
+    """Self-contained short token: the workspace id plus a truncated HMAC
+    signature, base64url encoded. No query string, no separate org param."""
+    secrets = _secrets()
+    key = (secrets[0] if secrets else "").encode()
+    raw = uuidlib.UUID(org_id).bytes
+    sig = hmac.new(key, b"reminder-optout:" + raw, hashlib.sha256).digest()[:_COMPACT_SIG_BYTES]
+    return base64.urlsafe_b64encode(raw + sig).decode().rstrip("=")
+
+
+def parse_compact_unsubscribe_token(token: str) -> str | None:
+    """Return the workspace id for a valid compact token, else None."""
+    try:
+        blob = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+    except Exception:
+        return None
+    if len(blob) != 16 + _COMPACT_SIG_BYTES:
+        return None
+    raw, sig = blob[:16], blob[16:]
+    secrets = _secrets()
+    key = (secrets[0] if secrets else "").encode()
+    expected = hmac.new(key, b"reminder-optout:" + raw, hashlib.sha256).digest()[:_COMPACT_SIG_BYTES]
+    if not hmac.compare_digest(sig, expected):
+        return None
+    return str(uuidlib.UUID(bytes=raw))
+
+
 def unsubscribe_url(org_id: str) -> str:
     base = os.getenv("PROPAI_API_PUBLIC_URL", "https://api.propai.live").rstrip("/")
-    return f"{base}/api/public/reminders/unsubscribe?org={org_id}&t={unsubscribe_token(org_id)}"
+    try:
+        return f"{base}/u/r/{compact_unsubscribe_token(org_id)}"
+    except ValueError:
+        # Placeholder or legacy non-UUID id (e.g. the preview route): keep the
+        # old query format so rendering never crashes.
+        return f"{base}/api/public/reminders/unsubscribe?org={org_id}&t={unsubscribe_token(org_id)}"
 
 
 def render_email(stage: str, org_id: str = "<workspace-id>") -> dict:
@@ -332,14 +371,58 @@ async def catchup(request: Request, dry_run: bool = True, confirm: str = ""):
     return summary
 
 
-@router.get("/api/public/reminders/unsubscribe", response_class=HTMLResponse)
-async def unsubscribe(org: str, t: str):
-    if not hmac.compare_digest(t, unsubscribe_token(org)):
-        raise HTTPException(400, "Invalid link")
+def _unsubscribed_page() -> str:
+    return (
+        '<!DOCTYPE html><html><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Unsubscribed - PropAI</title></head>"
+        '<body style="margin:0;font-family:system-ui,-apple-system,sans-serif;background:#09090b;color:#fafafa;'
+        'display:flex;min-height:100vh;align-items:center;justify-content:center">'
+        '<div style="text-align:center;max-width:26rem;padding:2rem">'
+        '<div style="font-size:1.25rem;font-weight:700;letter-spacing:.02em">PropAI</div>'
+        "<p>You are unsubscribed from PropAI setup reminders.</p>"
+        '<p style="color:#a1a1aa;font-size:.875rem">You will not get these emails again. '
+        "Your PropAI account and WhatsApp connection are unaffected.</p>"
+        "</div></body></html>"
+    )
+
+
+async def _record_optout(org_id: str) -> None:
     try:
         await asyncio.to_thread(lambda: storage.client.table("signup_reminder_emails").upsert(
-            {"organization_id": org, "stage": "optout"}, on_conflict="organization_id,stage").execute())
+            {"organization_id": org_id, "stage": "optout"}, on_conflict="organization_id,stage").execute())
     except Exception:
         _log.warning("Reminder opt-out could not be saved", exc_info=True)
         raise HTTPException(503, "Could not save right now, please try again")
-    return "<p>You are unsubscribed from PropAI setup reminders.</p>"
+
+
+@router.get("/api/public/reminders/unsubscribe", response_class=HTMLResponse)
+async def unsubscribe(org: str, t: str):
+    """Legacy link format (org + hex token). Keep working: the Dec 2 catch-up
+    batch and earlier reminders carry these URLs."""
+    if not hmac.compare_digest(t, unsubscribe_token(org)):
+        raise HTTPException(400, "Invalid link")
+    await _record_optout(org)
+    return _unsubscribed_page()
+
+
+@router.get("/u/r/{token}", response_class=HTMLResponse)
+async def unsubscribe_short(token: str):
+    """Short branded unsubscribe link carried by new emails and the
+    List-Unsubscribe header."""
+    org_id = parse_compact_unsubscribe_token(token)
+    if not org_id:
+        raise HTTPException(400, "Invalid link")
+    await _record_optout(org_id)
+    return _unsubscribed_page()
+
+
+@router.post("/u/r/{token}")
+async def unsubscribe_short_one_click(token: str):
+    """RFC 8058 one-click unsubscribe: mail clients POST here on the user's
+    single tap. Same effect as opening the link."""
+    org_id = parse_compact_unsubscribe_token(token)
+    if not org_id:
+        raise HTTPException(400, "Invalid link")
+    await _record_optout(org_id)
+    return {"ok": True}
