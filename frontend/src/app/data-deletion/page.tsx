@@ -10,8 +10,15 @@ export default function DataDeletionPage() {
         <header>
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-green-300">PropAI</p>
           <h1 className="text-2xl font-bold leading-tight text-white sm:text-4xl">Data Deletion Instructions</h1>
-          <p className="mt-3 text-sm text-zinc-500">Last updated: 16 August 2026</p>
+          <p className="mt-3 text-sm text-zinc-500">Last updated: 3 December 2026</p>
         </header>
+
+        <section>
+          <h2 className="mb-2 text-xl font-semibold text-white">How long we keep data</h2>
+          <p>
+            Raw WhatsApp messages are stored for 30 days from the day PropAI stores them and are then automatically deleted, together with extraction records tied to those messages. Account and workspace records are kept while your account is active.
+          </p>
+        </section>
 
         <section>
           <h2 className="mb-2 text-xl font-semibold text-white">Request deletion</h2>
