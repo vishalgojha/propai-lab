@@ -4,7 +4,7 @@ import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { NoPhotosFaqJsonLd } from "@/components/NoPhotosFaq";
 import { getPublicMapListings } from "@/lib/natural-search";
-import { toListingCardViewModel } from "@/lib/listing-card";
+import { isStopwordPlace, toListingCardViewModel } from "@/lib/listing-card";
 import { ShortlistProvider } from "@/components/ShortlistProvider";
 import ListingTile from "@/components/ListingTile";
 
@@ -49,7 +49,10 @@ const capabilities = [
 export default async function WWWPage() {
   let latest: Awaited<ReturnType<typeof getPublicMapListings>> = [];
   try {
-    latest = (await getPublicMapListings(9)).slice(0, 9);
+    const pool = await getPublicMapListings(60);
+    latest = pool
+      .filter((row) => row.micro_market && !isStopwordPlace(row.building_name))
+      .slice(0, 9);
   } catch {
     latest = [];
   }

@@ -3,7 +3,7 @@ import { publicContactEnabled } from "@/lib/broker-identity";
 import { unstable_cache } from "next/cache";
 import { getTitlesForRawMessageIds } from "./listing-titles";
 import { canonicalLocality, localityQueryLabels } from "./locality-canon";
-import { buildListingSlug, cleanStoredListingTitle, dedupeRecentListings, inferBhkFromText, normalizeBhkFromEvidence, type ListingCardFields } from "./listing-card";
+import { isStopwordPlace, buildListingSlug, cleanStoredListingTitle, dedupeRecentListings, inferBhkFromText, normalizeBhkFromEvidence, type ListingCardFields } from "./listing-card";
 import { isPublicListingEligible } from "./public-eligibility";
 import { hasTrustedGoogleLocation } from "./location-evidence";
 import { getLocalityInventory } from "./locality-inventory-server";
@@ -879,6 +879,7 @@ export function isJunkBuildingName(name: string | null): boolean {
   if (!name) return true;
   const n = name.trim();
   if (n.length < 3) return true;
+  if (isStopwordPlace(n)) return true;
   // Parser placeholders are never canonical buildings. They commonly enter
   // the locality summary through low-confidence legacy rows.
   if (/^(?:config(?:uration)?(?:\s+type)?|not\s+specified|unknown|n\/a)$/i.test(n)) return true;

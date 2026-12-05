@@ -470,7 +470,8 @@ function buildTitle(row: ListingCardFields): string {
   const propertyType = normalizePropertyType(row.property_type);
   // Extract first segment before comma — real building names are short and
   // appear at the start (e.g. "Wallfort Tower" from "Wallfort Tower, 2bhk...").
-  const rawBuilding = cleanEntityName(row.building_name) ?? "";
+  const cleanedBuilding = cleanEntityName(row.building_name) ?? "";
+  const rawBuilding = isStopwordPlace(cleanedBuilding) ? "" : cleanedBuilding;
   const building = rawBuilding
     ? (rawBuilding.includes(",") ? rawBuilding.split(",")[0].trim() : rawBuilding)
     : null;
@@ -683,6 +684,21 @@ export type SlugInput = {
   intent?: string | null;
   title?: string | null;
 };
+
+// Placeholder words the extractor sometimes saves as a building name, such as
+// "Now - 4" or "Direct with Us". They are never real places.
+const STOPWORD_PLACE =
+  /^(?:now|new|urgent|direct(?:\s+with\s+us)?|available|ready|immediate(?:ly)?|hot|fresh|owner|exclusive|premium|luxury|sale|rent|resale|lease|flat|property|office|shop|available\s+now)(?:\s*[-–:#]?\s*\d{0,3})?$/i;
+export function isStopwordPlace(name: string | null | undefined): boolean {
+  const n = String(name ?? "").trim();
+  if (!n) return true;
+  if (n.length < 3) return true;
+  if (/^[^a-z]*$/i.test(n)) return true;
+  if (STOPWORD_PLACE.test(n)) return true;
+  // A short word followed by a lone number, like "Now - 4" or "Tower 9x".
+  if (/^[a-z]{2,6}\s*[-–:#]\s*\d{1,3}$/i.test(n)) return true;
+  return false;
+}
 
 export function buildListingSlug(input: SlugInput): string | null {
   if (!Number.isFinite(input.id)) return null;
