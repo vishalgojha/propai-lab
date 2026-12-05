@@ -1,4 +1,5 @@
 import { getServerSupabase, slugify } from "./supabase";
+import { publicContactEnabled } from "@/lib/broker-identity";
 import { unstable_cache } from "next/cache";
 import { getTitlesForRawMessageIds } from "./listing-titles";
 import { canonicalLocality, localityQueryLabels } from "./locality-canon";
@@ -1446,7 +1447,7 @@ export async function getListingById(id: number, requestedSlug?: string): Promis
   return {
     id: data.id,
     card_type: data.card_type ?? null,
-    brokerContactAvailable: /^\d{10}$/.test(String(sourceRow?.broker_phone ?? "").replace(/\D/g, "").slice(-10)),
+    brokerContactAvailable: publicContactEnabled() && /^\d{10}$/.test(String(sourceRow?.broker_phone ?? "").replace(/\D/g, "").slice(-10)),
     bhk: data.bhk,
     price: data.price,
     price_unit: data.price_unit,

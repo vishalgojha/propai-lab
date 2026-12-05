@@ -4,7 +4,7 @@ import { getLocalityInventory } from "@/lib/locality-inventory-server";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 
-export const metadata = { title: "Live property markets by locality | PropAI", description: "Explore current property inventory, BHK mix, asking-price ranges, and broker activity by locality." };
+export const metadata = { robots: { index: true, follow: true }, title: "Live property markets by locality | PropAI", description: "Explore current property inventory, BHK mix, asking-price ranges, and broker activity by locality." };
 export const revalidate = 300;
 export const dynamic = "force-dynamic";
 

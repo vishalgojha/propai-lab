@@ -1,4 +1,5 @@
 import { slugify } from "./supabase";
+import { hideBrokerIdentity, publicContactEnabled } from "@/lib/broker-identity";
 import { canonicalLocality, extractLocalityFromText } from "./locality-canon";
 
 export type ListingCardFields = {
@@ -850,7 +851,7 @@ export function toListingCardViewModel(
     freshnessLabel: formatFreshness(row.last_seen),
     freshnessBadge: formatFreshnessBadge(row.last_seen, row.first_seen, row.times_seen),
     assetTypeLabel: assetTypeLabel(row.asset_type, row.intent),
-    waLink: waLinkFor(row.id, slug, row.card_type),
+    waLink: hideBrokerIdentity() ? null : waLinkFor(row.id, slug, row.card_type),
     // The public route is /listings/[slug]/[id].  Keeping both segments here
     // prevents every card click/prefetch from requesting a one-segment 404.
     slug,
@@ -859,8 +860,8 @@ export function toListingCardViewModel(
       : null,
     // Public contact is routed to the brokerage owner server-side. Listing
     // source phone presence is no longer a requirement for rendering the CTA.
-    waAvailable: row.id != null,
-    brokerName: safeBrokerName(row.broker_name),
+    waAvailable: row.id != null && publicContactEnabled(),
+    brokerName: hideBrokerIdentity() ? null : safeBrokerName(row.broker_name),
     priceModel: row.price_model ?? null,
     pricePerSqft: row.price_per_sqft ?? null,
     dealTags: buildDealTags(row.deal_tags),

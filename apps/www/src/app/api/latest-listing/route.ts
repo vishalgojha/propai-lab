@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hideBrokerIdentity } from "@/lib/broker-identity";
 import { getServerSupabase } from "@/lib/supabase";
 
 // Lightweight endpoint powering the homepage "Just landed" ticker.
@@ -184,7 +185,7 @@ export async function GET() {
       building,
       microMarket,
       locality,
-      broker: (d.broker_name as string) ?? null,
+      broker: hideBrokerIdentity() ? null : ((d.broker_name as string) ?? null),
       lastSeen: ((d.updated_at as string) ?? (d.created_at as string)) ?? null,
     };
 

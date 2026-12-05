@@ -25,6 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: post.seo_title || `${post.title} | PropAI Blog`,
     description: post.seo_description || post.excerpt,
     alternates: { canonical: `/blog/${post.slug}` },
+    robots: { index: true, follow: true },
     openGraph: { title: post.seo_title || post.title, description: post.seo_description || post.excerpt, type: "article", publishedTime: post.published_at },
   };
 }

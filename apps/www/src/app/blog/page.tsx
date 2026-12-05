@@ -6,6 +6,7 @@ import { formatBlogDate, getPublishedBlogPosts } from "@/lib/blog";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
+  robots: { index: true, follow: true },
   title: "PropAI Blog — Property Guides and Locality Insights",
   description: "Practical property guides, locality explainers, and insights from the live broker network on PropAI.",
 };

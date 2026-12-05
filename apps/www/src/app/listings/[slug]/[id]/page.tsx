@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { hideBrokerIdentity } from "@/lib/broker-identity";
 import Link from "next/link";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
@@ -363,8 +364,8 @@ export default async function ListingPage({ params }: Params) {
   // These are independent secondary panels. Fetch them together so the
   // sidebar does not wait for the related-search section (or vice versa).
   const [brokerAreas, buildingBrokers, similarListings, relatedSections, photos] = await Promise.all([
-    withTimeout(getBrokerAreas(listing.broker_phone), [], 4000),
-    withTimeout(getBuildingBrokers(listing.building_name, listing.micro_market), [], 4000),
+    hideBrokerIdentity() ? Promise.resolve([] as Awaited<ReturnType<typeof getBrokerAreas>>) : withTimeout(getBrokerAreas(listing.broker_phone), [], 4000),
+    hideBrokerIdentity() ? Promise.resolve([] as Awaited<ReturnType<typeof getBuildingBrokers>>) : withTimeout(getBuildingBrokers(listing.building_name, listing.micro_market), [], 4000),
     withTimeout(getSimilarListingsForDetail({
       ...listing,
       broker_id: listing.broker_id ?? null,

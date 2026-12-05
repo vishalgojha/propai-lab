@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { publicContactEnabled } from "@/lib/broker-identity";
 import { getServerSupabase } from "@/lib/supabase";
 import { getSiteUrl } from "@/lib/site";
 import { buildListingSlug, inferBhkFromText } from "@/lib/listing-card";
@@ -59,6 +60,10 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
+  // Anonymous callers never get a broker contact. Off unless explicitly enabled.
+  if (!publicContactEnabled()) {
+    return NextResponse.json({ available: false, reason: "contact_disabled" }, { status: 410, headers: { "Cache-Control": "no-store" } });
+  }
   const { id } = await params;
   const listingId = Number.parseInt(id, 10);
   const siteUrl = getSiteUrl();
