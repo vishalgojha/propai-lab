@@ -166,13 +166,13 @@ export default function ListingTile({
           </div>
         )}
 
-        <div className="mt-auto flex w-full items-center justify-between gap-3 pt-5">
-          <span className="inline-flex min-w-0 items-center gap-1.5 line-clamp-1 text-sm text-[var(--text-secondary)]">
-            {card.brokerName && (
+        <div className="mt-auto flex w-full flex-col items-stretch gap-3 pt-5 sm:flex-row sm:items-center sm:justify-between">
+          {card.brokerName && (
+            <span className="inline-flex min-w-0 items-center gap-1.5 line-clamp-1 text-sm text-[var(--text-secondary)]">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--accent-forest)]" aria-hidden="true" />
-            )}
-            {card.brokerName || "Broker source"}
-          </span>
+              {card.brokerName}
+            </span>
+          )}
           {card.waLink ? (
             <a
               href={card.waLink}
@@ -182,13 +182,13 @@ export default function ListingTile({
                 e.stopPropagation();
                 track("contact_click", { listingId });
               }}
-              className="public-whatsapp-action relative z-10 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition-colors"
+              className="public-whatsapp-action relative z-10 inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition-colors"
             >
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
               Contact Broker
             </a>
           ) : (
-            <span className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-4 py-2.5 text-xs font-semibold text-[var(--text-secondary)]">
+            <span className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-base)] px-4 py-2.5 text-center text-xs font-semibold text-[var(--text-secondary)]">
               <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
               Broker contact is currently unavailable
             </span>
