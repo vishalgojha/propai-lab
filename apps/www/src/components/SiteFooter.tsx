@@ -24,7 +24,7 @@ export default function SiteFooter() {
         <div className="site-footer-grid">
           <div className="site-footer-brand">
             <Link href="/" className="site-footer-wordmark" aria-label="PropAI home">
-              <img src="/propai-logo.svg?v=3" alt="" aria-hidden="true" />
+              <img src="/propai-logo.svg?v=4" alt="" aria-hidden="true" />
               <span>Prop<span>AI</span></span>
             </Link>
             <p>

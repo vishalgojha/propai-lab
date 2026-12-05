@@ -11,10 +11,10 @@ export const metadata: Metadata = {
   description: 'PropAI is a private brokerage workspace for WhatsApp inventory, leads, matches, and deals.',
   icons: {
     icon: [
-      { url: '/propai-logo.svg?v=3', type: 'image/svg+xml' },
+      { url: '/propai-logo.svg?v=4', type: 'image/svg+xml' },
       { url: '/favicon.svg?v=3', type: 'image/svg+xml' },
     ],
-    apple: '/propai-logo.svg?v=3',
+    apple: '/propai-logo.svg?v=4',
   },
   openGraph: {
     title: 'PropAI Brokerage Workspace',

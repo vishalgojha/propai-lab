@@ -1,14 +1,15 @@
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import Link from "next/link";
 import ClientSignupForm from "./ClientSignupForm";
 
 const CLIENT_INSTINCT_MESSAGE =
-  "I am a PropAI buyer or tenant, not a broker. Use PropAI's public REST API. First read https://api.propai.live/api/public/v1/docs, then search only the public shared-market listings. Never ask me for broker credentials, private WhatsApp data, source phone numbers, or workspace access. Open the public listing URL when I want to contact a broker.";
+  "I am a PropAI buyer or tenant, not a broker. Help me find a property in Mumbai. Use PropAI's public REST API. First read https://api.propai.live/api/public/v1/docs, then search only the public shared-market listings. Never ask me for broker credentials, private WhatsApp data, source phone numbers, or workspace access. Open the public listing URL when I want to contact a broker.";
 
 export const metadata = {
-  title: "Client login | PropAI",
+  title: "Buyer and tenant sign-up | PropAI",
   description:
-    "Create a client login to connect your own AI assistant to PropAI's public property search. Client logins have no access to broker workspaces or private broker data.",
+    "Create a free PropAI account as a buyer or tenant to search Mumbai listings. Your account never gives access to broker workspaces or private broker data.",
 };
 
 export default function ClientPage() {
@@ -17,54 +18,56 @@ export default function ClientPage() {
       <SiteHeader />
       <main className="www-page-main www-content-page max-w-2xl mx-auto px-4 lg:px-6 py-10 lg:py-16">
         <h1 className="text-[32px] lg:text-[44px] leading-[1.1] font-bold mb-4">
-          Client <span className="text-green-400">login</span>
+          Looking for a place in <span className="text-green-400">Mumbai</span>?
         </h1>
         <p className="text-zinc-400 mb-8 leading-relaxed">
-          Buyers and tenants can connect their own assistant to PropAI&apos;s public property search. This is a
-          client-only surface: it never opens a broker workspace, private WhatsApp data, or broker phone numbers.
+          Create a free buyer or tenant account. You can already browse listings without one. An account is
+          for you only: it never opens a broker&apos;s workspace, private chats, or phone numbers.
         </p>
         <div className="grid gap-5 sm:grid-cols-2">
           <section className="rounded-2xl border border-zinc-700 bg-zinc-900/60 p-5">
-            <h2 className="text-lg font-semibold text-white">Instinct</h2>
+            <h2 className="text-lg font-semibold text-white">Browse listings</h2>
             <p className="mt-2 text-sm leading-6 text-zinc-400">
-              Send Instinct this instruction. It uses PropAI&apos;s account-free public REST search; no PropAI
-              password or API key is needed.
+              Search by area, budget, BHK, and rent or sale, and see how recent each listing is.
+            </p>
+            <Link
+              href="/localities"
+              className="mt-4 inline-flex items-center justify-center rounded-lg bg-green-400 px-5 py-3 text-sm font-semibold text-black transition hover:bg-green-300 focus:outline-none focus:ring-2 focus:ring-green-300 focus:ring-offset-2 focus:ring-offset-zinc-900"
+            >
+              Browse localities
+            </Link>
+          </section>
+          <section className="rounded-2xl border border-zinc-700 bg-zinc-900/60 p-5">
+            <h2 className="text-lg font-semibold text-white">Chat to find a place</h2>
+            <p className="mt-2 text-sm leading-6 text-zinc-400">
+              Tell the PropAI assistant on WhatsApp what you need, like a 2 BHK in Bandra, and it finds matching listings.
             </p>
             <a
               href={`https://wa.me/16508702892?text=${encodeURIComponent(CLIENT_INSTINCT_MESSAGE)}`}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="Open Instinct in WhatsApp"
+              aria-label="Chat with the PropAI assistant on WhatsApp"
               className="mt-4 inline-flex items-center justify-center rounded-lg bg-green-400 px-5 py-3 text-sm font-semibold text-black transition hover:bg-green-300 focus:outline-none focus:ring-2 focus:ring-green-300 focus:ring-offset-2 focus:ring-offset-zinc-900"
             >
-              Open Instinct in WhatsApp <span aria-hidden="true" className="ml-2">↗</span>
+              Chat on WhatsApp <span aria-hidden="true" className="ml-2">↗</span>
             </a>
-            <p className="mt-3 break-words text-xs leading-5 text-zinc-500">
-              API guide: https://api.propai.live/api/public/v1/docs
-            </p>
-          </section>
-          <section className="rounded-2xl border border-zinc-700 bg-zinc-900/60 p-5">
-            <h2 className="text-lg font-semibold text-white">Any MCP client</h2>
-            <p className="mt-2 text-sm leading-6 text-zinc-400">
-              Add this connector to Claude, ChatGPT, or another MCP-compatible assistant. It exposes only the
-              buyer/tenant public market surface.
-            </p>
-            <code className="mt-4 block break-all rounded-lg border border-zinc-700 bg-black/30 p-3 text-sm text-green-300 select-all">
-              https://mcp.propai.live/mcp
-            </code>
           </section>
         </div>
         <div className="mt-6 rounded-xl border border-green-400/20 bg-green-400/5 p-4 text-sm leading-6 text-zinc-300">
-          Your assistant can search fresh public listings and open a listing&apos;s WhatsApp contact route. It cannot
-          read broker groups, private inventory, CRM records, raw messages, or other buyers&apos; requirements.
+          You can search recent listings and see how fresh they are. You cannot see broker groups, private
+          inventory, or other buyers&apos; requirements.
         </div>
+        <h2 className="mt-10 mb-3 text-lg font-semibold text-white">Create your account</h2>
         <ClientSignupForm />
-        <div className="mt-10 text-zinc-400 leading-relaxed">
-          <h2 className="text-lg font-semibold text-white mb-2">Connect your assistant</h2>
-          <p className="mb-2">A client login is optional for public search. Create one if you want a client identity for future assistant features:</p>
+        <p className="mt-3 text-sm text-zinc-500">Your name and number are saved only so a broker can follow up on your request.</p>
+        <details className="mt-10 rounded-xl border border-zinc-700 p-4 text-zinc-400">
+          <summary className="cursor-pointer text-white font-semibold">For developers</summary>
+          <p className="mt-3 text-sm">Read-only public listings for your own AI tools, no key needed.</p>
+          <p className="mt-2 text-xs text-zinc-500">MCP connector:</p>
           <code className="block font-mono text-sm text-green-300 break-all select-all">https://mcp.propai.live/mcp</code>
-          <p className="mt-3">Your name and number are saved only for your own buyer/tenant follow-up request.</p>
-        </div>
+          <p className="mt-2 text-xs text-zinc-500">REST API guide:</p>
+          <code className="block font-mono text-sm text-green-300 break-all select-all">https://api.propai.live/api/public/v1/docs</code>
+        </details>
       </main>
       <SiteFooter />
     </div>

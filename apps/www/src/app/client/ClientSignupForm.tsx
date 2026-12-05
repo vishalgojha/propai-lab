@@ -31,8 +31,7 @@ export default function ClientSignupForm() {
   if (state === "done") {
     return (
       <p className="rounded-xl border border-green-400/30 p-4 text-green-300" role="status">
-        Check your email to confirm your account. Then add the PropAI connector to your assistant and sign in with
-        these details when it asks.
+        Check your email to confirm your account. After that you can sign in with the same email and password.
       </p>
     );
   }

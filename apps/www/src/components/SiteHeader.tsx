@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 
 const NAV_LINKS = [
-  { href: "/map", label: "Map" },
+  { href: "/map", label: "Listings" },
   { href: "/localities", label: "Localities" },
   { href: "/blog", label: "Blog" },
-  { href: "/client", label: "Client login" },
+  { href: "/client", label: "Sign up" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
 ];
@@ -15,7 +15,7 @@ const NAV_LINKS = [
 function Wordmark() {
   return (
     <span className="flex items-center gap-2.5 transition-all duration-base hover:scale-[1.02] active:scale-[0.98]">
-      <img src="/propai-logo.svg?v=3" alt="" aria-hidden="true" className="h-10 w-10" />
+      <img src="/propai-logo.svg?v=4" alt="" aria-hidden="true" className="h-10 w-10" />
       <span className="text-2xl font-bold tracking-tight text-[var(--asphalt)]">
         Prop<span className="text-[var(--monsoon-teal)]">AI</span>
       </span>
