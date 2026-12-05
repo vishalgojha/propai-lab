@@ -6,7 +6,11 @@ export function hideBrokerIdentity(): boolean {
   return process.env.PUBLIC_SHOW_BROKER_IDENTITY !== "1";
 }
 
-// Anonymous contact redirect is OFF unless explicitly enabled.
+// Contact redirect: ON when the brokerage WhatsApp destination is configured,
+// unless PUBLIC_CONTACT_DISABLED=1. The redirect target is the PropAI
+// brokerage number, never the source broker, so this does not reveal broker
+// identity. The number only appears in the redirect Location header.
 export function publicContactEnabled(): boolean {
-  return process.env.PUBLIC_CONTACT_ENABLED === "1" && !hideBrokerIdentity();
+  if (process.env.PUBLIC_CONTACT_DISABLED === "1") return false;
+  return String(process.env.PROPAI_BROKERAGE_WHATSAPP_PHONE || "").replace(/\D/g, "").length >= 10;
 }

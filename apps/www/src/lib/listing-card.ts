@@ -867,7 +867,7 @@ export function toListingCardViewModel(
     freshnessLabel: formatFreshness(row.last_seen),
     freshnessBadge: formatFreshnessBadge(row.last_seen, row.first_seen, row.times_seen),
     assetTypeLabel: assetTypeLabel(row.asset_type, row.intent),
-    waLink: hideBrokerIdentity() ? null : waLinkFor(row.id, slug, row.card_type),
+    waLink: !publicContactEnabled() ? null : waLinkFor(row.id, slug, row.card_type),
     // The public route is /listings/[slug]/[id].  Keeping both segments here
     // prevents every card click/prefetch from requesting a one-segment 404.
     slug,

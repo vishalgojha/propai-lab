@@ -1448,7 +1448,7 @@ export async function getListingById(id: number, requestedSlug?: string): Promis
   return {
     id: data.id,
     card_type: data.card_type ?? null,
-    brokerContactAvailable: publicContactEnabled() && /^\d{10}$/.test(String(sourceRow?.broker_phone ?? "").replace(/\D/g, "").slice(-10)),
+    brokerContactAvailable: publicContactEnabled(),
     bhk: data.bhk,
     price: data.price,
     price_unit: data.price_unit,

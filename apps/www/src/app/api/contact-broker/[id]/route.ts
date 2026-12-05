@@ -16,6 +16,24 @@ import { buildListingSlug, inferBhkFromText } from "@/lib/listing-card";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Basic abuse protection: per-IP sliding windows, in memory (one www instance).
+const hits = new Map<string, number[]>();
+function rateLimited(ip: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 3_600_000);
+  const lastMinute = recent.filter((t) => now - t < 60_000).length;
+  if (lastMinute >= 6 || recent.length >= 30) {
+    hits.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  hits.set(ip, recent);
+  if (hits.size > 5000) {
+    for (const [k, v] of hits) if (!v.some((t) => now - t < 3_600_000)) hits.delete(k);
+  }
+  return false;
+}
+
 function buildRecallMessage(
   row: {
     property_type?: string | null;
@@ -63,6 +81,10 @@ export async function GET(
   // Anonymous callers never get a broker contact. Off unless explicitly enabled.
   if (!publicContactEnabled()) {
     return NextResponse.json({ available: false, reason: "contact_disabled" }, { status: 410, headers: { "Cache-Control": "no-store" } });
+  }
+  const ip = (req.headers.get("cf-connecting-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
+  if (rateLimited(ip)) {
+    return NextResponse.json({ available: false, reason: "rate_limited" }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
   }
   const { id } = await params;
   const listingId = Number.parseInt(id, 10);
