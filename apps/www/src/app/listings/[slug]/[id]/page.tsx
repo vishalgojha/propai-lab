@@ -255,7 +255,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     alternates: canonicalSlug
       ? { canonical: `${getSiteUrl()}/listings/${canonicalSlug}/${listing.id}` }
       : undefined,
-    robots: isExpired ? { index: false, follow: true } : { index: true, follow: true },
+    // Listing pages stay noindex until the owner-approved leak checks finish.
+    robots: { index: false, follow: true },
   };
 }
 
