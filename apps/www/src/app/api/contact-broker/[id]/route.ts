@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { publicContactEnabled } from "@/lib/broker-identity";
 import { getServerSupabase } from "@/lib/supabase";
@@ -184,6 +185,14 @@ export async function GET(
     property_type: data.property_type,
   });
   const canonicalPath = `/listings/${slug ?? "listing"}/${data.id}`;
+
+  // Private enquiry log: listing id + card type + hashed IP only. Never blocks the redirect.
+  try {
+    const ipHash = createHash("sha256").update(`propai-contact:${ip}`).digest("hex").slice(0, 16);
+    await db.from("contact_clicks").insert({ listing_id: data.id, card_type: data.card_type, ip_hash: ipHash });
+  } catch {
+    /* logging is best effort */
+  }
 
   const target = new URL(`https://wa.me/91${local}`);
   target.searchParams.set("text", buildRecallMessage(data, listingId, canonicalPath));
