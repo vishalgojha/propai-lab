@@ -197,7 +197,7 @@ export function buildLocalityDescription(data: LocalityCopy): string {
   const name = data.locality;
   const n = data.totalListings;
   const parts: string[] = [
-    `${name} has ${n} active listing${n === 1 ? "" : "s"} sourced from live WhatsApp broker conversations`,
+    `${name} has ${n} active listing${n === 1 ? "" : "s"} listed on PropAI from broker WhatsApp networks`,
   ];
   const configs: string[] = [];
   if (data.saleCount > 0) configs.push(`${data.saleCount} for sale`);

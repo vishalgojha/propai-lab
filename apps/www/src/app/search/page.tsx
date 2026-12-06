@@ -25,7 +25,7 @@ export const metadata = {
   },
 };
 
-type SearchParams = Promise<{ q?: string; asset?: string }>;
+type SearchParams = Promise<{ q?: string; asset?: string; page?: string }>;
 
 async function getSearchLocalities() {
   try {
@@ -57,8 +57,12 @@ function HowToSearchPanel() {
 }
 
 export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
-  const { q = "", asset: assetParam = "" } = await searchParams;
+  const { q = "", asset: assetParam = "", page: pageParam = "" } = await searchParams;
   const query = q.trim();
+  // Result pages are slices of one ranked candidate set (capped upstream at
+  // 300), so page depth is limited to what that set can fill.
+  const page = Math.max(0, Math.min(11, Number.parseInt(pageParam, 10) || 0));
+  const PAGE_SIZE = 24;
   const asset =
     assetParam === "residential" || assetParam === "commercial" ? assetParam : null;
 
@@ -67,14 +71,18 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   if (query) {
     const knownLocalities = await getSearchLocalities();
     try {
-      state = await searchNaturalLanguageListings(query, 24, asset, knownLocalities);
+      state = await searchNaturalLanguageListings(query, (page + 1) * PAGE_SIZE, asset, knownLocalities);
     } catch (err) {
       console.error("searchNaturalLanguageListings failed:", err);
       searchError = true;
     }
   }
 
-  const hasListingResults = Boolean(state && state.results.length > 0);
+  const pageResults = state ? state.results.slice(page * PAGE_SIZE) : [];
+  const totalFetched = state ? state.results.length : 0;
+  const hasListingResults = pageResults.length > 0;
+  const assetQS = asset ? `&asset=${asset}` : "";
+  const baseQS = `/search?q=${encodeURIComponent(query)}${assetQS}`;
 
   return (
     <div className="www-shell min-h-screen">
@@ -103,7 +111,20 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
                   </p>
                 </div>
               ) : hasListingResults && state ? (
-                <SearchResultsView results={state.results} googleMapsApiKey={GOOGLE_MAPS_API_KEY} />
+                <>
+                  <p className="text-sm text-[var(--text-secondary)]">
+                    Showing {page * PAGE_SIZE + 1} to {page * PAGE_SIZE + pageResults.length} listings
+                  </p>
+                  <SearchResultsView results={pageResults} googleMapsApiKey={GOOGLE_MAPS_API_KEY} />
+                  <nav className="flex items-center justify-between" aria-label="Result pages">
+                    {page > 0 ? (
+                      <a href={`${baseQS}&page=${page - 1}`} className="rounded-lg border border-[var(--border-subtle)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)]">&larr; Previous</a>
+                    ) : <span />}
+                    {totalFetched > page * PAGE_SIZE + pageResults.length ? (
+                      <a href={`${baseQS}&page=${page + 1}`} className="rounded-lg bg-green-400 px-4 py-2 text-sm font-semibold text-black">Next &rarr;</a>
+                    ) : <span />}
+                  </nav>
+                </>
               ) : (
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 lg:p-8">
                   <h2 className="text-lg font-semibold text-[var(--text-primary)]">No matching listings right now</h2>

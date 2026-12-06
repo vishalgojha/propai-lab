@@ -71,7 +71,7 @@ return (
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3 text-xs">
         <p className="flex items-center gap-1 text-[var(--text-secondary)]">
         <span className="h-1.5 w-1.5 rounded-full bg-[var(--public-signal)]" aria-hidden="true" />
-        {building.listingCount} active listing{building.listingCount === 1 ? "" : "s"}
+        {building.listingCount} listing{building.listingCount === 1 ? "" : "s"}
         {geocoded ? " · plotted on map" : ""}
         </p>
         <span className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--accent-primary)] transition-transform group-hover:translate-x-0.5">

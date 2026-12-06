@@ -296,9 +296,9 @@ export default async function BuildingPage({ params }: Params) {
                 <p className="mt-6 max-w-2xl text-[15px] leading-7 text-[var(--text-secondary)]">{summary}</p>
               </div>
               <aside className="relative mt-5 w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-alt-section)] p-5 sm:max-w-xs lg:mt-0">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.14em] text-[var(--accent-forest)]"><span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" aria-hidden="true" />Available now</div>
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[.14em] text-[var(--accent-forest)]"><span className="h-2 w-2 rounded-full bg-[var(--accent-primary)]" aria-hidden="true" />Currently listed</div>
                 <p className="mt-4 text-3xl font-semibold tracking-[-.03em] text-[var(--text-primary)]">{stats.listingCount}</p>
-                <p className="mt-1 text-sm text-[var(--text-secondary)]">fresh listing{stats.listingCount === 1 ? "" : "s"} currently available here</p>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">listing{stats.listingCount === 1 ? "" : "s"} currently listed here</p>
                 <p className="mt-5 border-t border-[var(--border-subtle)] pt-4 text-xs leading-5 text-[var(--text-secondary)]">Based on recent broker messages. Availability can change as brokers share updates.</p>
               </aside>
             </div>
@@ -361,7 +361,7 @@ export default async function BuildingPage({ params }: Params) {
               <p className="mt-3 max-w-2xl text-[15px] leading-7 text-[var(--text-secondary)]">Calculated from PropAI&apos;s captured broker inventory over the last 30 days. This is observed supply, not a census of the building or locality.</p>
               <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  ["Fresh in 7 days", relationalIntel.fresh7d.toLocaleString("en-IN")],
+                  ["Listed in last 7 days", relationalIntel.fresh7d.toLocaleString("en-IN")],
                   ["Active brokers", relationalIntel.brokerCount.toLocaleString("en-IN")],
                   ["Listings in locality", relationalIntel.localityStats.listingCount.toLocaleString("en-IN")],
                   ["Buildings with supply", relationalIntel.localityStats.buildingCount.toLocaleString("en-IN")],

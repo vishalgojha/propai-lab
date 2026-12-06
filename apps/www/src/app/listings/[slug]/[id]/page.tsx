@@ -768,8 +768,7 @@ export default async function ListingPage({ params }: Params) {
               )}
 
               <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
-                Listing sourced from active broker WhatsApp networks and refreshed continuously by
-                PropAI.
+                Listed on PropAI from broker WhatsApp networks.
               </p>
             </div>
 
@@ -777,7 +776,7 @@ export default async function ListingPage({ params }: Params) {
               <section className="mt-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 lg:mt-0" aria-label="More listings">
                 <h2 className="text-sm font-semibold text-[var(--text-primary)]">More listings</h2>
                 <p className="mb-3 mt-1 text-xs text-[var(--text-secondary)]">
-                  Fresh options ranked by building, configuration, price and recency.
+                  Similar listings ranked by building, configuration, price and recency.
                 </p>
                 <div className="max-h-[620px] space-y-3 overflow-y-auto pr-1">
                   {similarCards.map(({ card: similar, reason }) => (

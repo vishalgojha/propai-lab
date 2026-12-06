@@ -107,7 +107,7 @@ export default async function LocalitySegmentPage({ params, searchParams }: Para
   const schema = buildLocalBusiness({
     url: `${siteUrl}/localities/${base.slug}/${segment}`,
     name: `${base.locality} ${decoded.label}`,
-    description: `${decoded.label} listings in ${base.locality}, sourced live from WhatsApp broker conversations.`,
+    description: `${decoded.label} listings in ${base.locality}, listed on PropAI from broker WhatsApp networks.`,
     listingCount: cards.length,
   });
   const breadcrumb = buildBreadcrumb(siteUrl, [
@@ -140,8 +140,8 @@ export default async function LocalitySegmentPage({ params, searchParams }: Para
               : `${decoded.label.charAt(0).toUpperCase()}${decoded.label.slice(1)} in ${base.locality}`}
           </h1>
           <p className="text-lg text-zinc-400 max-w-2xl">
-            {cards.length.toLocaleString("en-IN")} live {decoded.label} listings in {base.locality},
-            sourced from WhatsApp broker conversations and updated in real time.
+            {cards.length.toLocaleString("en-IN")} {decoded.label} listings in {base.locality},
+            listed on PropAI from broker WhatsApp networks.
           </p>
         </header>
 
@@ -156,10 +156,10 @@ export default async function LocalitySegmentPage({ params, searchParams }: Para
         ) : (
           <div className="rounded-2xl border border-white/10 bg-zinc-900/50 p-10 text-center">
             <p className="text-lg text-zinc-300">
-              No active {decoded.label} listings in {base.locality} right now.
+              No {decoded.label} listings currently listed in {base.locality}.
             </p>
             <p className="mt-2 text-sm text-zinc-500">
-              New broker posts arrive continuously — check back shortly, or browse all{" "}
+              New listings appear as brokers share them. Browse all{" "}
               <Link href={`/localities/${base.slug}`} className="text-green-400 hover:underline">
                 {base.locality} listings
               </Link>
