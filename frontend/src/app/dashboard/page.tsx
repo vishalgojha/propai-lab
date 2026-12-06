@@ -79,7 +79,17 @@ export default function DashboardPage() {
       optional(api.getChatSuggestions(), setSuggestionCounts);
       optional(api.getAuditInsights(), setInsights);
       optional(api.getAuditGroups("", "live"), value => setGroups(value.groups));
-      const result = await api.getTimeWindowMetrics(window);
+      // The metrics endpoint returns 503 during transient backend slowness;
+      // retry once after a short pause before showing an error.
+      let result: api.TimeWindowMetrics;
+      try {
+        result = await api.getTimeWindowMetrics(window);
+      } catch (firstError) {
+        console.warn("[dashboard] metrics request failed, retrying once", firstError);
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        if (!current()) return;
+        result = await api.getTimeWindowMetrics(window);
+      }
       if (current()) setMetrics(result);
     } catch (e) {
       console.error(e);

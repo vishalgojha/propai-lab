@@ -912,7 +912,9 @@ export function getWhatsAppStatus(timeoutMs = 8000) {
 }
 
 export function getMarketAccessStatus() {
-  return fetchJSON<MarketAccessStatus>("/market/access", undefined, 8000);
+  // 15s: this endpoint does several workspace lookups server-side and can
+  // take a few seconds under load; the budget also covers startup queue wait.
+  return fetchJSON<MarketAccessStatus>("/market/access", undefined, 15000);
 }
 
 export function getSourceStatus() {

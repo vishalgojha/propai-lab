@@ -190,6 +190,12 @@ export default function SetupGuide({ variant = "page" }: { variant?: "page" | "c
   })();
 
   if ((variant as string) === "card") {
+    // While setup status is unknown (still loading or the status request
+    // failed) a compact card must not claim progress or a next step: "0 of 4"
+    // with a connect CTA would tell a connected user to connect again. Stay
+    // hidden until real state arrives; the page variant shows its own honest
+    // error text, and the next focus/load retries the status fetch.
+    if (loadError || access === null) return null;
     const next = steps.find((step) => step.state === "active") ?? steps.find((step) => step.state !== "done");
     if (!next || !next.cta) return null;
     const cta = next.cta;
