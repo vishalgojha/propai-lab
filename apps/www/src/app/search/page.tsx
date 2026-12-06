@@ -71,14 +71,16 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
   if (query) {
     const knownLocalities = await getSearchLocalities();
     try {
-      state = await searchNaturalLanguageListings(query, (page + 1) * PAGE_SIZE, asset, knownLocalities);
+      // One extra row beyond the page window tells us a next page exists;
+    // the ranking API only ever returns up to the requested limit.
+    state = await searchNaturalLanguageListings(query, (page + 1) * PAGE_SIZE + 1, asset, knownLocalities);
     } catch (err) {
       console.error("searchNaturalLanguageListings failed:", err);
       searchError = true;
     }
   }
 
-  const pageResults = state ? state.results.slice(page * PAGE_SIZE) : [];
+  const pageResults = state ? state.results.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : [];
   const totalFetched = state ? state.results.length : 0;
   const hasListingResults = pageResults.length > 0;
   const assetQS = asset ? `&asset=${asset}` : "";
