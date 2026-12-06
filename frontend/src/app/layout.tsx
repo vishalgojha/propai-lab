@@ -46,6 +46,7 @@ import { BottomNav } from "@/components/layout/BottomNav";
 import { MobileDrawer } from "@/components/layout/MobileDrawer";
 import { ServiceWorkerRegister } from "@/components/layout/ServiceWorkerRegister";
 import ReferralCapture from "@/components/ReferralCapture";
+import { ConnectGate } from "@/components/ConnectGate";
 import { isMuted, toggleMute, playConnectionChange, playGroupConnected, playNewLead, playNewWhatsApp, getVolume, setVolume, isSoundEnabled, setSoundEnabled, getSoundPreferences, loadSoundPreferences, setSoundPreference, previewSound, SOUND_LIBRARY, type SoundEvent, type SoundId, type SoundPreferences } from "@/lib/sounds";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -136,6 +137,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
   const lastIncomingSoundAt = useRef(0);
   const lastGroupSoundAt = useRef(0);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  // Connect-gate resolution flags. The gate only engages once both checks
+  // have answered, so a slow request can never lock out a connected user.
+  const [phonesResolved, setPhonesResolved] = useState(false);
+  const [superAdminResolved, setSuperAdminResolved] = useState(false);
   const [soundsMuted, setSoundsMuted] = useState(true);
   const [soundSettingsOpen, setSoundSettingsOpen] = useState(false);
   const [mobileStatusExpanded, setMobileStatusExpanded] = useState(false);
@@ -321,6 +326,19 @@ function AppShell({ children }: { children: React.ReactNode }) {
           ? "WhatsApp connected"
           : "WhatsApp disconnected";
 
+  // Connect gate: a signed-in broker with no WhatsApp connection evidence
+  // (no paired phone row, no live session) sees only the connect screen;
+  // every workspace route stays locked until pairing completes. Live probe
+  // truth and any paired phone row keep the gate open, so existing connected
+  // or previously-paired users are never locked out. Super admins bypass.
+  const connectGateLocked = Boolean(user)
+    && superAdminResolved
+    && !isSuperAdmin
+    && phonesResolved
+    && !livePhone
+    && !(liveStatus && isLiveWhatsAppConnection(liveStatus))
+    && (phones.length === 0 || phones.every((phone) => isNeverPairedPhone(phone)));
+
   const playGroupSound = useCallback(() => {
     const now = Date.now();
     if (now - lastGroupSoundAt.current < 5000) return;
@@ -403,11 +421,13 @@ function AppShell({ children }: { children: React.ReactNode }) {
     // previous browser account must never influence this account's navigation.
     if (localStorage.getItem("propai_super_admin_user") === user.id) {
       setIsSuperAdmin(true);
+      setSuperAdminResolved(true);
     }
     let cancelled = false;
     void getAuthMe()
       .then((authState) => {
         if (cancelled) return;
+        setSuperAdminResolved(true);
         if (authState.is_super_admin === true) {
           setIsSuperAdmin(true);
           localStorage.setItem("propai_super_admin_user", user.id);
@@ -418,6 +438,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         // Retain the last verified role during a network/API interruption.
+        if (!cancelled) setSuperAdminResolved(true);
       });
     return () => { cancelled = true; };
   }, [authLoading, user?.id]);
@@ -479,6 +500,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
       void getPhones(!isWhatsAppWorkspace, isWhatsAppWorkspace ? 8000 : 15000).then((phonesRes) => {
         if (phonesRes) {
           setPhones(phonesRes.phones || []);
+          setPhonesResolved(true);
           if (phonesRes.phones?.length) localStorage.setItem(phoneCacheKey, JSON.stringify(phonesRes.phones));
         }
       }).catch(() => {});
@@ -649,6 +671,10 @@ function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     );
+  }
+
+  if (connectGateLocked) {
+    return <ConnectGate onSignOut={() => void handleSignOut()} />;
   }
 
   function toggleDesktopSidebar() {
