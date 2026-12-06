@@ -296,7 +296,7 @@ function matchesLiveStatus(phone: Phone, status: WhatsAppStatus | null) {
   return candidateDigits.includes(liveDigits);
 }
 
-function PhoneCard({
+export function PhoneCard({
   phone,
   liveStatus,
   onRefresh,
@@ -2904,4 +2904,4 @@ export default function LegacyConnectionsPage() {
   const router = useRouter();
   useEffect(() => { router.replace("/whatsapp?tab=numbers"); }, [router]);
   return null;
-}
+  }
