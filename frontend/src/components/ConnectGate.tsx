@@ -16,35 +16,10 @@ import { useAuth } from "@/lib/AuthProvider";
 type SampleListing = {
   title: string | null;
   location: string | null;
-  bhk: number | null;
-  price: number | null;
-  price_unit: string | null;
-  intent: string | null;
-  listed_on: string | null;
+  priceLabel: string | null;
+  dealType: string | null;
+  listedOn: string | null;
 };
-
-function formatSamplePrice(listing: SampleListing): string | null {
-  const value = Number(listing.price);
-  if (!value || !Number.isFinite(value) || value <= 0) return null;
-  const unit = String(listing.price_unit || "abs").toLowerCase();
-  let label: string;
-  if (unit === "abs") {
-    if (value >= 10000000) label = `₹${(value / 10000000).toFixed(value >= 100000000 ? 0 : 2)} Cr`;
-    else if (value >= 100000) label = `₹${(value / 100000).toFixed(value >= 1000000 ? 0 : 1)} L`;
-    else label = `₹${value.toLocaleString("en-IN")}`;
-  } else if (unit === "cr") label = `₹${value} Cr`;
-  else if (unit === "lac" || unit === "l") label = `₹${value} L`;
-  else label = `₹${value.toLocaleString("en-IN")}`;
-  if (String(listing.intent || "").toLowerCase().includes("rent")) label = `${label}/mo`;
-  return label;
-}
-
-function formatListedOn(value: string | null): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-}
 
 export function ConnectGate({ onSignOut }: { onSignOut: () => void }) {
   const { user } = useAuth();
@@ -242,22 +217,18 @@ export function ConnectGate({ onSignOut }: { onSignOut: () => void }) {
                 A sample of listings currently on PropAI. Full details and broker contacts unlock once your WhatsApp is connected.
               </p>
               <div className="mt-4 space-y-3">
-                {sample.map((listing, index) => {
-                  const price = formatSamplePrice(listing);
-                  const listedOn = formatListedOn(listing.listed_on);
-                  return (
+                {sample.map((listing, index) => (
                     <div key={index} className="rounded-xl border border-white/10 bg-white/[0.02] px-3.5 py-3">
                       <div className="truncate text-[13px] font-semibold text-zinc-100">
                         {listing.title || "Property listing"}
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-zinc-500">
-                        <span className="truncate">{listing.location || "Mumbai"}</span>
-                        {price && <span className="shrink-0 font-semibold text-emerald-300">{price}</span>}
+                        <span className="truncate">{[listing.dealType, listing.location].filter(Boolean).join(" · ") || "Mumbai"}</span>
+                        {listing.priceLabel && <span className="shrink-0 font-semibold text-emerald-300">{listing.priceLabel}</span>}
                       </div>
-                      {listedOn && <div className="mt-1 text-[10px] text-zinc-600">Listed on {listedOn}</div>}
+                      {listing.listedOn && <div className="mt-1 text-[10px] text-zinc-600">Listed on {listing.listedOn}</div>}
                     </div>
-                  );
-                })}
+                  ))}
               </div>
             </div>
           )}
