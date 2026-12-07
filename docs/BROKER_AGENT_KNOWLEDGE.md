@@ -77,6 +77,7 @@ searching group messages or presenting a search as complete. Inspect each
 3. **Rent and deposit** (General): posts usually quote monthly rent and a security deposit separately. Keep them as two numbers; do not add them or compare a deposit to a budget.
 4. **Ready possession** (General): the flat can be occupied now. It does not confirm the flat is still available today.
 5. **Locality names** (Confirmed): brokers often write only the locality or landmark (a road, a building, a pocket) and leave out the wider area. Near a cinema or a complex is a location clue, not an address.
+6. **Golden Triangle** (General, seen in broker posts; no official boundary): a South Mumbai market nickname, not a Bandra, Khar or Santacruz term. Brokers use it for the prime belt around Breach Candy, Peddar Road, Kemps Corner, Altamount Road, Nepean Sea Road, Cumballa Hill and Malabar Hill, and often write "Golden Triangle upto Worli" to extend it north through Tardeo and Mahalaxmi to Worli (Lower Parel and Prabhadevi are the usual edge). The exact edges differ from broker to broker. Do not map it to the western suburbs. When a client asks for it, search that South Mumbai belt, say which localities you used, and ask the client if a pocket at the edge matters. Do not widen to the suburbs to fill a thin result; say the market is thin instead.
 
 ## How to search deal flow
 - Search the area the client named and also its localities and micro-markets, because many posts name only the pocket. Expanding adds coverage and never replaces the area search.
