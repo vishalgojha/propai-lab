@@ -21,7 +21,7 @@ type SampleListing = {
   listedOn: string | null;
 };
 
-export function ConnectGate({ onSignOut }: { onSignOut: () => void }) {
+export function ConnectGate({ onSignOut, onSkip }: { onSignOut: () => void; onSkip?: () => void }) {
   const { user } = useAuth();
   const [phones, setPhones] = useState<Phone[]>([]);
   const [phonesLoading, setPhonesLoading] = useState(true);
@@ -118,9 +118,18 @@ export function ConnectGate({ onSignOut }: { onSignOut: () => void }) {
           <div className="w-full max-w-xl">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Connect your WhatsApp</h1>
             <p className="mt-3 text-sm leading-6 text-zinc-400">
-              Your workspace unlocks as soon as your WhatsApp is linked. It is one step:
-              get a linking code or scan a QR with the phone you use for your broker business.
+              Linking your own WhatsApp is optional. If you do, PropAI can read the groups you choose,
+              with your consent. Get a linking code or scan a QR with the phone you use for your broker business.
             </p>
+            {onSkip && (
+              <button
+                type="button"
+                onClick={onSkip}
+                className="mt-4 rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-zinc-200 hover:bg-white/5 hover:text-white"
+              >
+                Skip for now and explore PropAI
+              </button>
+            )}
 
             <div className="mt-5 flex flex-wrap items-center gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-500/[0.06] px-4 py-3">
               <button
@@ -212,9 +221,9 @@ export function ConnectGate({ onSignOut }: { onSignOut: () => void }) {
 
           {sample.length > 0 && (
             <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-              <div className="text-sm font-semibold text-white">What you&apos;ll see after connecting</div>
+              <div className="text-sm font-semibold text-white">A peek at PropAI</div>
               <p className="mt-1 text-[11px] leading-5 text-zinc-500">
-                A sample of listings currently on PropAI. Full details and broker contacts unlock once your WhatsApp is connected.
+                A sample of listings on PropAI.
               </p>
               <div className="mt-4 space-y-3">
                 {sample.map((listing, index) => (

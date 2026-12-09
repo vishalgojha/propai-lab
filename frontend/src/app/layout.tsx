@@ -326,12 +326,22 @@ function AppShell({ children }: { children: React.ReactNode }) {
           ? "WhatsApp connected"
           : "WhatsApp disconnected";
 
-  // Connect gate: a signed-in broker with no WhatsApp connection evidence
+  // Connect gate (optional: the broker can skip it): a signed-in broker with no WhatsApp connection evidence
   // (no paired phone row, no live session) sees only the connect screen;
   // every workspace route stays locked until pairing completes. Live probe
   // truth and any paired phone row keep the gate open, so existing connected
   // or previously-paired users are never locked out. Super admins bypass.
+  const [connectGateSkipped, setConnectGateSkipped] = useState(false);
+  useEffect(() => {
+    if (!user?.id) return;
+    try { setConnectGateSkipped(localStorage.getItem(`propai_connect_skipped:${user.id}`) === "1"); } catch { /* best-effort */ }
+  }, [user?.id]);
+  const skipConnectGate = useCallback(() => {
+    setConnectGateSkipped(true);
+    try { if (user?.id) localStorage.setItem(`propai_connect_skipped:${user.id}`, "1"); } catch { /* best-effort */ }
+  }, [user?.id]);
   const connectGateLocked = Boolean(user)
+    && !connectGateSkipped
     && superAdminResolved
     && !isSuperAdmin
     && phonesResolved
@@ -674,7 +684,7 @@ function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   if (connectGateLocked) {
-    return <ConnectGate onSignOut={() => void handleSignOut()} />;
+    return <ConnectGate onSignOut={() => void handleSignOut()} onSkip={skipConnectGate} />;
   }
 
   function toggleDesktopSidebar() {
