@@ -5,7 +5,7 @@ name: Rustomjee Paramount
 area_side: Khar West, Mumbai
 use: residential
 confidence: identity and amenities from the developer's own opened page; not checked on site
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-09
 ---
 # Rustomjee Paramount
 

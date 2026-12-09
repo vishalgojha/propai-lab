@@ -8,7 +8,7 @@ Access per-building documents at /api/external/v1/knowledge/buildings/{slug} whe
 
 Buildings outside Bandra East/BKC are listed in the last section below. They are a starter set from public developer pages, not a ranking.
 
-Amenity sections (added 28 Nov 2026) cover Rustomjee Stella, Privé, The Panorama, Parishram, Cliff Tower, Rustomjee Crescent, Shapoorji Pallonji BKC 9, The Capital (BKC), Platina (BKC), One BKC, Rustomjee Paramount, Agami Eternity, Leo Eminence (unconfirmed project site), Rustomjee Erika, Rustomjee Seasons, Rustomjee Cleon, Ten BKC, Kalpataru Magnus, Kanakia Paris, Sunteck Signia Isles and Sunteck Signia Pearl, and quote only what a page I opened states. Kalpataru Magnus and Rustomjee Cleon use project sites whose ownership I could not confirm, and are labelled that way. Buildings without an amenity section have none recorded yet; that does not mean they have none.
+Amenity sections (added 28 Nov 2026) cover Rustomjee Stella, Privé, The Panorama, Parishram, Cliff Tower, Rustomjee Crescent, Shapoorji Pallonji BKC 9, The Capital (BKC), Platina (BKC), One BKC, Rustomjee Paramount, Agami Eternity, Leo Eminence (unconfirmed project site), Rustomjee Erika, Rustomjee Seasons, Rustomjee Cleon, Ten BKC, Kalpataru Magnus, Kanakia Paris, Sunteck Signia Isles and Sunteck Signia Pearl, and since 9 Dec 2026 also Shapoorji Pallonji Nine Arcs and The Designate, and quote only what a page I opened states. Kalpataru Magnus and Rustomjee Cleon use project sites whose ownership I could not confirm, and are labelled that way. Buildings without an amenity section have none recorded yet; that does not mean they have none.
 
 Facts were audited against the opened public source pages listed in each building document; unsupported sentences were removed.
 
@@ -65,7 +65,7 @@ Facts were audited against the opened public source pages listed in each buildin
 - Platina in East Avenue Road, Santacruz West: a different building from Platina in G Block BKC (see platina-bkc). Do not merge or exclude by name.
 - "Naman centre" at Prabhadevi: a different building from BKC Naman Centre (Plot C-31). Do not merge.
 
-## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (12)
+## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (14)
 - [Rustomjee Crown](buildings/rustomjee-crown), Prabhadevi, residential
 - [Adani Western Heights](buildings/adani-western-heights), Andheri West, residential and commercial
 - [Piramal Mahalaxmi](buildings/piramal-mahalaxmi), Mahalaxmi, residential
@@ -73,6 +73,8 @@ Facts were audited against the opened public source pages listed in each buildin
 - [Rustomjee Paramount](buildings/rustomjee-paramount), Khar West, residential
 - [Rustomjee Crescent](buildings/rustomjee-crescent), Pali Hill, residential, newly launched
 - [Shapoorji Pallonji BKC 9](buildings/shapoorji-pallonji-bkc-9), Kherwadi, Bandra East, residential
+- [Shapoorji Pallonji Nine Arcs](buildings/shapoorji-nine-arcs), Santacruz East, residential
+- [The Designate by Shapoorji Pallonji](buildings/shapoorji-the-designate), Santacruz West (near Khar West), residential, developer page says sold out
 - [Rustomjee Stella](buildings/rustomjee-stella), Bandra East, residential
 - [Rustomjee Privé](buildings/rustomjee-prive), BKC Annexe, residential
 - [The Panorama by Rustomjee](buildings/rustomjee-panorama), Pali Hill, residential
