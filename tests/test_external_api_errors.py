@@ -266,3 +266,47 @@ def test_max_page_size_still_probes_for_one_more_row(monkeypatch):
     assert result["count"] == 100
     assert result["has_more"] is True
     assert result["next_cursor"]
+
+
+def test_query_is_split_into_terms_that_must_all_appear():
+    assert ea._message_query_terms("unfurnished bandra") == ["unfurnished", "bandra"]
+    assert ea._message_query_terms("2 bhk bandra west") == ["2", "bhk", "bandra", "west"]
+    assert ea._message_query_terms("") == []
+    assert ea._message_query_terms("   ") == []
+
+
+def test_quoted_phrase_stays_one_adjacent_term():
+    assert ea._message_query_terms('"gokul residency" bandra') == ["gokul residency", "bandra"]
+    assert ea._message_query_terms('"Gokul Residency"') == ["Gokul Residency"]
+
+
+def test_query_terms_are_deduplicated_capped_and_drop_punctuation():
+    assert ea._message_query_terms("bandra Bandra BANDRA") == ["bandra"]
+    assert ea._message_query_terms("2 bhk - west") == ["2", "bhk", "west"]
+    many = " ".join(f"w{i}" for i in range(20))
+    assert len(ea._message_query_terms(many)) == ea.RAW_MESSAGE_MAX_TERMS
+
+
+def test_search_sends_the_terms_and_echoes_how_the_query_was_read(monkeypatch):
+    captured = {}
+    _patch_search(monkeypatch, [{"id": 1, "timestamp": "2026-12-09T05:00:00+00:00", "message": "x"}], captured)
+
+    result = asyncio.run(ea.external_raw_message_search(
+        q="2 bhk bandra west", scope="groups", since="2026-12-01", until="2026-12-10",
+        limit=25, offset=0, cursor="", key=KEY,
+    ))
+
+    assert captured["p_terms"] == ["2", "bhk", "bandra", "west"]
+    assert result["query"]["terms"] == ["2", "bhk", "bandra", "west"]
+    assert result["query"]["mode"] == "all_terms"
+
+
+def test_single_word_query_keeps_one_term_and_reports_term_mode(monkeypatch):
+    captured = {}
+    _patch_search(monkeypatch, [], captured)
+    result = asyncio.run(ea.external_raw_message_search(
+        q="unfurnished", scope="groups", since="2026-12-01", until="2026-12-10",
+        limit=25, offset=0, cursor="", key=KEY,
+    ))
+    assert captured["p_terms"] == ["unfurnished"]
+    assert result["query"]["mode"] == "term"

@@ -331,22 +331,34 @@ API instances, but clients must plan for the documented per-process numbers.
 
 ## Answering a broker requirement from group messages
 
-`GET /messages/search` is literal substring matching, not semantic search. The
-whole `q` string is matched as ONE case-insensitive substring against the
-message text, sender, sender phone and group name. A long natural-language
-query such as `2 BHK Andheri West rent` therefore usually returns zero rows even
-when many relevant posts exist. A zero from a long query is NOT evidence that
-there is no inventory. Never report "no matches" from it.
+`GET /messages/search` is a literal, word-based search, not semantic search.
+The `q` string is split into words and every word must appear, in any order,
+somewhere in the message text, sender, sender phone or group name. So
+`unfurnished bandra` finds a post that says "Bandra west, unfurnished 2 bhk"
+even though the words are not adjacent, and `2 bhk bandra west` finds the same
+posts a broker would expect. Wrap words in double quotes to require an exact
+phrase: `"gokul residency"` matches only that adjacency.
+
+The response echoes how the query was read in `query.raw`, `query.terms` and
+`query.mode` (`all_terms`, `term` or `none`), so you can see exactly what was
+required of a row.
+
+Because every word is required, a word that no post contains still returns
+zero rows: filler such as "looking for a flat in" usually kills a query. Use
+two to four content words, not a sentence. A zero is NOT evidence that there is
+no inventory; it means those particular words did not all appear in one
+message.
 
 To answer a requirement (for example "3 BHK rent, Bandra West to Santacruz
 West, up to Rs 3 lakh"):
 
-1. Break the requirement into short, broad keywords and run several searches
-   with `scope=groups`: the BHK in each common spelling (`3 BHK`, `3BHK`,
-   `3 bhk`) and each locality or nearby pocket the brief covers (`Bandra`,
-   `Santacruz`, `Khar`, `Pali Hill`). Keep `limit` at 100 and set `since` to
-   the window you actually want. If `since` is omitted the API uses the last
-   30 days; an explicit window may not exceed 90 days.
+1. Run several searches with `scope=groups`, each with the configuration and
+   the locality together: `3 bhk bandra west`, `3 bhk santacruz west`,
+   `3bhk bandra`, and each nearby pocket the brief covers (`Khar`, `Pali
+   Hill`). Quote a building or a project name when you need it exactly
+   (`"gokul residency"`). Keep `limit` at 100 and set `since` to the window you
+   actually want. If `since` is omitted the API uses the last 30 days; an
+   explicit window may not exceed 90 days.
 2. Filter and rank the returned rows yourself against the full requirement:
    configuration, rent versus sale, locality, budget, furnishing and any
    community or tenant restriction. The API does none of this for you. Posts

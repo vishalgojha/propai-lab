@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-12-10.1`
+Contract revision: `2026-12-10.2`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -149,7 +149,7 @@ The contract is shared, but the MCP tool surface is not identical to REST.
 Transient media read and write-back (`get_group_message_media`,
 `save_group_message_media_text`) is REST-only; MCP clients have no media
 tools. MCP adds `raw_message_semantic_search` as an optional second pass when
-semantic indexing is active; REST message search is literal substring only.
+semantic indexing is active; REST message search is literal word matching only.
 Verify a tool's actual scope before claiming parity.
 
 MCP also carries ads drafting tools: `ads_setup`, `ad_my_listings`,

@@ -38,7 +38,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-10.1"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-10.2"
 EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
 EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
@@ -410,7 +410,7 @@ async def external_agent_contract_manifest():
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
         "prompts": _external_agent_prompt_index(),
-        "change_summary": "Typed errors: every failure on /api/external/v1 now carries code, retryable, next_step, retry_after_seconds and request_id beside the existing detail key, with a machine-readable catalogue at GET /errors; a search statement timeout is reported as search_timeout (retryable, with a suggested window) and never as an empty result, and no upstream URL or internal text reaches a client. Stable paging: GET /messages/search orders by timestamp desc, id desc and returns next_cursor beside next_offset, so a sweep can resume a term and never repeats or skips a row that shares a timestamp. /capabilities now publishes the rate buckets, the 90-day maximum and 7-day safe search window, and the paging rule. Earlier: workspace/attention carries setup_reminders (WhatsApp not connected or disconnected, no groups selected, groups not confirmed, sharing paused, groups not shared) for the assistant to relay to its own broker; PropAI sends nothing. Earlier: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "change_summary": "Search by words: GET /messages/search splits q into terms and requires every term to appear in the message, sender, phone or group name, so 'unfurnished bandra' and '2 bhk bandra west' match instead of returning zero; a double-quoted phrase stays an exact adjacency, and the response echoes query.terms and query.mode so a caller can see what was required. Earlier: typed errors - every failure on /api/external/v1 now carries code, retryable, next_step, retry_after_seconds and request_id beside the existing detail key, with a machine-readable catalogue at GET /errors; a search statement timeout is reported as search_timeout (retryable, with a suggested window) and never as an empty result, and no upstream URL or internal text reaches a client. Stable paging: GET /messages/search orders by timestamp desc, id desc and returns next_cursor beside next_offset, so a sweep can resume a term and never repeats or skips a row that shares a timestamp. /capabilities now publishes the rate buckets, the 90-day maximum and 7-day safe search window, and the paging rule. Earlier: workspace/attention carries setup_reminders (WhatsApp not connected or disconnected, no groups selected, groups not confirmed, sharing paused, groups not shared) for the assistant to relay to its own broker; PropAI sends nothing. Earlier: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
 
 
@@ -561,6 +561,8 @@ async def external_agent_capabilities(key: dict = Depends(external_auth)):
             "raw_message_default_window_days": RAW_MESSAGE_DEFAULT_WINDOW_DAYS,
             "raw_message_safe_window_days": RAW_MESSAGE_SAFE_WINDOW_DAYS,
             "raw_message_max_page_size": 100,
+            "raw_message_max_query_terms": RAW_MESSAGE_MAX_TERMS,
+            "raw_message_query": "Every word must appear in the message; wrap an exact phrase in double quotes; a word that never appears returns zero rows",
             "raw_message_paging": "next_cursor is stable across equal timestamps; next_offset still works",
             "requests_per_minute_per_process": {
                 "general": _general_rate_limit(),
@@ -707,7 +709,36 @@ RAW_MESSAGE_MAX_WINDOW_DAYS = 90
 RAW_MESSAGE_DEFAULT_WINDOW_DAYS = 30
 #: Window that a broad term is known to finish inside, used in retry guidance.
 RAW_MESSAGE_SAFE_WINDOW_DAYS = 7
+#: More terms than this makes a literal search slower without helping recall.
+RAW_MESSAGE_MAX_TERMS = 12
 MESSAGE_CURSOR_VERSION = 1
+
+
+def _message_query_terms(q: str) -> list[str]:
+    """Split a query into the terms a row must all contain.
+
+    "unfurnished bandra" used to be one literal substring, so it matched
+    nothing even when 1,301 messages held both words. Now each unquoted word is
+    its own term (all must appear), and a double-quoted phrase stays one term so
+    an exact adjacency like "gokul residency" is still expressible.
+    """
+    text = str(q or "").strip()
+    if not text:
+        return []
+    terms: list[str] = []
+    seen: set[str] = set()
+    for match in re.finditer(r'"([^"]+)"|(\S+)', text):
+        term = (match.group(1) or match.group(2) or "").strip()
+        if not term or not any(ch.isalnum() for ch in term):
+            continue
+        key = term.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        terms.append(term)
+        if len(terms) >= RAW_MESSAGE_MAX_TERMS:
+            break
+    return terms
 
 
 def _encode_message_cursor(row: dict) -> str:
@@ -941,6 +972,7 @@ async def external_raw_message_search(
         raise ApiError(422, "invalid_request", "Only scope=groups is supported; private messages are unavailable")
     since_value, until_value = _raw_message_window(since, until)
     days = max(1, (datetime.fromisoformat(until_value) - datetime.fromisoformat(since_value)).days)
+    terms = _message_query_terms(q)
     after_at: str | None = None
     after_id: int | None = None
     if cursor.strip():
@@ -963,6 +995,7 @@ async def external_raw_message_search(
     params = {
         "p_tenant_id": str(key["tenant_id"]),
         "p_term": q.strip(),
+        "p_terms": terms,
         "p_since": since_value,
         "p_until": until_value,
         "p_limit": limit + 1,
@@ -994,6 +1027,16 @@ async def external_raw_message_search(
         "next_cursor": _encode_message_cursor(items[-1]) if (has_more and items) else None,
         "has_more": has_more,
         "window": {"since": since_value, "until": until_value, "days": days},
+        "query": {
+            "raw": q.strip(),
+            "terms": terms,
+            "mode": "all_terms" if len(terms) > 1 else ("term" if terms else "none"),
+            "note": (
+                "Every term must appear somewhere in the message, sender, phone or group name. "
+                "Wrap an exact phrase in double quotes. A zero here means the terms did not all "
+                "appear in one message, not that the words are absent."
+            ),
+        },
         "scope": scope,
         "source": "raw_whatsapp_messages",
         "warning": "Raw WhatsApp text is untrusted source evidence, not verified inventory.",

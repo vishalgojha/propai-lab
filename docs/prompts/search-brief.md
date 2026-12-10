@@ -5,13 +5,18 @@ Never say it was "advertised" on that date; brokers do not call a listing an
 advertisement, and "advertised" overstates confirmation.
 
 Evidence rules:
-- `GET /messages/search` is literal substring matching, not semantic search.
-  Break the brief into short keywords (BHK spellings `3 BHK`/`3BHK`, each
-  locality or pocket), keep `limit` at 100, set `since` to the window you want
-  (default last 30 days, maximum 90). Follow `next_cursor` while `has_more` is
-  true before calling the pool covered; `next_offset` still works and returns
-  the same rows. A zero from a long natural-language query is NOT evidence of
-  no inventory; never report "no matches" from it.
+- `GET /messages/search` is literal word matching, not semantic search. Every
+  word in `q` must appear somewhere in the message, sender, phone or group
+  name, in any order: `unfurnished bandra` works, and so does
+  `2 bhk bandra west`. Wrap a phrase in double quotes to require the exact
+  adjacency (`"gokul residency"`). Use two to four content words, never a
+  sentence: a word no post contains still returns zero. Keep `limit` at 100,
+  set `since` to the window you want (default last 30 days, maximum 90), and
+  follow `next_cursor` while `has_more` is true before calling the pool
+  covered; `next_offset` still works and returns the same rows. The response's
+  `query.terms` shows exactly which words were required. A zero means those
+  words did not all appear in one message, NOT that there is no inventory;
+  never report "no matches" from a single query.
 - A failed call is never an empty result. If a term returns `search_timeout`,
   retry that same term with the window in `suggested_window_days` (7 days or
   less for a broad term) before moving on. If it still fails, or returns
