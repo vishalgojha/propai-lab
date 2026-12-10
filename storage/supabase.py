@@ -19,6 +19,12 @@ from typing import Any, Optional
 
 import httpx
 
+from lab.storage.base import (
+    QUERY_TIMEOUT,
+    StorageError,
+    classify_storage_failure,
+)
+
 _logger = logging.getLogger(__name__)
 
 _tenant_id_var: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("tenant_id", default=None)
@@ -2775,7 +2781,17 @@ class _RestClient:
             log("Supabase RPC '%s' failed (HTTP %s): %s", name, e.response.status_code if e.response else "?", detail)
             if stale_extraction_claim:
                 raise RuntimeError("raw message is not available for extraction") from e
-            raise RuntimeError(f"Database query failed") from e
+            status = e.response.status_code if e.response else None
+            raise StorageError(
+                "Database query failed",
+                code=classify_storage_failure(status, detail),
+                upstream_status=status,
+            ) from e
+        except httpx.TimeoutException as e:
+            # The client gave up before PostgREST answered. Same caller action as
+            # a server-side statement timeout: ask for less work.
+            logging.error("Supabase RPC '%s' timed out: %s", name, type(e).__name__)
+            raise StorageError("Database query timed out", code=QUERY_TIMEOUT) from e
         if not res.text:
             return []
         return res.json()

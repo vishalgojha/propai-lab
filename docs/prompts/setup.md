@@ -22,6 +22,15 @@ Base URL: `https://api.propai.live/api/external/v1`
    60/minute for search and market endpoints, 30/minute chat, 10/minute
    exports. A 429 carries `Retry-After` and `X-RateLimit-*` headers; back off
    as told, never retry in a tight loop.
+
+   Every error body also carries `code`, `retryable`, `next_step`,
+   `retry_after_seconds` and `request_id` beside the plain `detail` sentence.
+   Read `next_step` and follow it; the full catalogue is at `GET /errors`.
+   Never treat a failed request as an empty result: `search_timeout`,
+   `upstream_unavailable`, `search_failed` and `rate_limited` mean the work did
+   not happen. `missing_scope`, `not_a_member`, `market_not_enabled` and
+   `invalid_token` are final, so report them instead of retrying. Quote
+   `request_id` when you tell the broker something failed.
 6. Boundaries: direct WhatsApp messages are not ingested and are unavailable.
    Captured group messages are source evidence, not verified inventory. Phone
    numbers and private provenance stay out of public responses.

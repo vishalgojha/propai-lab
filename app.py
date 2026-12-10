@@ -194,6 +194,19 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+# Typed, actionable errors on /api/external/v1: every failure carries a stable
+# code, a retry flag and a next step, and never our exception text.
+from services.api_errors import (
+    external_internal_error_response,
+    error_body,
+    install as install_external_error_handlers,
+    is_external,
+    new_request_id,
+    request_id,
+    set_request_id,
+)
+install_external_error_handlers(app)
+
 _request_limiter = SlidingWindowLimiter()
 _GENERAL_RATE = max(1, int(os.getenv("PROPAI_RATE_LIMIT_PER_MINUTE", "240")))
 _SEARCH_RATE = max(1, int(os.getenv("PROPAI_SEARCH_RATE_LIMIT_PER_MINUTE", "60")))
@@ -210,6 +223,9 @@ async def request_protection(request: Request, call_next):
     instances; this still protects each instance during a burst or outage.
     """
     path = request.url.path
+    external = is_external(path)
+    if external:
+        set_request_id(new_request_id())
     if path.startswith("/api/") and request.method not in {"OPTIONS", "HEAD"}:
         if "/chat" in path or "/self-chat" in path:
             bucket, limit = "chat", _CHAT_RATE
@@ -223,6 +239,25 @@ async def request_protection(request: Request, call_next):
             request_identity(request), bucket, limit
         )
         if not allowed:
+            if external:
+                # A limit is not an outage: say how long to wait and that a
+                # retry will work, so a sweep backs off instead of giving up.
+                return JSONResponse(
+                    error_body(
+                        "rate_limited",
+                        "Too many requests for this API key. Wait for the stated seconds, then continue.",
+                        retryable=True,
+                        retry_after_seconds=retry_after,
+                    ),
+                    status_code=429,
+                    headers={
+                        "Retry-After": str(retry_after),
+                        "X-RateLimit-Limit": str(limit),
+                        "X-RateLimit-Remaining": "0",
+                        "X-PropAI-Error-Code": "rate_limited",
+                        "X-Request-Id": request_id(),
+                    },
+                )
             return JSONResponse(
                 {"error": "rate_limit_exceeded", "message": "Too many requests. Please retry shortly."},
                 status_code=429,
@@ -231,6 +266,8 @@ async def request_protection(request: Request, call_next):
         response = await call_next(request)
         response.headers["X-RateLimit-Limit"] = str(limit)
         response.headers["X-RateLimit-Remaining"] = str(remaining)
+        if external and request_id():
+            response.headers["X-Request-Id"] = request_id()
         return response
     return await call_next(request)
 
@@ -378,6 +415,10 @@ async def global_exception_handler(request, exc):
     import traceback
     tb = traceback.format_exc()
     print(f"[global] unhandled: {exc}\n{tb}", flush=True)
+    if is_external(request.url.path):
+        # A connected assistant gets a code and a request id, never our
+        # exception text, a traceback line or an upstream URL.
+        return external_internal_error_response(exc)
     return JSONResponse(
         status_code=500,
         content={"error": str(exc)[:500], "line": tb.splitlines()[-3] if len(tb.splitlines()) >= 3 else ""},

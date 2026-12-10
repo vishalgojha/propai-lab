@@ -5,6 +5,56 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 
+# ── Failure classification ────────────────────────────────────────
+
+#: Machine causes a caller can act on differently. Anything the storage layer
+#: raises that is not one of these stays an ``upstream_error``.
+STATEMENT_TIMEOUT = "statement_timeout"
+QUERY_TIMEOUT = "query_timeout"
+UPSTREAM_UNAVAILABLE = "upstream_unavailable"
+UPSTREAM_ERROR = "upstream_error"
+
+
+class StorageError(RuntimeError):
+    """A storage failure that keeps its cause instead of only its message.
+
+    Subclasses RuntimeError so every existing ``except Exception`` and
+    ``except RuntimeError`` handler keeps working unchanged, and adds the two
+    facts an API layer needs to choose between retry, narrower work and a
+    plain report: the classified cause and the upstream HTTP status.
+    """
+
+    def __init__(self, message: str, *, code: str = UPSTREAM_ERROR, upstream_status: int | None = None):
+        super().__init__(message)
+        self.code = code
+        self.upstream_status = upstream_status
+
+
+def classify_storage_failure(status: int | None, body: str) -> str:
+    """Map an upstream failure to a cause the caller can act on.
+
+    PostgREST reports a server-side statement timeout as HTTP 500 with
+    PostgreSQL SQLSTATE 57014 ("canceling statement due to statement
+    timeout"). That is a different situation from the database being down:
+    one is fixed by asking for less work, the other by waiting.
+    """
+    text = str(body or "").lower()
+    timeout_marker = (
+        "57014" in text
+        or "statement timeout" in text
+        or "canceling statement" in text
+        or "cancelling statement" in text
+        or "timeout expired" in text
+    )
+    if status in (500, 503, 504) and timeout_marker:
+        return STATEMENT_TIMEOUT
+    if status == 408:
+        return QUERY_TIMEOUT
+    if status in (502, 503, 504):
+        return UPSTREAM_UNAVAILABLE
+    return UPSTREAM_ERROR
+
+
 # ── Domain models ─────────────────────────────────────────────────
 
 

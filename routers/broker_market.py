@@ -20,6 +20,7 @@ from broker_market_policy import (CONSENT_TEXT, CONSENT_VERSION, CONTACT_NOTICE,
                                   classify_group_share_topic, validate_group_share_eligibility)
 from routers.common import require_user, require_tenant, _require_org_permission, storage
 from routers.external_agent import external_auth, _require_scope, _record_assistant_trial_start
+from services.api_errors import ApiError
 
 def no_cache(response: Response):
     response.headers["Cache-Control"] = "no-store"
@@ -31,7 +32,13 @@ SCOPE = "broker_market:read"
 
 def enabled():
     if os.getenv("BROKER_PROPERTY_CROSS_SEARCH_ENABLED", "").lower() != "true":
-        raise HTTPException(503, "Broker property cross-search is not enabled")
+        raise ApiError(
+            503,
+            "market_not_enabled",
+            "Broker property cross-search is not enabled",
+            retryable=False,
+            next_step="Do not retry and do not work around this with private endpoints; tell the broker it is switched off for their account.",
+        )
 
 
 def secret():
@@ -45,6 +52,39 @@ def reader_of(key):
     return str(key["tenant_id"]) + ":" + str(key["id"])
 
 
+def market_failure(exc):
+    """Turn a storage failure into the decision the caller has to make.
+
+    A timeout means "ask for less work"; an unavailable store means "wait".
+    Neither is an empty market, so neither may look like one.
+    """
+    cause = str(getattr(exc, "code", "") or "")
+    if cause in {"statement_timeout", "query_timeout"}:
+        return ApiError(
+            503,
+            "search_timeout",
+            "The shared-market search ran past its time limit and returned nothing",
+            retryable=True,
+            next_step="Retry with fewer terms or a shorter days window (7 days or less). A timeout is not an empty market.",
+            extra={"suggested_days": 7},
+        )
+    if cause in {"upstream_unavailable", "upstream_error"}:
+        return ApiError(
+            503,
+            "upstream_unavailable",
+            "The shared broker market did not answer. This is temporary, not an empty result",
+            retryable=True,
+            next_step="Wait a few seconds and retry the same request. Never present this as no matching property.",
+        )
+    return ApiError(
+        503,
+        "upstream_unavailable",
+        "The shared broker market could not complete this request. This is not an empty result",
+        retryable=True,
+        next_step="Retry once. If it fails again, report the failure and this request_id to the broker.",
+    )
+
+
 async def rpc(name, params):
     def call():
         # The product REST adapter executes immediately and returns decoded JSON.
@@ -54,7 +94,7 @@ async def rpc(name, params):
         return await asyncio.to_thread(call)
     except Exception as exc:
         # Fail closed; never fall back to unscoped raw searches or cached results.
-        raise HTTPException(503, "Broker market source access is temporarily unavailable") from exc
+        raise market_failure(exc) from exc
 
 
 async def market_key(key: dict = Depends(external_auth)):
@@ -64,7 +104,13 @@ async def market_key(key: dict = Depends(external_auth)):
         return storage.client.table("organization_members").select("user_id").eq(
             "organization_id", str(key["tenant_id"])).eq("user_id", str(key["created_by"])).limit(1).execute().data
     if not await asyncio.to_thread(membership):
-        raise HTTPException(403, "Key owner is no longer a member of this workspace")
+        raise ApiError(
+            403,
+            "not_a_member",
+            "Key owner is no longer a member of this workspace",
+            retryable=False,
+            next_step="Stop and ask the workspace owner to reconnect the assistant.",
+        )
     return key
 
 
@@ -76,9 +122,13 @@ async def rate(key, operation):
     wait = await rate_retry_after(key, operation)
     minutes = max(1, -(-wait // 60))
     label = "Contact" if operation == "contact" else "Property search"
-    raise HTTPException(
+    raise ApiError(
         429,
+        "rate_limited",
         f"{label} limit reached; try again in {minutes} minute" + ("" if minutes == 1 else "s"),
+        retryable=True,
+        retry_after_seconds=wait,
+        next_step=f"Wait {wait} seconds, then continue the same request from the same cursor. Never retry in a loop.",
         headers={"Retry-After": str(wait)},
     )
 

@@ -23,6 +23,7 @@ from domain_glossary import build_ai_domain_context
 from registry.search_locality import resolve_search_locality, AmbiguousLocality
 from registry.locality_resolver import _fetch_all
 from routers.common import _require_org_permission, require_tenant, require_user, storage
+from services.api_errors import ERROR_CATALOGUE, ApiError
 from storage import set_tenant_id
 
 router = APIRouter(prefix="/api/external/v1", tags=["external_agent"])
@@ -37,7 +38,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-02.2"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-10.1"
 EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
 EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
@@ -267,20 +268,20 @@ def _digest(token: str) -> str:
 
 def _key_row(token: str) -> dict:
     if not token.startswith(KEY_PREFIX) or len(token) < 40:
-        raise HTTPException(401, "Invalid external API token")
+        raise ApiError(401, "invalid_token", "Invalid external API token")
     result = storage.client.table("external_agent_api_keys").select(
         "id,tenant_id,created_by,label,scopes,expires_at,revoked_at"
     ).eq("key_hash", _digest(token)).is_("revoked_at", "null").limit(1).execute()
     row = (result.data or [None])[0] if result else None
     if not row:
-        raise HTTPException(401, "Invalid or revoked external API token")
+        raise ApiError(401, "invalid_token", "Invalid or revoked external API token")
     expires_at = row.get("expires_at")
     if expires_at:
         try:
             if datetime.fromisoformat(str(expires_at).replace("Z", "+00:00")) <= datetime.now(timezone.utc):
-                raise HTTPException(401, "External API token has expired")
+                raise ApiError(401, "token_expired", "External API token has expired")
         except ValueError:
-            raise HTTPException(401, "External API token has invalid expiry")
+            raise ApiError(401, "invalid_token", "External API token has invalid expiry")
     storage.client.table("external_agent_api_keys").update(
         {"last_used_at": datetime.now(timezone.utc).isoformat()}
     ).eq("id", row["id"]).execute()
@@ -409,7 +410,7 @@ async def external_agent_contract_manifest():
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
         "prompts": _external_agent_prompt_index(),
-        "change_summary": "New: workspace/attention now carries setup_reminders (WhatsApp not connected or disconnected, no groups selected, groups not confirmed, sharing paused, groups not shared) for the assistant to relay to its own broker; PropAI sends nothing. Earlier: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is now stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "change_summary": "Typed errors: every failure on /api/external/v1 now carries code, retryable, next_step, retry_after_seconds and request_id beside the existing detail key, with a machine-readable catalogue at GET /errors; a search statement timeout is reported as search_timeout (retryable, with a suggested window) and never as an empty result, and no upstream URL or internal text reaches a client. Stable paging: GET /messages/search orders by timestamp desc, id desc and returns next_cursor beside next_offset, so a sweep can resume a term and never repeats or skips a row that shares a timestamp. /capabilities now publishes the rate buckets, the 90-day maximum and 7-day safe search window, and the paging rule. Earlier: workspace/attention carries setup_reminders (WhatsApp not connected or disconnected, no groups selected, groups not confirmed, sharing paused, groups not shared) for the assistant to relay to its own broker; PropAI sends nothing. Earlier: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
 
 
@@ -474,6 +475,29 @@ async def external_agent_prompt(name: str, request: Request):
     return PlainTextResponse(content, headers=headers)
 
 
+@router.get("/errors")
+async def external_agent_errors():
+    """Machine-readable error catalogue: what each code means and what to do.
+
+    Public and unauthenticated, like /contract: a client should be able to
+    discover how to handle a failure without a human reading a document.
+    """
+    return {
+        "contract": EXTERNAL_AGENT_CONTRACT_NAME,
+        "revision": EXTERNAL_AGENT_CONTRACT_REVISION,
+        "envelope": {
+            "detail": "plain sentence, unchanged from earlier versions",
+            "code": "stable machine code from this catalogue",
+            "message": "the same plain sentence as detail",
+            "retryable": "true when retrying the same request can succeed",
+            "next_step": "what the assistant should do next",
+            "retry_after_seconds": "how long to wait when the server knows",
+            "request_id": "matches the X-Request-Id response header",
+        },
+        "codes": ERROR_CATALOGUE,
+    }
+
+
 @router.get("/capabilities")
 async def external_agent_capabilities(key: dict = Depends(external_auth)):
     """Return the authoritative capabilities for one authenticated key."""
@@ -533,9 +557,22 @@ async def external_agent_capabilities(key: dict = Depends(external_auth)):
         },
         "limits": {
             "raw_message_scope": "groups",
-            "raw_message_max_window_days": 90,
+            "raw_message_max_window_days": RAW_MESSAGE_MAX_WINDOW_DAYS,
+            "raw_message_default_window_days": RAW_MESSAGE_DEFAULT_WINDOW_DAYS,
+            "raw_message_safe_window_days": RAW_MESSAGE_SAFE_WINDOW_DAYS,
             "raw_message_max_page_size": 100,
+            "raw_message_paging": "next_cursor is stable across equal timestamps; next_offset still works",
+            "requests_per_minute_per_process": {
+                "general": _general_rate_limit(),
+                "search_and_market": _search_rate_limit(),
+                "chat": _chat_rate_limit(),
+                "export": _export_rate_limit(),
+            },
+            "market_search_per_hour": 600,
+            "market_contact_per_hour": 10,
+            "error_handling": "Every error carries code, retryable, next_step, retry_after_seconds and request_id. See errors_url.",
         },
+        "errors_url": "https://api.propai.live/api/external/v1/errors",
     }
 
 
@@ -578,9 +615,41 @@ async def external_agent_building_doc(slug: str):
                              headers={"Cache-Control": "public, max-age=300"})
 
 
+def _rate_limit_from_env(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name, str(default))))
+    except (TypeError, ValueError):
+        return default
+
+
+def _general_rate_limit() -> int:
+    return _rate_limit_from_env("PROPAI_RATE_LIMIT_PER_MINUTE", 240)
+
+
+def _search_rate_limit() -> int:
+    return _rate_limit_from_env("PROPAI_SEARCH_RATE_LIMIT_PER_MINUTE", 60)
+
+
+def _chat_rate_limit() -> int:
+    return _rate_limit_from_env("PROPAI_CHAT_RATE_LIMIT_PER_MINUTE", 30)
+
+
+def _export_rate_limit() -> int:
+    return _rate_limit_from_env("PROPAI_EXPORT_RATE_LIMIT_PER_MINUTE", 10)
+
+
 def _require_scope(key: dict, scope: str):
     if scope not in (key.get("scopes") or []):
-        raise HTTPException(403, f"Token does not have {scope} scope")
+        raise ApiError(
+            403,
+            "missing_scope",
+            f"Token does not have {scope} scope",
+            next_step=(
+                f"This key needs the {scope} scope. The workspace owner adds it under "
+                "Account > Integrations. Do not retry with a broader key or another endpoint."
+            ),
+            extra={"required_scope": scope},
+        )
 
 
 def _require_dm_consent(key: dict):
@@ -600,7 +669,13 @@ def _raw_message_window(since: str, until: str) -> tuple[str, str]:
         try:
             parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
         except ValueError as exc:
-            raise HTTPException(422, f"{label} must be a valid ISO date") from exc
+            raise ApiError(
+                422,
+                "invalid_date",
+                f"{label} must be a valid ISO date",
+                next_step=f"Send {label} as an ISO date such as 2026-12-01, or omit it to use the default window.",
+                extra={"parameter": label},
+            ) from exc
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return parsed.astimezone(timezone.utc)
@@ -608,10 +683,105 @@ def _raw_message_window(since: str, until: str) -> tuple[str, str]:
     end = parse(until, "until") or now
     start = parse(since, "since") or (end - timedelta(days=30))
     if start > end:
-        raise HTTPException(422, "since must be earlier than until")
+        raise ApiError(
+            422,
+            "invalid_request",
+            "since must be earlier than until",
+            next_step="Send since earlier than until, or omit both to use the default 30-day window.",
+        )
     if (end.date() - start.date()).days > 90:
-        raise HTTPException(422, "Raw message search is limited to a 90-day window")
+        raise ApiError(
+            422,
+            "search_window_too_wide",
+            "Raw message search is limited to a 90-day window",
+            next_step=(
+                "Split the period into windows of 90 days or less and run the same term in each. "
+                "For a broad or common term, 7 days or less per request is safer."
+            ),
+            extra={"max_window_days": RAW_MESSAGE_MAX_WINDOW_DAYS},
+        )
     return start.isoformat(), end.isoformat()
+
+
+RAW_MESSAGE_MAX_WINDOW_DAYS = 90
+RAW_MESSAGE_DEFAULT_WINDOW_DAYS = 30
+#: Window that a broad term is known to finish inside, used in retry guidance.
+RAW_MESSAGE_SAFE_WINDOW_DAYS = 7
+MESSAGE_CURSOR_VERSION = 1
+
+
+def _encode_message_cursor(row: dict) -> str:
+    """Opaque position of the last row on this page (timestamp, id).
+
+    Not a secret: the tenant filter is applied server-side on every call, and
+    the cursor only says where this reader's own page ended. It exists so a
+    sweep can resume a term exactly instead of recomputing offsets, which is
+    not stable when two messages share a timestamp.
+    """
+    payload = {
+        "v": MESSAGE_CURSOR_VERSION,
+        "at": str(row.get("timestamp") or ""),
+        "id": int(row.get("id") or 0),
+    }
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _decode_message_cursor(value: str) -> tuple[str, int]:
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        if int(payload.get("v") or 0) != MESSAGE_CURSOR_VERSION:
+            raise ValueError("unknown cursor version")
+        parsed = datetime.fromisoformat(str(payload["at"]).replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc).isoformat(), int(payload["id"])
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise ApiError(
+            400,
+            "cursor_invalid",
+            "The paging cursor was not produced by this endpoint or is malformed",
+            next_step="Drop the cursor and repeat the same query from offset 0.",
+        ) from exc
+
+
+def _search_failure(exc: Exception, days: int) -> ApiError:
+    """Turn a storage failure into the decision the caller has to make.
+
+    A statement timeout means "ask for less work"; an unavailable store means
+    "wait". Both must stay distinguishable from an empty result, because a
+    sweep that treats either as zero rows silently drops a whole term.
+    """
+    cause = str(getattr(exc, "code", "") or "")
+    if cause in {"statement_timeout", "query_timeout"}:
+        suggested = RAW_MESSAGE_SAFE_WINDOW_DAYS if days > RAW_MESSAGE_SAFE_WINDOW_DAYS else max(1, days // 2 or 1)
+        return ApiError(
+            503,
+            "search_timeout",
+            "The search ran past its time limit and returned nothing; the window or the term was too broad",
+            retryable=True,
+            next_step=(
+                f"Retry this SAME term with a window of about {suggested} days, or with a narrower q. "
+                "A timeout is not an empty result: do not record zero rows for it, and do not report the sweep as complete."
+            ),
+            extra={"window_days": days, "suggested_window_days": suggested},
+        )
+    if cause in {"upstream_unavailable", "upstream_error"}:
+        return ApiError(
+            503,
+            "upstream_unavailable",
+            "PropAI's message store did not answer. This is a temporary failure, not an empty result",
+            retryable=True,
+            next_step="Wait a few seconds and retry the same request. Never present this as zero matches.",
+        )
+    return ApiError(
+        503,
+        "search_failed",
+        "The search could not complete. This is not an empty result",
+        retryable=True,
+        next_step="Retry once. If it fails again, report the failure and this request_id to the broker instead of reporting no matches.",
+    )
 
 
 ASSISTANT_TRIAL_DAYS = 15
@@ -762,17 +932,34 @@ async def external_raw_message_search(
     until: str = "",
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    cursor: str = "",
     key: dict = Depends(external_auth),
     x_propai_initiator: str | None = Header(default=None, alias="X-PropAI-Initiator"),
 ):
     _require_scope(key, "raw_messages:read")
     if scope != "groups":
-        raise HTTPException(422, "Only scope=groups is supported; private messages are unavailable")
+        raise ApiError(422, "invalid_request", "Only scope=groups is supported; private messages are unavailable")
     since_value, until_value = _raw_message_window(since, until)
+    days = max(1, (datetime.fromisoformat(until_value) - datetime.fromisoformat(since_value)).days)
+    after_at: str | None = None
+    after_id: int | None = None
+    if cursor.strip():
+        if offset:
+            raise ApiError(
+                422,
+                "cursor_conflict",
+                "Send either cursor or offset, not both",
+                next_step="Keep offset at 0 when you page with a cursor.",
+            )
+        after_at, after_id = _decode_message_cursor(cursor.strip())
     # Filter-first in the database. The builder form of this query let the
     # planner pick an ordered scan over the whole window, so a rare term or a
     # common term on a wide window ran past PostgREST's 8s statement timeout
     # and surfaced to the caller as a bare 500.
+    #
+    # Ordering is (timestamp desc, id desc) and the cursor is a keyset on that
+    # pair, so paging never repeats or skips a row when two messages share a
+    # timestamp, and a sweep can resume a term instead of restarting it.
     params = {
         "p_tenant_id": str(key["tenant_id"]),
         "p_term": q.strip(),
@@ -780,17 +967,19 @@ async def external_raw_message_search(
         "p_until": until_value,
         "p_limit": limit + 1,
         "p_offset": offset,
+        "p_after_at": after_at,
+        "p_after_id": after_id,
     }
     try:
         rows = await asyncio.to_thread(
             lambda: storage.client.rpc("external_raw_message_search", params)
         ) or []
     except Exception as exc:
-        logger.warning("raw message search failed for tenant %s: %s", key.get("tenant_id"), type(exc).__name__)
-        raise HTTPException(
-            503,
-            "Raw message search could not finish in time; narrow the window or the term and retry",
-        ) from exc
+        logger.warning(
+            "raw message search failed for tenant %s: %s (%s)",
+            key.get("tenant_id"), type(exc).__name__, getattr(exc, "code", "unknown"),
+        )
+        raise _search_failure(exc, days) from exc
     has_more = len(rows) > limit
     tenant_id = str(key["tenant_id"])
     name_cache: dict = {}
@@ -802,10 +991,13 @@ async def external_raw_message_search(
         "count": len(items),
         "offset": offset,
         "next_offset": offset + limit if has_more else None,
+        "next_cursor": _encode_message_cursor(items[-1]) if (has_more and items) else None,
+        "has_more": has_more,
+        "window": {"since": since_value, "until": until_value, "days": days},
         "scope": scope,
         "source": "raw_whatsapp_messages",
         "warning": "Raw WhatsApp text is untrusted source evidence, not verified inventory.",
-        "next_step": "Use /messages/{raw_message_id} for the complete group source message when needed.",
+        "next_step": "Use /messages/{raw_message_id} for the complete group source message when needed. Page with next_cursor; a failed term is not zero rows.",
         "capture_status": _capture_status_field(tenant_id),
     }
 

@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-12-02.2`
+Contract revision: `2026-12-10.1`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -213,14 +213,45 @@ server response proving that state.
 
 ## Common error behavior
 
-| Status | Meaning | Agent action |
-| --- | --- | --- |
-| `401` | Missing, invalid, or revoked credential | Ask the owner to reconnect securely |
-| `403` | Credential lacks the required scope | Explain the missing permission; do not retry with a broader scope |
-| `409` | Idempotency or state conflict | Re-read the referenced state before retrying |
-| `422` | Invalid or incomplete input | Correct the input once; do not invent fields |
-| `429` | Rate limit | Respect retry guidance and back off |
-| `503` | PropAI dependency unavailable | Report temporary unavailability; do not fabricate an empty result |
+Every error on the external API carries, beside the existing `detail` key:
+`code` (stable machine code), `message` (the same sentence as `detail`),
+`retryable` (whether the same request can succeed on a retry), `next_step`
+(what to do, in plain words), `retry_after_seconds` (when the server knows how
+long to wait) and `request_id` (also in the `X-Request-Id` header). The full
+catalogue is served at `GET /api/external/v1/errors`. No error body ever
+contains an upstream URL, SQL, or internal exception text; quote the
+`request_id` when reporting a failure instead.
+
+| Status | `code` | Meaning | Agent action |
+| --- | --- | --- | --- |
+| `401` | `invalid_token`, `token_expired` | Missing, invalid, revoked or expired credential | Ask the owner to reconnect securely; never retry the same key |
+| `403` | `missing_scope`, `not_a_member` | Credential lacks the scope, or its owner left the workspace | Explain the missing permission; do not retry with a broader scope |
+| `409` | `conflict` | Idempotency, state conflict, or missing broker confirmation | Re-read the referenced state before retrying |
+| `422` | `invalid_request`, `invalid_date`, `search_window_too_wide` | Invalid, incomplete or out-of-range input | Correct the input once; do not invent fields |
+| `429` | `rate_limited` | Request budget for this key is used | Wait `retry_after_seconds`, then resume from the same cursor |
+| `503` | `search_timeout` | The search ran past its time limit and returned nothing | Retry the same term with a shorter window; a timeout is never zero rows |
+| `503` | `upstream_unavailable`, `search_failed` | PropAI dependency did not answer | Report temporary unavailability; do not fabricate an empty result |
+| `503` | `market_not_enabled` | Property cross-search is switched off for this key | Do not retry and do not work around it |
+| `500` | `internal_error` | Unexpected server error | Retry once, then report the failure and `request_id` |
+
+### Failures, paging and honest sweeps
+
+A failed request is not an empty result. `search_timeout`,
+`upstream_unavailable`, `search_failed` and `rate_limited` all mean the work
+did not happen, so never record zero rows, and never describe a sweep as
+complete when any term failed.
+
+Multi-keyword and multi-window sweeps must be resumable. `GET /messages/search`
+orders by message timestamp then message id, and returns `next_cursor` beside
+the older `next_offset`. Follow `next_cursor` while `has_more` is true: it is
+stable when two messages share a timestamp and it lets a sweep resume a term
+after an interruption instead of restarting it. Offset paging still works and
+returns the same rows.
+
+When a term fails with `search_timeout`, retry that one term with the window
+suggested in `suggested_window_days` (7 days or less for a broad or common
+term) before giving up on it. If it still fails, say plainly which term and
+which period could not be searched, and stop claiming the range is covered.
 
 ## Transport mapping
 

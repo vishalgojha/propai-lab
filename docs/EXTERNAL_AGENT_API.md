@@ -273,8 +273,51 @@ GET /api/external/v1/messages/search?scope=groups&q=Andheri&limit=25
 X-API-Key: <value retrieved from PROPAI_API_KEY>
 ```
 
-Search returns at most 100 rows per page. Use `next_offset` to fetch the next
-page. The response's `scope` identifies which chat category was searched.
+Search returns at most 100 rows per page. Results are ordered by message
+timestamp, then by message id, so the order is stable. Page with
+`next_cursor` while `has_more` is true:
+
+```http
+GET /api/external/v1/messages/search?scope=groups&q=Andheri&limit=100&cursor=<next_cursor>
+```
+
+`next_offset` still works and returns the same rows, but a cursor is exact when
+two messages share a timestamp and lets an interrupted sweep resume the same
+term instead of restarting it. Send `cursor` or `offset`, never both. The
+response's `scope` identifies which chat category was searched, and `window`
+echoes the `since`, `until` and `days` that were actually used.
+
+## Error codes
+
+Every error carries `detail` (unchanged), plus `code`, `message`, `retryable`,
+`next_step`, `retry_after_seconds` and `request_id`. `GET
+/api/external/v1/errors` serves the whole catalogue as JSON, so a client can
+read it instead of guessing.
+
+```json
+{
+  "detail": "The search ran past its time limit and returned nothing; the window or the term was too broad",
+  "code": "search_timeout",
+  "message": "The search ran past its time limit and returned nothing; the window or the term was too broad",
+  "retryable": true,
+  "next_step": "Retry this SAME term with a window of about 7 days, or with a narrower q. A timeout is not an empty result: do not record zero rows for it, and do not report the sweep as complete.",
+  "retry_after_seconds": 0,
+  "request_id": "req_1f0c9a4e5b7d4a2c",
+  "window_days": 30,
+  "suggested_window_days": 7
+}
+```
+
+Rules that follow from it:
+
+- A failure is never an empty result. `search_timeout`, `upstream_unavailable`,
+  `search_failed` and `rate_limited` mean the work did not happen.
+- `rate_limited` means wait `retry_after_seconds` and resume from the same
+  cursor. `search_timeout` means retry the same term with a shorter window.
+- `missing_scope`, `not_a_member`, `market_not_enabled` and `invalid_token` are
+  final: report them, never retry or work around them.
+- Errors carry no upstream URL, SQL or exception text. Quote `request_id` when
+  reporting a failure.
 
 ## Rate limits
 
@@ -310,9 +353,13 @@ West, up to Rs 3 lakh"):
    often list many flats; read the line for the flat that matches, not the
    whole post. Different posters repeat the same listing often, so collapse
    repeats and say when two posts may be the same flat but that is not proven.
-3. Follow `next_offset` until it is null before calling the pool covered. Each
-   page holds at most 100 rows. If you stop earlier, say that the result is a
-   sample of the retrieved window, not the complete pool.
+3. Follow `next_cursor` (or `next_offset`) until `has_more` is false before
+   calling the pool covered. Each page holds at most 100 rows. If a term fails
+   with `search_timeout`, retry that term once with the window in
+   `suggested_window_days`; if it still fails, say which term and period could
+   not be searched instead of reporting the range as covered. If you stop
+   earlier, say that the result is a sample of the retrieved window, not the
+   complete pool.
 4. Report each match with the building or locality, size, quoted rent, last
    posted date, poster name, and the source message `id`. Label every figure as
    what the post said, not confirmed availability. Show flats slightly over

@@ -8,9 +8,18 @@ Evidence rules:
 - `GET /messages/search` is literal substring matching, not semantic search.
   Break the brief into short keywords (BHK spellings `3 BHK`/`3BHK`, each
   locality or pocket), keep `limit` at 100, set `since` to the window you want
-  (default last 30 days, maximum 90). Follow `next_offset` until it is null
-  before calling the pool covered. A zero from a long natural-language query is
-  NOT evidence of no inventory; never report "no matches" from it.
+  (default last 30 days, maximum 90). Follow `next_cursor` while `has_more` is
+  true before calling the pool covered; `next_offset` still works and returns
+  the same rows. A zero from a long natural-language query is NOT evidence of
+  no inventory; never report "no matches" from it.
+- A failed call is never an empty result. If a term returns `search_timeout`,
+  retry that same term with the window in `suggested_window_days` (7 days or
+  less for a broad term) before moving on. If it still fails, or returns
+  `upstream_unavailable` or `search_failed`, say which term and which period
+  could not be searched and do not describe that range as covered. Wait
+  `retry_after_seconds` after a `rate_limited` and resume from the same cursor;
+  `missing_scope`, `not_a_member`, `market_not_enabled` and `invalid_token` are
+  final, so report them and stop.
 - On MCP, `raw_message_semantic_search` is available as an optional second
   pass when semantic indexing is active; it covers live messages after
   activation only. REST has literal search only.
