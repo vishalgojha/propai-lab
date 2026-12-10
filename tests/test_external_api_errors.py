@@ -243,3 +243,26 @@ def test_capabilities_publish_the_limits_a_client_needs():
     assert limits["raw_message_safe_window_days"] == 7
     assert limits["requests_per_minute_per_process"]["search_and_market"] >= 1
     assert result["errors_url"].endswith("/api/external/v1/errors")
+
+
+def test_max_page_size_still_probes_for_one_more_row(monkeypatch):
+    """A full page must not report has_more=false.
+
+    The route asks for limit+1 rows to learn whether another page exists, and
+    the database function must allow that one extra row: clamped to 100, a
+    caller asking for the documented maximum always got exactly 100 back with
+    has_more=false, even with 84,719 rows in the window (found live on
+    2026-12-10). That is the "sweep looks complete" failure this work removes.
+    """
+    captured = {}
+    rows = [{"id": i, "timestamp": "2026-12-10T05:00:00+00:00", "message": "m"} for i in range(101, 0, -1)]
+    _patch_search(monkeypatch, rows, captured)
+
+    result = asyncio.run(ea.external_raw_message_search(
+        q="", scope="groups", since="2026-12-01", until="2026-12-10", limit=100, offset=0, cursor="", key=KEY,
+    ))
+
+    assert captured["p_limit"] == 101
+    assert result["count"] == 100
+    assert result["has_more"] is True
+    assert result["next_cursor"]
