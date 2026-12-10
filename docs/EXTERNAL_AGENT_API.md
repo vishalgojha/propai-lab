@@ -435,6 +435,12 @@ people, contacts or group archives. No general query, sender or phone lookup.
 
 `days` defaults to 30 and is capped at 90; `limit` defaults to 10 and is capped
 at 20. Continue only with `next_cursor`, retaining the same property criteria.
+
+Requests are limited per workspace: 600 searches and option reads per hour,
+with a 60-per-minute burst allowance so one brief with several keywords and
+paging runs without being throttled. Contact reveals stay at 10 per hour. A
+refused call returns `429` with `Retry-After` in seconds and a message naming
+the minutes to wait; back off for that long instead of retrying in a loop.
 No extraction, model call, copied source archive or embedding job is triggered.
 The agent interprets prices, availability and property relevance from original
 unverified messages. A missing match does not prove no property exists.

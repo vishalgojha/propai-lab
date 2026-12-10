@@ -1,5 +1,6 @@
 """Audit routes."""
 import json
+import logging
 import re
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict
@@ -1398,32 +1399,53 @@ def audit_search_evidence(user: dict = Depends(require_user), q: str = ""):
     filters = " AND ".join(["(message LIKE $%d OR sender LIKE $%d OR group_name LIKE $%d)" % (i * 3 + 1, i * 3 + 2, i * 3 + 3) for i in range(len(tokens))])
     params = [value for token in tokens for value in (f"%{token}%", f"%{token}%", f"%{token}%")]
 
-    summary = storage.db.execute(f"""
-        SELECT COUNT(*) AS count,
-               MIN(timestamp) AS first_seen,
-               MAX(timestamp) AS last_seen,
-               COUNT(DISTINCT group_name) AS groups,
-               COUNT(DISTINCT COALESCE(NULLIF(sender_phone, ''), NULLIF(sender_jid, ''), sender)) AS unique_senders
-        FROM raw_messages
-        WHERE {filters}
-    """, params).fetchone()
+    # One pass over the matching rows. This used to run three separate scans of
+    # the same unindexed substring predicate; on a table with hundreds of
+    # thousands of messages that tripled the work and pushed common words past
+    # the database statement timeout, which surfaced to the caller as a 500.
+    try:
+        summary = storage.db.execute(f"""
+            WITH matched AS (
+                SELECT id, group_name, sender, message, "timestamp",
+                       COALESCE(NULLIF(sender_phone, ''), NULLIF(sender_jid, ''), sender) AS sender_key
+                FROM raw_messages
+                WHERE {filters}
+            ),
+            totals AS (
+                SELECT COUNT(*) AS count,
+                       MIN("timestamp") AS first_seen,
+                       MAX("timestamp") AS last_seen,
+                       COUNT(DISTINCT group_name) AS groups,
+                       COUNT(DISTINCT sender_key) AS unique_senders
+                FROM matched
+            ),
+            top AS (
+                SELECT group_name, COUNT(*) AS count
+                FROM matched
+                GROUP BY group_name
+                ORDER BY count DESC
+                LIMIT 6
+            ),
+            recent AS (
+                SELECT id, "timestamp", group_name, sender, message
+                FROM matched
+                ORDER BY "timestamp" DESC
+                LIMIT 6
+            )
+            SELECT totals.*,
+                   (SELECT json_agg(json_build_object('group_name', group_name, 'count', count) ORDER BY count DESC) FROM top) AS top_groups,
+                   (SELECT json_agg(json_build_object('id', id, 'timestamp', "timestamp", 'group_name', group_name, 'sender', sender, 'message', message) ORDER BY "timestamp" DESC) FROM recent) AS recent
+            FROM totals
+        """, params).fetchone()
+    except Exception as exc:
+        logging.warning("[api/audit/search-evidence] search failed: %s", str(exc)[:200])
+        raise HTTPException(
+            503,
+            "Evidence search could not finish in time; try a shorter or more specific term",
+        ) from exc
 
-    top_groups = storage.db.execute(f"""
-        SELECT group_name, COUNT(*) AS count
-        FROM raw_messages
-        WHERE {filters}
-        GROUP BY group_name
-        ORDER BY count DESC
-        LIMIT 6
-    """, params).fetchall()
-
-    recent = storage.db.execute(f"""
-        SELECT id, timestamp, group_name, sender, message
-        FROM raw_messages
-        WHERE {filters}
-        ORDER BY timestamp DESC
-        LIMIT 6
-    """, params).fetchall()
+    top_groups = (summary["top_groups"] if summary else None) or []
+    recent = (summary["recent"] if summary else None) or []
     return {
         "query": term,
         "count": summary["count"] if summary else 0,

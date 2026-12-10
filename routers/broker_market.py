@@ -8,7 +8,7 @@ import os
 import re
 import time
 from typing import Literal
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, Header
 from usage_events import tracked_search
@@ -69,8 +69,51 @@ async def market_key(key: dict = Depends(external_auth)):
 
 
 async def rate(key, operation):
-    if await rpc("broker_market_take_rate", {"p_reader": str(key["tenant_id"]), "p_operation": operation}) is not True:
-        raise HTTPException(429, "Broker market request limit reached; try later")
+    allowed = await rpc("broker_market_take_rate", {"p_reader": str(key["tenant_id"]), "p_operation": operation})
+    if allowed is True:
+        return
+    # A refusal is a limit, not an outage. Report it as a limit with the wait.
+    wait = await rate_retry_after(key, operation)
+    minutes = max(1, -(-wait // 60))
+    label = "Contact" if operation == "contact" else "Property search"
+    raise HTTPException(
+        429,
+        f"{label} limit reached; try again in {minutes} minute" + ("" if minutes == 1 else "s"),
+        headers={"Retry-After": str(wait)},
+    )
+
+
+# Mirrors the caps inside public.broker_market_take_rate: (per hour, per minute).
+# The per-minute window bounds a burst; the hourly window is the hard stop, so a
+# runaway loop still stops even though a normal multi-keyword brief does not.
+RATE_CAPS = {"search": (600, 60), "get": (600, 60), "contact": (10, 10)}
+
+
+async def rate_retry_after(key, operation):
+    """Seconds until the window that refused this call reopens."""
+    def read():
+        return storage.client.table("broker_market_rate_windows").select(
+            "operation,window_start,uses").eq("reader", str(key["tenant_id"])).in_(
+            "operation", [operation, operation + ":minute"]).execute().data or []
+
+    hourly, minute = RATE_CAPS.get(operation, (600, 60))
+    try:
+        rows = await asyncio.to_thread(read)
+    except Exception:
+        return 60
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        name = str(row.get("operation") or "")
+        try:
+            started = datetime.fromisoformat(str(row.get("window_start") or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        uses = int(row.get("uses") or 0)
+        if name.endswith(":minute") and uses >= minute:
+            return max(1, int((started + timedelta(minutes=1) - now).total_seconds()))
+        if not name.endswith(":minute") and uses >= hourly:
+            return max(1, int((started + timedelta(hours=1) - now).total_seconds()))
+    return 60
 
 
 def reference(value, kind, key):
