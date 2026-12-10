@@ -769,16 +769,31 @@ async def external_raw_message_search(
     if scope != "groups":
         raise HTTPException(422, "Only scope=groups is supported; private messages are unavailable")
     since_value, until_value = _raw_message_window(since, until)
-    query = storage.client.table("raw_messages").select(RAW_MESSAGE_COLUMNS).eq("tenant_id", str(key["tenant_id"]))
-    query = query.eq("is_group", True)
-    if q.strip():
-        term = q.strip().replace("\\", "\\\\").replace(",", "\\,")
-        query = query.or_(
-            f"message.ilike.%{term}%,sender.ilike.%{term}%,"
-            f"sender_phone.ilike.%{term}%,group_name.ilike.%{term}%"
-        )
-    query = query.gte("timestamp", since_value).lte("timestamp", until_value)
-    rows = (query.order("timestamp", desc=True).limit(limit + 1).offset(offset).execute().data or [])
+    # Filter-first in the database. The builder form of this query let the
+    # planner pick an ordered scan over the whole window, so a rare term or a
+    # common term on a wide window ran past PostgREST's 8s statement timeout
+    # and surfaced to the caller as a bare 500.
+    params = {
+        "p_tenant_id": str(key["tenant_id"]),
+        "p_term": q.strip(),
+        "p_since": since_value,
+        "p_until": until_value,
+        "p_limit": limit + 1,
+        "p_offset": offset,
+    }
+    try:
+        rows = await asyncio.to_thread(
+            lambda: storage.client.rpc("external_raw_message_search", params).execute().data
+        ) or []
+    except Exception as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        if status is not None and 400 <= status < 500:
+            raise
+        logger.warning("raw message search failed for tenant %s: %s", key.get("tenant_id"), type(exc).__name__)
+        raise HTTPException(
+            503,
+            "Raw message search could not finish in time; narrow the window or the term and retry",
+        ) from exc
     has_more = len(rows) > limit
     tenant_id = str(key["tenant_id"])
     name_cache: dict = {}
