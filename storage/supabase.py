@@ -8251,7 +8251,9 @@ class SupabaseStorage(SupabaseStorage):
         normalized_rows = []
         if not rows_from_rpc:
             rows = self._attach_source_sender_identity(rows, tenant_id=effective_tenant_id)
-        if assistant_search is not None and not rows_from_rpc:
+        if assistant_search is not None:
+            # Locality labels are derived, not stored, so this runs on the page
+            # rows even when the candidate fetch already came from the RPC.
             rows = self._attach_locality_hierarchy(rows)
         for row in rows:
             try:
