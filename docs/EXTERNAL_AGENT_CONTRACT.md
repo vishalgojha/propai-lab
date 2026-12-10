@@ -248,6 +248,14 @@ stable when two messages share a timestamp and it lets a sweep resume a term
 after an interruption instead of restarting it. Offset paging still works and
 returns the same rows.
 
+Listing search is bounded and this contract does not promise otherwise.
+`GET /listings/search` reads at most 250 recent matching typed rows per
+table, so `search_scope.exhaustive` is false and `count` is the page, not the
+workspace's inventory. A short or empty page past that window is the edge of
+the window, not evidence that nothing else exists; narrow the filters
+(locality, bhk, transaction_type, budget) and search again rather than paging
+deeper. Message paging above is unaffected by this bound.
+
 When a term fails with `search_timeout`, retry that one term with the window
 suggested in `suggested_window_days` (7 days or less for a broad or common
 term) before giving up on it. If it still fails, say plainly which term and

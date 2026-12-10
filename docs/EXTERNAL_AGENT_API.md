@@ -188,6 +188,8 @@ final pagination/deduplication. The candidate window remains bounded to at
 most 250 recent matching typed rows per table, so search is NOT exhaustive
 across all history. `search_scope` states that boundary and the locality labels
 included. `count` is the result count on this page, not total inventory.
+A short or empty page past that window is the edge of the window, not proof
+that nothing else exists: narrow the filters instead of paging deeper.
 Report each result's actual locality, not only the requested parent label.
 
 Do not silently treat nearby areas as exact matches or loosen a requirement.

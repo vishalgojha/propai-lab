@@ -17,6 +17,12 @@ Evidence rules:
   `query.terms` shows exactly which words were required. A zero means those
   words did not all appear in one message, NOT that there is no inventory;
   never report "no matches" from a single query.
+- `GET /listings/search` is not exhaustive. It reads a bounded window of the
+  newest matching typed rows (250 per table), so `search_scope.exhaustive`
+  is false and `count` is this page, not the broker's inventory. A page past
+  that window can come back short or empty. That is the edge of the window,
+  not proof there is nothing else: narrow the filters (locality, bhk,
+  transaction_type, budget) and search again instead of paging deeper.
 - A failed call is never an empty result. If a term returns `search_timeout`,
   retry that same term with the window in `suggested_window_days` (7 days or
   less for a broad term) before moving on. If it still fails, or returns
