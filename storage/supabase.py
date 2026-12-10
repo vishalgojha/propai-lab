@@ -8127,6 +8127,58 @@ class SupabaseStorage(SupabaseStorage):
             return rows[0]
         return None
 
+    def _assistant_candidate_rows(self, assistant_search: dict, *, window: int = 500, include_text: bool = False) -> list[dict]:
+        """Newest candidate listings for an assistant search, in one round trip.
+
+        Replaces the per-table fetch (250 rows each) plus sequential
+        raw_messages evidence batches. Table scope, locality, bhk and evidence
+        validation are applied in SQL, so the Python side keeps only its
+        search, budget, dedup, ordering and pagination rules.
+
+        `window` is how many newest candidates to pull; the caller sizes it
+        from the requested page so paging is not capped at 250 rows per table
+        the way the old fetch was. Source text is pulled only when the caller
+        is going to search it, because it dominates the payload.
+        """
+        tenant_id = assistant_search.get("tenant_id")
+        if not tenant_id:
+            raise ValueError("Assistant inventory search requires explicit tenant scope")
+        tables: list[str] = []
+        for table in list(_TYPED_LISTING_TABLES.values()):
+            txn = assistant_search.get("transaction_type")
+            if txn and f"_{txn}_" not in table:
+                continue
+            if assistant_search.get("bhk") is not None and table.startswith("commercial_"):
+                continue
+            tables.append(table)
+        if not tables:
+            return []
+        scope = assistant_search.get("locality_scope")
+        labels = None
+        locality_ids = None
+        if scope is not None:
+            labels = sorted({str(label).casefold() for label in getattr(scope, "labels", []) if str(label).strip()})
+            ids = [int(value) for value in getattr(scope, "locality_ids", []) or []]
+            locality_ids = ids or None
+            if not labels and locality_ids is None:
+                return []
+        bhk = assistant_search.get("bhk")
+        response = self.client.rpc("assistant_listing_candidates", {
+            "p_tenant": tenant_id,
+            "p_limit": max(1, min(int(window or 500), 5000)),
+            "p_tables": tables,
+            "p_bhk": float(bhk) if bhk is not None else None,
+            "p_locality_labels": labels,
+            "p_locality_ids": locality_ids,
+            "p_include_text": bool(include_text),
+        }).execute()
+        data = getattr(response, "data", None)
+        if isinstance(data, list):
+            data = data[0] if data else None
+        if not isinstance(data, list):
+            return []
+        return data
+
     def get_parsed(self, limit: int = 50, offset: int = 0, intent: str = "", classified_only: bool = False, asset_type: str = "", kind: str = "", search: str = "", network_wide: bool = False, focus_id: int = 0, focus_schema: str = "", assistant_search: dict | None = None) -> list[dict]:
         # Merge all eight typed schemas globally. Per-table pagination causes
         # unstable pages and allows the same source item to appear twice.
@@ -8145,6 +8197,24 @@ class SupabaseStorage(SupabaseStorage):
         typed_tables = list(_TYPED_LISTING_TABLES.values()) + list(_TYPED_REQUIREMENT_TABLES.values())
         focus_table = focus_schema if focus_schema in typed_tables and int(focus_id or 0) > 0 else ""
         tables_to_read = [focus_table] if focus_table else typed_tables
+        rows_from_rpc = False
+        if assistant_search is not None and not focus_table and kind == "listing":
+            # One round trip instead of a per-table fan-out plus evidence
+            # batches. Falls back to the fan-out below on any failure so a
+            # database problem degrades to the old behaviour, never to an
+            # empty result.
+            window = min(5000, (offset + limit) * 3 + 300)
+            try:
+                rpc_rows = self._assistant_candidate_rows(
+                    assistant_search, window=window, include_text=bool(str(search or "").strip())
+                )
+            except Exception:
+                _logger.warning("assistant listing candidates unavailable; using per-table fetch", exc_info=True)
+                rpc_rows = []
+            if rpc_rows:
+                rows = rpc_rows
+                rows_from_rpc = True
+                tables_to_read = []
         for table in tables_to_read:
             if assistant_search:
                 if kind == "listing" and not table.endswith("_listings"):
@@ -8178,8 +8248,9 @@ class SupabaseStorage(SupabaseStorage):
                     raise
                 continue
         normalized_rows = []
-        rows = self._attach_source_sender_identity(rows, tenant_id=effective_tenant_id)
-        if assistant_search is not None:
+        if not rows_from_rpc:
+            rows = self._attach_source_sender_identity(rows, tenant_id=effective_tenant_id)
+        if assistant_search is not None and not rows_from_rpc:
             rows = self._attach_locality_hierarchy(rows)
         for row in rows:
             try:
@@ -8206,6 +8277,10 @@ class SupabaseStorage(SupabaseStorage):
         # supposed to represent. This also removes old malformed rows where
         # the typed record survived but the source text was empty/deleted.
         raw_ids = sorted({int(row.get("raw_message_id") or 0) for row in rows if int(row.get("raw_message_id") or 0) > 0})
+        if raw_ids and rows_from_rpc:
+            # assistant_listing_candidates already joined raw_messages and
+            # dropped rows without a group message that has text.
+            raw_ids = []
         if raw_ids:
             valid_raw_ids: set[int] = set()
             raw_by_id: dict[int, dict] = {}
