@@ -8163,7 +8163,7 @@ class SupabaseStorage(SupabaseStorage):
             if not labels and locality_ids is None:
                 return []
         bhk = assistant_search.get("bhk")
-        data = self.client.rpc("assistant_listing_candidates", {
+        response = self.client.rpc("assistant_listing_candidates", {
             "p_tenant": tenant_id,
             "p_limit": max(1, min(int(window or 500), 5000)),
             "p_tables": tables,
@@ -8171,11 +8171,10 @@ class SupabaseStorage(SupabaseStorage):
             "p_locality_labels": labels,
             "p_locality_ids": locality_ids,
             "p_include_text": bool(include_text),
-        })
-        if isinstance(data, dict):
-            data = data.get("data")
-        if isinstance(data, list) and len(data) == 1 and isinstance(data[0], list):
-            data = data[0]
+        }).execute()
+        data = getattr(response, "data", None)
+        if isinstance(data, list):
+            data = data[0] if data else None
         if not isinstance(data, list):
             return []
         return data
