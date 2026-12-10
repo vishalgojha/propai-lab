@@ -33,3 +33,12 @@ create index concurrently if not exists raw_messages_sender_trgm_idx
 
 create index concurrently if not exists raw_messages_group_name_trgm_idx
   on public.raw_messages using gin (group_name gin_trgm_ops);
+
+-- sender_phone matters for /api/external/v1/messages/search
+-- (routers/external_agent.py, external_raw_message_search), whose OR covers
+-- four columns. With sender_phone left out, the OR cannot become a BitmapOr:
+-- the planner falls back to the tenant index and filters every row, which is
+-- 10.7s for a rare term and 500s through PostgREST's 8s statement timeout.
+-- With all four columns indexed the same query plans as a BitmapOr.
+create index concurrently if not exists raw_messages_sender_phone_trgm_idx
+  on public.raw_messages using gin (sender_phone gin_trgm_ops);
