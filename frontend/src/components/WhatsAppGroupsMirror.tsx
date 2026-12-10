@@ -540,7 +540,11 @@ export default function WhatsAppGroupsMirror() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h1 className="text-sm font-bold uppercase tracking-wider text-white">WhatsApp Groups</h1>
-              <p className="mt-1 text-xs text-zinc-500">All joined groups · {groups.length} groups</p>
+              <p className="mt-1 text-xs text-zinc-500">
+                {query.trim()
+                  ? `${visibleGroups.length} ${visibleGroups.length === 1 ? "group matches" : "groups match"}`
+                  : `All joined groups · ${groups.length} ${groups.length === 1 ? "group" : "groups"}`}
+              </p>
             </div>
             <button onClick={() => void refreshLiveGroups()} className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 text-zinc-300 transition-colors hover:bg-white/5 hover:text-white" title="Refresh live groups"><RefreshCw className={`h-4 w-4 ${refreshingGroups ? "animate-spin" : ""}`} /></button>
           </div>
