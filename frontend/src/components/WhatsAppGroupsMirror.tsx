@@ -168,7 +168,10 @@ function isFromCurrentPhone(message: api.RawMessage) {
 function identityKeys(value: unknown) {
   const text = String(value || "").trim();
   const digits = text.split("@")[0].replace(/\D/g, "");
-  return [text.toLowerCase(), digits].filter(Boolean);
+  // Members store a bare national number while message senders carry the
+  // country (91XXXXXXXXXX@s.whatsapp.net), so also key on the last 10 digits.
+  const national = digits.length > 10 ? digits.slice(-10) : "";
+  return [text.toLowerCase(), digits, national].filter(Boolean);
 }
 
 function explicitSenderName(message: api.RawMessage) {
@@ -191,11 +194,9 @@ function senderLabel(message: api.RawMessage, memberNames: Record<string, string
   for (const key of [message.sender_jid, message.sender_phone, message.sender].flatMap(identityKeys)) {
     if (memberNames[key]) return memberNames[key];
   }
-  // LIDs are WhatsApp-internal IDs, not a useful person identity. Do not
-  // present one as if it were a contact number when WhatsApp did not provide
-  // a display/push name.
-  const identities = [message.sender_jid, message.sender_phone, message.sender].map((value) => String(value || ""));
-  if (identities.some((value) => value.includes("@lid"))) return "Unnamed WhatsApp member";
+  // The number lives on sender_phone (a phone jid) even when sender_jid is a
+  // LID, so show the number we actually have. A LID alone is a WhatsApp-internal
+  // id, not a person, and is never presented as a contact number.
   const labelled = formatSenderWithJid(message.sender_phone, message.sender_jid);
   return labelled || "Unnamed WhatsApp member";
 }
@@ -209,8 +210,10 @@ function senderSearchValue(message: api.RawMessage, memberNames: Record<string, 
   }
   const dial = senderDialNumber(message.sender_phone, message.sender_jid);
   if (dial) return `+${dial}`;
-  const digits = String(message.sender_phone || message.sender_jid || message.sender || "").split("@")[0].replace(/\D/g, "");
-  return digits.length >= 10 ? `+${digits}` : "";
+  // No country known: search on the stored digits as typed, never with an
+  // invented "+" prefix, and never on a LID's digits.
+  const label = formatSenderWithJid(message.sender_phone, message.sender_jid);
+  return label.replace(/^\+/, "");
 }
 
 function messageDateTimeLabel(value?: string) {

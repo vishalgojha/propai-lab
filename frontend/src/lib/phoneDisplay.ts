@@ -27,37 +27,50 @@ export function describeSignupPhone(value: string | null | undefined): string {
 }
 
 /**
- * Sender numbers in group lists are stored as a bare national number and the
- * country lives on the WhatsApp jid (91XXXXXXXXXX@s.whatsapp.net). Show the
- * country the jid actually carries. Never infer a prefix from the number.
+ * Group sender numbers arrive in two shapes: a bare national number with the
+ * country on a separate jid, or the number itself as a WhatsApp jid
+ * (91XXXXXXXXXX@s.whatsapp.net). Use the country only when it is actually
+ * stored, never a prefix guessed from the digits. A LID is a WhatsApp-internal
+ * id: its digits are not a country code, so it is ignored rather than trusted.
  */
-export function formatSenderWithJid(phone: string | null | undefined, jid: string | null | undefined): string {
-  const local = digitsOnly(phone);
-  const jidText = String(jid ?? "");
-  // A LID is a WhatsApp-internal id: its digits are not a country code.
-  if (jidText.includes("@") && !/@(s\.whatsapp\.net|c\.us)$/.test(jidText)) return "";
-  const jidDigits = digitsOnly(jidText.split("@")[0]);
-  if (local.length === 10) {
-    if (jidDigits.length >= 11 && jidDigits.endsWith(local)) {
-      const cc = jidDigits.slice(0, jidDigits.length - 10);
-      return `+${cc} ${groupIndian(local)}`;
+function phoneDigitsAndCountry(phone: string | null | undefined, jid: string | null | undefined) {
+  const rawPhone = String(phone ?? "").trim();
+  const phoneJid = /@(s\.whatsapp\.net|c\.us)$/.test(rawPhone);
+  const local = digitsOnly(phoneJid ? rawPhone.split("@")[0] : rawPhone);
+  let country = "";
+  const jidText = String(jid ?? "").trim();
+  if (/@(s\.whatsapp\.net|c\.us)$/.test(jidText)) {
+    const jidDigits = digitsOnly(jidText.split("@")[0]);
+    if (local.length === 10 && jidDigits.length >= 11 && jidDigits.endsWith(local)) {
+      country = jidDigits.slice(0, jidDigits.length - 10);
     }
-    return `${local} (country not stored)`;
   }
-  if (local.length >= 11) return formatPhoneWithCountry(local) || `+${local}`;
-  return String(phone ?? "").trim();
+  return { local, country, wasJid: phoneJid };
+}
+
+/** Display label for a group sender. Empty when no number is known at all. */
+export function formatSenderWithJid(phone: string | null | undefined, jid: string | null | undefined): string {
+  const { local, country, wasJid } = phoneDigitsAndCountry(phone, jid);
+  if (local.length === 10) {
+    if (country) return `+${country} ${groupIndian(local)}`;
+    // No country stored anywhere: show the digits as they are, with no "+".
+    return groupIndian(local);
+  }
+  if (local.length >= 11 && local.length <= 15) {
+    const formatted = formatPhoneWithCountry(local);
+    if (formatted !== local) return formatted; // 91 + 10 digits
+    // A phone jid always carries a country, so "+" is accurate there. A bare
+    // stored number keeps its digits and gets no invented prefix.
+    return wasJid ? `+${local}` : local;
+  }
+  return "";
 }
 
 /** Full international digits for a direct-message link, country taken from the jid. */
 export function senderDialNumber(phone: string | null | undefined, jid: string | null | undefined): string {
-  const local = digitsOnly(phone);
-  const jidText = String(jid ?? "");
-  if (jidText.includes("@") && !/@(s\.whatsapp\.net|c\.us)$/.test(jidText)) return "";
-  const jidDigits = digitsOnly(jidText.split("@")[0]);
-  if (local.length === 10 && jidDigits.length >= 11 && jidDigits.endsWith(local)) {
-    return jidDigits.slice(0, jidDigits.length - 10) + local;
-  }
-  if (local.length >= 11) return local;
+  const { local, country } = phoneDigitsAndCountry(phone, jid);
+  if (local.length === 10) return country ? country + local : "";
+  if (local.length >= 11 && local.length <= 15) return local;
   return "";
 }
 
