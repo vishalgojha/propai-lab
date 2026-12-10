@@ -40,20 +40,26 @@ def _latest_view_definition(view: str) -> str:
 
 def test_every_card_type_requires_shared_market_and_allowlisted_group_source():
     view_sql = _latest_view_definition("listings_unified_public").lower()
+    flat = " ".join(view_sql.split())
     for card_type in CARD_TYPES:
-        guard = re.search(
-            rf"exists \(select 1 from public\.{card_type}_listings .*?\)",
-            view_sql,
-            re.DOTALL,
+        branch = re.search(
+            rf"select '{card_type}'(?:::text as card_type)?, r\.id(?: as listing_id)?, r\.raw_message_id "
+            rf"from public\.{card_type}_listings r "
+            rf"where r\.visibility = 'shared_market' and r\.raw_message_id is not null",
+            flat,
         )
-        assert guard, f"{card_type} has no per-table guard in listings_unified_public"
-        clause = guard.group(0)
-        assert "visibility='shared_market'" in clause.replace(" ", ""), (
-            f"{card_type} guard does not require visibility='shared_market'"
-        )
-        assert "raw_message_has_public_group_source" in clause, (
-            f"{card_type} guard does not require an allowlisted public group source"
-        )
+        assert branch, f"{card_type} has no shared_market + sourced branch in listings_unified_public"
+    for predicate in (
+        "raw.is_group = true",
+        "group_source.is_active = true",
+        "group_source.opted_out = false",
+        "group_source.public_market_source = true",
+        "publication.enabled = true",
+        "join public.public_market_publication_allowlist publication",
+        "not exists (select 1 from public.public_market_publication_denylist",
+        "join eligible_raw e on e.raw_message_id = cand.raw_message_id",
+    ):
+        assert predicate in flat, f"publication gate lost: {predicate}"
 
 
 def test_group_source_function_requires_active_opted_in_allowlisted_publication():
@@ -91,7 +97,7 @@ def test_internal_view_chain_not_readable_by_anon():
 
 def test_public_projection_exposes_no_contact_fields():
     view_sql = _latest_view_definition("listings_unified_public").lower()
-    view_start = re.search(r"create\s+or\s+replace\s+view", view_sql)
+    view_start = re.search(r"select l\.card_type", view_sql)
     select_list = view_sql[view_start.start():].split("from public.listings_unified_public_legacy", 1)[0]
     for forbidden in ("phone", "whatsapp", "raw_payload", "raw_message_id", "sender"):
         assert forbidden not in select_list, (
