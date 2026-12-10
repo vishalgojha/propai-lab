@@ -783,12 +783,9 @@ async def external_raw_message_search(
     }
     try:
         rows = await asyncio.to_thread(
-            lambda: storage.client.rpc("external_raw_message_search", params).execute().data
+            lambda: storage.client.rpc("external_raw_message_search", params)
         ) or []
     except Exception as exc:
-        status = getattr(getattr(exc, "response", None), "status_code", None)
-        if status is not None and 400 <= status < 500:
-            raise
         logger.warning("raw message search failed for tenant %s: %s", key.get("tenant_id"), type(exc).__name__)
         raise HTTPException(
             503,
