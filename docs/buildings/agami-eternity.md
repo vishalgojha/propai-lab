@@ -5,7 +5,7 @@ name: Agami Eternity
 area_side: Kalanagar, Bandra East
 use: residential
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-10
 ---
 # Agami Eternity
 
@@ -23,5 +23,5 @@ last_refreshed: 2026-11-28
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.agamirealty.com/projects/completed/agami-eternity (page opened; re-opened 28 Nov 2026 for amenities)
+- https://www.agamirealty.com/projects/completed/agami-eternity (page opened; re-opened 28 Nov 2026 for amenities; re-opened 10 Dec 2026, amenity prose unchanged)
 - https://www.jllhomes.co.in/apartments-new/mumbai/agami-eternity (search excerpt only)

@@ -5,7 +5,7 @@ name: Rustomjee Crescent
 area_side: Pali Hill, Bandra West (Khar West address)
 use: residential
 confidence: identity and amenities from the developer's own opened page; not checked on site
-last_refreshed: 2026-11-29
+last_refreshed: 2026-12-10
 ---
 # Rustomjee Crescent
 
@@ -25,4 +25,4 @@ last_refreshed: 2026-11-29
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.rustomjee.com/projects/residential/rustomjee-crescent/ (page opened 29 Nov 2026; amenities, RERA, address)
+- https://www.rustomjee.com/projects/residential/rustomjee-crescent/ (page opened 29 Nov 2026; amenities, RERA, address; re-opened 10 Dec 2026, amenity list unchanged)
