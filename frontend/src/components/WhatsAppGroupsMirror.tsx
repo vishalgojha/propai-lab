@@ -398,6 +398,11 @@ export default function WhatsAppGroupsMirror() {
       for (const member of members) {
         const name = String(member.name || "").trim();
         if (!name || name === "Unknown") continue;
+        // The API falls back to the member's own number when WhatsApp never
+        // gave a name. That is not a name: let the sender label show the
+        // number with its country instead of a bare run of digits.
+        const nameDigits = name.replace(/\D/g, "");
+        if (nameDigits && nameDigits === String(member.phone || "").replace(/\D/g, "")) continue;
         for (const key of [member.jid, member.phone].flatMap(identityKeys)) names[key] = name;
       }
       setMemberNames(names);
