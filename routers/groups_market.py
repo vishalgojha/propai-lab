@@ -2,6 +2,7 @@
 import asyncio
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -286,6 +287,28 @@ async def list_groups(user: dict = Depends(require_user)):
     return sorted(groups, key=lambda g: g["name"].lower())
 
 
+def _member_phone_international(phone: str, jid: str) -> str:
+    """Full international digits for a group member, or "" when unknown.
+
+    member_phone is stored as a bare national number (usually 10 digits) and the
+    country is not stored with it. The jid does carry it (91XXXXXXXXXX@s.whatsapp.net),
+    so the country is read from there and never inferred from the number itself.
+    """
+    local = re.sub(r"\D", "", str(phone or ""))
+    jid_text = str(jid or "")
+    # A LID is a WhatsApp-internal id, not a phone identity, and its digits are
+    # not a country code. Only a phone jid can supply the country.
+    if "@" in jid_text and not (jid_text.endswith("@s.whatsapp.net") or jid_text.endswith("@c.us")):
+        return ""
+    jid_digits = re.sub(r"\D", "", jid_text.split("@")[0])
+    if len(local) == 10:
+        if len(jid_digits) >= 11 and jid_digits.endswith(local):
+            return jid_digits[: len(jid_digits) - 10] + local
+        return ""
+    if len(local) >= 11:
+        return local
+    return ""
+
 @router.get("/api/groups/{jid}/members")
 async def list_group_members(jid: str, user: dict = Depends(require_user)):
     tenant_id = await asyncio.to_thread(
@@ -295,16 +318,36 @@ async def list_group_members(jid: str, user: dict = Depends(require_user)):
         return []
 
     def _fetch():
-        rows = (
-            storage.client.table("group_members")
-            .select("display_name,member_phone,member_jid,is_admin,last_seen_at")
-            .eq("tenant_id", tenant_id)
-            .eq("group_id", jid)
-            .order("display_name", desc=False)
-            .limit(int(os.getenv("PROPAI_MAX_PAGE_SIZE", "100")))
-            .execute()
-            .data
-        )
+        # Group member lists were previously capped at one page (100 rows) with
+        # no signal that more existed, so large groups silently looked short.
+        # Page through the whole membership instead. The ceiling only exists to
+        # bound a pathological row count, and it is reported back when hit.
+        page_size = 1000
+        max_rows = int(os.getenv("PROPAI_MAX_GROUP_MEMBERS", "20000"))
+        rows: list[dict] = []
+        start = 0
+        truncated = False
+        while True:
+            batch = (
+                storage.client.table("group_members")
+                .select("display_name,member_phone,member_jid,is_admin,last_seen_at")
+                .eq("tenant_id", tenant_id)
+                .eq("group_id", jid)
+                .order("display_name", desc=False)
+                .order("member_jid", desc=False)
+                .limit(page_size)
+                .offset(start)
+                .execute()
+                .data
+                or []
+            )
+            rows.extend(batch)
+            if len(batch) < page_size:
+                break
+            start += page_size
+            if len(rows) >= max_rows:
+                truncated = True
+                break
         seen = set()
         members = []
         for r in rows:
@@ -314,6 +357,7 @@ async def list_group_members(jid: str, user: dict = Depends(require_user)):
             seen.add(key)
             name = (r.get("display_name") or "").strip()
             phone = (r.get("member_phone") or "").strip()
+            jid_value = str(r.get("member_jid") or "")
             if not name and phone:
                 name = phone
             elif not name:
@@ -321,11 +365,14 @@ async def list_group_members(jid: str, user: dict = Depends(require_user)):
             members.append({
                 "name": name,
                 "phone": phone,
-                "jid": str(r.get("member_jid") or ""),
+                # Country lives on the jid, not on member_phone. Derived here so
+                # the UI never has to guess a prefix from the number itself.
+                "phone_international": _member_phone_international(phone, jid_value),
+                "jid": jid_value,
                 "is_admin": bool(r.get("is_admin")),
                 "last_seen": r.get("last_seen_at"),
             })
-        return members
+        return {"members": members, "total": len(members), "truncated": truncated}
 
     return await asyncio.to_thread(_fetch)
 

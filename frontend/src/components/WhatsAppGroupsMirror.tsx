@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { formatSenderWithJid, senderDialNumber } from "@/lib/phoneDisplay";
 import { ChevronLeft, FileUp, Image as ImageIcon, MessageSquare, Music2, RefreshCw, Send, Sticker, Video, FileText, MapPin, Contact } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as api from "@/lib/api";
@@ -195,8 +196,8 @@ function senderLabel(message: api.RawMessage, memberNames: Record<string, string
   // a display/push name.
   const identities = [message.sender_jid, message.sender_phone, message.sender].map((value) => String(value || ""));
   if (identities.some((value) => value.includes("@lid"))) return "Unnamed WhatsApp member";
-  const digits = String(message.sender_phone || "").split("@")[0].replace(/\D/g, "");
-  return digits ? `+${digits}` : "Unnamed WhatsApp member";
+  const labelled = formatSenderWithJid(message.sender_phone, message.sender_jid);
+  return labelled || "Unnamed WhatsApp member";
 }
 
 function senderSearchValue(message: api.RawMessage, memberNames: Record<string, string>, messageNames: Record<string, string>) {
@@ -206,8 +207,10 @@ function senderSearchValue(message: api.RawMessage, memberNames: Record<string, 
     if (memberNames[key]) return memberNames[key];
     if (messageNames[key]) return messageNames[key];
   }
+  const dial = senderDialNumber(message.sender_phone, message.sender_jid);
+  if (dial) return `+${dial}`;
   const digits = String(message.sender_phone || message.sender_jid || message.sender || "").split("@")[0].replace(/\D/g, "");
-  return digits.length >= 10 ? `+${digits.slice(-10)}` : "";
+  return digits.length >= 10 ? `+${digits}` : "";
 }
 
 function messageDateTimeLabel(value?: string) {
@@ -239,12 +242,7 @@ function dateTimeLabel(value?: string) {
 }
 
 function messagePhone(message: api.RawMessage) {
-  for (const value of [message.sender_phone, message.sender_jid]) {
-    const raw = String(value || "").split("@")[0].replace(/\D/g, "");
-    const local = raw.startsWith("91") && raw.length >= 12 ? raw.slice(-10) : raw;
-    if (/^[6-9]\d{9}$/.test(local)) return `91${local}`;
-  }
-  return "";
+  return senderDialNumber(message.sender_phone, message.sender_jid);
 }
 
 function whatsappRecallLink(message: api.RawMessage, text: string) {
@@ -391,7 +389,8 @@ export default function WhatsAppGroupsMirror() {
       return;
     }
     try {
-      const members = await api.getGroupMembers(selectedJid) as GroupMember[];
+      const response = await api.getGroupMembers(selectedJid) as { members?: GroupMember[] };
+      const members = response?.members ?? [];
       const names: Record<string, string> = {};
       for (const member of members) {
         const name = String(member.name || "").trim();

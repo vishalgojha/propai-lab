@@ -970,8 +970,19 @@ export function getGroupsHealth() {
   return fetchJSON<{ groups: any[]; summary: any }>("/groups/health");
 }
 
+export type GroupMemberRow = {
+  name: string;
+  phone: string;
+  phone_international: string;
+  jid: string;
+  is_admin: boolean;
+  last_seen: string | null;
+};
+
 export function getGroupMembers(jid: string) {
-  return fetchJSON<any[]>(`/groups/${encodeURIComponent(jid)}/members`);
+  return fetchJSON<{ members: GroupMemberRow[]; total: number; truncated: boolean }>(
+    `/groups/${encodeURIComponent(jid)}/members`,
+  );
 }
 
 export function getWhatsAppConversations(types = "group,broadcast", query = "", relevantOnly = false) {

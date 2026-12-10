@@ -27,15 +27,38 @@ export function describeSignupPhone(value: string | null | undefined): string {
 }
 
 /**
- * Suggested broker senders are stored as the number WhatsApp group sampling
- * kept: often a bare 10-digit national number whose country is not stored.
- * A bare 10-digit value is shown as stored with the country marked
- * unspecified. No country code is guessed. Display only.
+ * Sender numbers in group lists are stored as a bare national number and the
+ * country lives on the WhatsApp jid (91XXXXXXXXXX@s.whatsapp.net). Show the
+ * country the jid actually carries. Never infer a prefix from the number.
  */
-export function formatSuggestedSender(stored: string): string {
-  const digits = digitsOnly(stored);
-  if (digits.length === 10) return `${digits} (country not stored)`;
-  return formatPhoneWithCountry(stored) || `+${digits}`;
+export function formatSenderWithJid(phone: string | null | undefined, jid: string | null | undefined): string {
+  const local = digitsOnly(phone);
+  const jidText = String(jid ?? "");
+  // A LID is a WhatsApp-internal id: its digits are not a country code.
+  if (jidText.includes("@") && !/@(s\.whatsapp\.net|c\.us)$/.test(jidText)) return "";
+  const jidDigits = digitsOnly(jidText.split("@")[0]);
+  if (local.length === 10) {
+    if (jidDigits.length >= 11 && jidDigits.endsWith(local)) {
+      const cc = jidDigits.slice(0, jidDigits.length - 10);
+      return `+${cc} ${groupIndian(local)}`;
+    }
+    return `${local} (country not stored)`;
+  }
+  if (local.length >= 11) return formatPhoneWithCountry(local) || `+${local}`;
+  return String(phone ?? "").trim();
+}
+
+/** Full international digits for a direct-message link, country taken from the jid. */
+export function senderDialNumber(phone: string | null | undefined, jid: string | null | undefined): string {
+  const local = digitsOnly(phone);
+  const jidText = String(jid ?? "");
+  if (jidText.includes("@") && !/@(s\.whatsapp\.net|c\.us)$/.test(jidText)) return "";
+  const jidDigits = digitsOnly(jidText.split("@")[0]);
+  if (local.length === 10 && jidDigits.length >= 11 && jidDigits.endsWith(local)) {
+    return jidDigits.slice(0, jidDigits.length - 10) + local;
+  }
+  if (local.length >= 11) return local;
+  return "";
 }
 
 /** Exact same stored sender digits only. No cross-country or last-10 equivalence. */
