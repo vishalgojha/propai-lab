@@ -65,8 +65,12 @@ def market_failure(exc):
             "search_timeout",
             "The shared-market search ran past its time limit and returned nothing",
             retryable=True,
-            next_step="Retry with fewer terms or a shorter days window (7 days or less). A timeout is not an empty market.",
-            extra={"suggested_days": 7},
+            # Measured on the live pool: the cost is driven by the number of
+            # criteria, not by the date window. Four criteria timed out at 30
+            # and at 7 days; the same four finished at 1 day. Lead with the
+            # criteria, which is what actually moves the cost.
+            next_step="Retry with fewer criteria (each building, locality, property type, transaction and bedroom count counts as one), and use a 1 to 2 day window. A timeout is not an empty market.",
+            extra={"suggested_days": 1},
         )
     if cause in {"upstream_unavailable", "upstream_error"}:
         return ApiError(

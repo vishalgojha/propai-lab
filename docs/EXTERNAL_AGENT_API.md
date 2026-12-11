@@ -512,6 +512,11 @@ people, contacts or group archives. No general query, sender or phone lookup.
 `days` defaults to 30 and is capped at 90; `limit` defaults to 10 and is capped
 at 20. Continue only with `next_cursor`, retaining the same property criteria.
 
+A `503` with `search_timeout` is not an empty market. The cost is driven by how
+many criteria a request carries (each building, locality, property type,
+transaction and bedroom count is one), so retry once with fewer criteria and a
+1 to 2 day window rather than repeating the same request.
+
 Requests are limited per workspace: 600 searches and option reads per hour,
 with a 60-per-minute burst allowance so one brief with several keywords and
 paging runs without being throttled. Contact reveals stay at 10 per hour. A
