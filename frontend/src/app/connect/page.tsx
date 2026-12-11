@@ -196,9 +196,9 @@ export default function ConnectAgentPage() {
             {returnUrl ? (
               <>
                 <a href={returnUrl} className="mt-4 flex min-h-12 items-center justify-center rounded-lg bg-emerald-400 px-4 py-3 font-bold text-black">
-                  Return to Instinct in WhatsApp
+                  Return to Instinct
                 </a>
-                <p className="mt-3 text-xs">If WhatsApp did not open automatically, tap the button. No message is sent.</p>
+                <p className="mt-3 text-xs">If your chat did not open automatically, tap the button. No message is sent.</p>
               </>
             ) : (
               <p className="mt-3">Return to your assistant&apos;s chat. You can close this page.</p>

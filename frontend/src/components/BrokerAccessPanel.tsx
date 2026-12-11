@@ -170,9 +170,9 @@ export default function BrokerAccessPanel({ onClose, nextPath = "/inbox", initia
 
         {mode === "signup" && !accountCreated && <div className="mt-5 rounded-lg border border-white/10 p-4 text-center">
           <p className="text-sm font-semibold">Use Instinct instead?</p>
-          <p className="mt-1 text-xs text-[var(--text-secondary)]">Opens WhatsApp with a ready message. Press send and Instinct helps you create the account and connect it. You still link WhatsApp and choose groups yourself.</p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">Opens WhatsApp with a ready message. Press send and Instinct helps you create the account and connect it. WhatsApp works as usual outside India. Meta is restricting Instinct’s WhatsApp in India from 14 December. If it doesn’t open, tap Copy the message, connect Signal in your Instinct workspace, and send it there. You still link WhatsApp and choose groups yourself.</p>
           <a href={INSTINCT_SIGNUP_WHATSAPP_URL} target="_blank" rel="noreferrer" data-testid="signup-open-instinct" className="broker-button broker-button-large mt-3 w-full justify-center">Open in Instinct <ArrowRight className="h-4 w-4" /></a>
-          <button type="button" className="broker-access-magic mt-3" onClick={copySignupPrompt}>{promptCopied ? "Copied" : "Copy the message instead"}</button>
+          <button type="button" className="broker-access-magic mt-3" onClick={copySignupPrompt}>{promptCopied ? "Copied" : "Copy the message"}</button>
         </div>}
 
         {mode === "signin" && <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
