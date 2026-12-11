@@ -31,6 +31,7 @@ function requireTenantId(context?: ToolContext) {
 
 export function registerInboxTools(server: McpServer, context: ToolContext) {
   server.registerTool("conversation_search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Search stored WhatsApp conversations by JID or browse recent threads",
     inputSchema: {
       query: z.string().optional().describe("JID or keyword to search for"),
@@ -48,6 +49,7 @@ export function registerInboxTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("conversation_timeline", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get the full timeline of a WhatsApp conversation — all stored messages in order",
     inputSchema: {
       remote_jid: z.string().describe("WhatsApp JID (e.g. '919876543210@s.whatsapp.net')"),
@@ -63,6 +65,7 @@ export function registerInboxTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("conversation_summarize", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Summarize a WhatsApp conversation — extract key points, participants, and activity",
     inputSchema: {
       remote_jid: z.string().describe("WhatsApp JID"),
@@ -90,6 +93,7 @@ export function registerInboxTools(server: McpServer, context: ToolContext) {
   };
 
   server.registerTool("draft_conversation_reply", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Draft a reply message for a WhatsApp conversation. This tool never sends messages.",
     inputSchema: {
       remote_jid: z.string().describe("WhatsApp JID to reply to"),
@@ -98,6 +102,7 @@ export function registerInboxTools(server: McpServer, context: ToolContext) {
   }, async (input) => draftReply(input, "draft_conversation_reply"));
 
   server.registerTool("conversation_reply", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Deprecated 30-day alias for draft_conversation_reply. This tool never sends messages.",
     inputSchema: {
       remote_jid: z.string().describe("WhatsApp JID to reply to"),

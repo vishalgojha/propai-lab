@@ -14,6 +14,7 @@ import {
   setMcpUnauthorizedHeaders,
 } from "./oauth.js";
 import { isClientAccount, signupClient } from "./clientAccess.js";
+import { registerOpenAiChallengeRoute } from "./openaiChallenge.js";
 import { closeSessionRecord, createSessionRecord, touchSessionRecord } from "./sessionStore.js";
 import { resolveBrokerIdForUser, resolveTenantIdForUser, verifyPropAIToken } from "./supabase.js";
 import type { AuthenticatedUser } from "./types.js";
@@ -138,6 +139,10 @@ app.get("/.well-known/mcp-server.json", (_req, res) => {
     },
   });
 });
+
+// OpenAI app-directory domain verification: serves the challenge token from
+// OPENAI_APPS_CHALLENGE_TOKEN, 404 when it is not configured.
+registerOpenAiChallengeRoute(app);
 
 app.get("/.well-known/oauth-authorization-server", oauthAuthorizationServerMetadata);
 app.get("/.well-known/oauth-protected-resource", oauthProtectedResourceMetadata);

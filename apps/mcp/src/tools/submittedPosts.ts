@@ -21,6 +21,7 @@ function scope(context: ToolContext) {
 
 export function registerSubmittedPostTools(server: McpServer, context: ToolContext) {
   server.registerTool("raw_post_submit", {
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     description:
       "Save ONE raw property post the broker pasted, in their own PropAI workspace. Not WhatsApp capture: no group selection or consent applies, and nothing is extracted, matched or sent. Private by default. Only set share to brokers if the broker said they want other PropAI brokers to find this post. Ask the broker before saving; confirmed must be true only after they agreed.",
     inputSchema: {
@@ -45,6 +46,7 @@ export function registerSubmittedPostTools(server: McpServer, context: ToolConte
   });
 
   server.registerTool("raw_post_list", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "List this workspace's own submitted posts (not captured group messages), newest first, with whether each is private or shared with other PropAI brokers. Optional text filter.",
     inputSchema: { q: z.string().max(100).optional(), limit: z.number().int().min(1).max(50).optional().default(20) },
   }, async (input) => {
@@ -56,6 +58,7 @@ export function registerSubmittedPostTools(server: McpServer, context: ToolConte
   });
 
   server.registerTool("raw_post_share", {
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     description: "Share one of this workspace's submitted posts with other PropAI brokers, or stop sharing it. Changes who can find the post, so confirmed must be true only after the broker explicitly agreed.",
     inputSchema: { post_id: z.number().int().positive(), shared: z.boolean(), confirmed: z.boolean() },
   }, async (input) => {

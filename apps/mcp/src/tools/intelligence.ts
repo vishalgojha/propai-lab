@@ -31,6 +31,7 @@ export function extractIntelLocality(question: string) {
 
 export function registerIntelligenceTools(server: McpServer, context: ToolContext) {
   server.registerTool("intel_ask", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Ask a question about the real estate market — combines market data, building intel, and analysis",
     inputSchema: {
       question: z.string().describe("Your question. Examples: 'What's happening in Bandra West?', 'How is the market in Powai?'"),
@@ -57,6 +58,7 @@ export function registerIntelligenceTools(server: McpServer, context: ToolContex
   });
 
   server.registerTool("intel_explain", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Explain a market trend or topic with supporting data",
     inputSchema: {
       topic: z.string().describe("What to explain (e.g. 'supply and demand in Powai', 'price trends in Bandra')"),
@@ -73,6 +75,7 @@ export function registerIntelligenceTools(server: McpServer, context: ToolContex
   });
 
   server.registerTool("intel_compare", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Compare two localities or buildings side by side",
     inputSchema: {
       entity_a: z.string().describe("First entity (locality or building)"),

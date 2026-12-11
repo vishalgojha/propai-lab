@@ -30,6 +30,7 @@ function requireTenantId(context?: ToolContext) {
 
 export function registerRequirementTools(server: McpServer, context: ToolContext) {
   server.registerTool("saved_requirements", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "List the client requirements you have intentionally saved through this assistant (create_requirement). Returns client name, budget, location, BHK, notes and when each was saved - newest first. Client phone numbers are never returned. Use this to recall what you have saved.",
     inputSchema: {
       limit: z.number().optional().default(20).describe("How many saved requirements to return (max 100)"),
@@ -49,6 +50,7 @@ export function registerRequirementTools(server: McpServer, context: ToolContext
   });
 
   server.registerTool("requirement_search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Search the typed market requirements directly by locality, asset type, transaction type, budget, and BHK. Use this for buyer or tenant demand; it is distinct from listing search.",
     inputSchema: {
       query: z.string().optional().describe("Optional keyword search across requirement locality, building, and broker fields"),
@@ -87,6 +89,7 @@ export function registerRequirementTools(server: McpServer, context: ToolContext
   });
 
   server.registerTool("requirement_match", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Match a typed market requirement or explicit requirement filters against listing inventory. This performs requirement-to-listing matching, not generic market search.",
     inputSchema: {
       requirement_id: z.string().optional().describe("Requirement id returned by requirement_search, e.g. residential_rent:123"),
@@ -130,6 +133,7 @@ export function registerRequirementTools(server: McpServer, context: ToolContext
   });
 
   server.registerTool("requirement_timeline", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Track the timeline of a requirement — when it was posted, last active, status changes",
     inputSchema: {
       requirement_id: z.string().describe("The requirement ID to look up"),

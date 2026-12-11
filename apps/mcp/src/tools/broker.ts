@@ -30,6 +30,7 @@ function requireTenantId(context?: ToolContext) {
 
 export function registerBrokerTools(server: McpServer, context: ToolContext) {
   server.registerTool("broker_search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Search for brokers by location, city, or specialization",
     inputSchema: {
       location: z.string().optional().describe("Locality the broker operates in (e.g. 'Bandra West', 'Powai')"),
@@ -57,6 +58,7 @@ export function registerBrokerTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("broker_profile", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get detailed profile for a broker — contact info, locations, role",
     inputSchema: {
       name: z.string().optional().describe("Broker name to look up"),
@@ -77,6 +79,7 @@ export function registerBrokerTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("broker_activity", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get your recent activity — leads saved, follow-ups scheduled, messages exchanged",
     inputSchema: {
       days: z.number().optional().default(7).describe("Number of days to look back (default 7)"),
@@ -92,6 +95,7 @@ export function registerBrokerTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("broker_inventory", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get your current tenant-scoped inventory with stable listing IDs, facts, freshness, and contact details",
     inputSchema: {
       limit: z.number().optional().default(20),

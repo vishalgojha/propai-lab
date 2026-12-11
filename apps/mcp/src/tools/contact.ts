@@ -24,6 +24,7 @@ function requireTenantId(context?: ToolContext) {
 
 export function registerContactTools(server: McpServer, context: ToolContext) {
   server.registerTool("contact_search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Search for broker contacts by location, city, or specialization",
     inputSchema: {
       location: z.string().optional().describe("Locality filter"),
@@ -43,6 +44,7 @@ export function registerContactTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("contact_call", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get the phone number for a broker contact",
     inputSchema: {
       listing_id: z.string().optional().describe("Listing id returned by listing_get"),
@@ -75,6 +77,7 @@ export function registerContactTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("contact_whatsapp", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get the WhatsApp link for a phone number",
     inputSchema: {
       phone: z.string().describe("Phone number"),

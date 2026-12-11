@@ -10,6 +10,7 @@ function serviceToken() {
 
 export function registerPoolTools(server: McpServer, context: ToolContext) {
   server.registerTool("pool_search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description:
       "Search the SHARED POOL: property group messages that other PropAI brokers chose to share with all brokers. Every broker can use it, including brokers who share no groups. Use it for market-wide questions; the other message tools only read this broker's own feed. The pool is forward-only: it starts 28 Nov 2026 and holds only messages posted after each group was shared, never older history, so do not call it a full market history. Results are consented group messages, plus listings that brokers chose to share from their own inventory (source broker_shared_listing, with the contact that broker chose to show). Never private chats or private cards. Contacts are masked unless the source opted in. Results are original unverified posts, not confirmed inventory. Give a building or locality, or at least two of property_type, transaction, bedrooms.",
     inputSchema: {

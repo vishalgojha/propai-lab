@@ -10,6 +10,7 @@ function serviceToken() {
 
 export function registerInventoryTools(server: McpServer, context: ToolContext) {
   server.registerTool("save_inventory", {
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     description:
       "Save ONE property from the broker's own inventory into their PropAI workspace (the Inventory page at app.propai.live/crm, stage New). Private to this broker, create only: it never edits or deletes. Pass raw_text exactly as the broker wrote or forwarded it, in their own words, and add whichever fields you can read from it. Never refuse or ask the broker for a form because building or location is missing; save what they sent. Saving the same text or the same building, location, BHK and quote again returns the existing card instead of a duplicate. Photos: pass them as base64 in `photos` (JPEG, PNG or WebP, up to 5 per call, 10 MB each); they attach to the same card. If photos arrive after the text, call again with inventory_id from the earlier save (no raw_text needed). One property per call: if the message lists several, call once per property with that property's own words. Ask the broker before saving unless they clearly told you to save it.",
     inputSchema: {
@@ -79,6 +80,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
   const reply = (text: string, data?: Record<string, unknown>) => ({ content: [{ type: "text" as const, text }], ...(data ? { structuredContent: data } : {}) });
 
   server.registerTool("list_my_inventory", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "List the broker's OWN saved property cards (the Inventory page): their original text, stage, follow-up date and whether each is private or shared. Use it to find a card before editing it. Read only.",
     inputSchema: {
       q: z.string().max(120).optional().describe("Words to look for in the card text, building or location"),
@@ -94,6 +96,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
   });
 
   server.registerTool("update_inventory", {
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     description: "Edit one of the broker's OWN cards: change its text or details, stage, next follow-up date, or make it private/shared. Update only: never deletes. Find the card id with list_my_inventory. Sharing puts the card in the shared PropAI broker pool with the broker's chosen contact, so set visibility shared and visibility_confirmed true ONLY after the broker clearly said yes to sharing. Making it private again needs no extra yes and removes it from the pool. Ask the broker before changing anything they did not ask to change.",
     inputSchema: {
       inventory_id: z.number().int().positive(),
@@ -118,6 +121,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
   });
 
   server.registerTool("update_requirement", {
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     description: "Edit one of the broker's OWN saved requirements: text, budget, BHK, area or location. Update only. Find the id with saved_requirements.",
     inputSchema: {
       requirement_id: z.number().int().positive(),
@@ -135,6 +139,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
   });
 
   server.registerTool("update_follow_up", {
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     description: "Mark one of the broker's own follow-ups done, or move its date. Update only. Nothing is sent to anyone.",
     inputSchema: {
       followup_id: z.number().int().positive(),
@@ -150,6 +155,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
   });
 
   server.registerTool("card_matches", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Show matches between the broker's OWN saved cards and requirements in their own workspace (requirements from their groups and ones they saved). strict = same BHK, rent or sale, price inside the budget, and the area or building named on the card; possible = same but the card does not name the area. The reason is on each match. Only the broker sees this: nothing is sent to anyone. Call it when the broker asks about matches, after saving a card or requirement, and at the start of a session.",
     inputSchema: {
       status: z.enum(["new", "seen", "dismissed"]).optional(),
@@ -163,6 +169,7 @@ export function registerInventoryTools(server: McpServer, context: ToolContext) 
   });
 
   server.registerTool("card_match_update", {
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     description: "Mark a card match seen or dismissed after the broker has been told about it. Update only.",
     inputSchema: { match_id: z.number().int().positive(), status: z.enum(["seen", "dismissed", "new"]) },
   }, async (input) => {

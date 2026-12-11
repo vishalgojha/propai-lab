@@ -118,6 +118,7 @@ export function createPublicMcpServer(): McpServer {
   server.registerTool(
     "search",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Search PropAI's public Mumbai property listings (shared-market inventory published by Mumbai brokers). Returns results with routable IDs for fetch(). No account needed; public data only.",
       inputSchema: {
@@ -175,6 +176,7 @@ export function createPublicMcpServer(): McpServer {
   server.registerTool(
     "fetch",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Fetch full public detail for a result ID returned by search(). ID format: listing:<card_type>:<id>.",
       inputSchema: {

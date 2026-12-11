@@ -28,6 +28,7 @@ const fmtPpsfRange = (b: any) => b ? `₹${b.min_price_per_sqft || "N/A"}–${b.
 
 export function registerBuildingTools(server: McpServer, context: ToolContext) {
   server.registerTool("building_search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Search for buildings by name and locality",
     inputSchema: {
       query: z.string().describe("Building name (e.g. 'Kalpataru Magnus', 'Lodha Bellissimo')"),
@@ -50,6 +51,7 @@ export function registerBuildingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("building_profile", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get comprehensive profile for a building — location, price benchmarks, supply-demand",
     inputSchema: {
       building_name: z.string().describe("Building name"),
@@ -73,6 +75,7 @@ export function registerBuildingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("get_building", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get comprehensive profile for a building — ChatGPT-compatible alias for building_profile",
     inputSchema: {
       building_name: z.string().describe("Building name"),
@@ -96,6 +99,7 @@ export function registerBuildingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("building_inventory", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get inventory overview — configuration/unit mix for a building",
     inputSchema: {
       building_name: z.string().describe("Building name"),
@@ -115,6 +119,7 @@ export function registerBuildingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("building_requirements", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get requirement demand for a building — supply-demand balance by locality",
     inputSchema: {
       building_name: z.string().describe("Building name"),
@@ -134,6 +139,7 @@ export function registerBuildingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("building_marketPulse", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Full market pulse for a building — price benchmarks, supply-demand, configuration mix",
     inputSchema: {
       building_name: z.string().describe("Building name"),

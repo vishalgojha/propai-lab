@@ -25,6 +25,7 @@ function requireTenantId(context?: ToolContext) {
 
 export function registerGeographyTools(server: McpServer, context: ToolContext) {
   server.registerTool("location_search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Search for real estate activity in a location — listing volume, price bands, top areas",
     inputSchema: {
       location: z.string().describe("Locality or area (e.g. 'Bandra West', 'Powai', 'Worli')"),
@@ -49,6 +50,7 @@ export function registerGeographyTools(server: McpServer, context: ToolContext) 
   });
 
   server.registerTool("location_nearby", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Find market activity near a location",
     inputSchema: {
       location: z.string().describe("Central location or landmark"),

@@ -26,6 +26,7 @@ export function createClientMcpServer(user?: AuthenticatedUser): McpServer {
   server.registerTool(
     "save_client_contact",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Save the client's own name and WhatsApp/mobile number so the PropAI team can follow up on their property search. Ask the client for their name and number first and call this once with what they gave you; never guess or invent values, and never save anyone else's details.",
       inputSchema: {

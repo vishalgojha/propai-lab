@@ -23,6 +23,7 @@ function requireTenantId(context?: ToolContext) {
 
 export function registerListingTools(server: McpServer, context: ToolContext) {
   server.registerTool("listing_get", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get full details for a specific listing by ID — price, location, broker, description",
     inputSchema: {
       listing_id: z.string().describe("The listing source_message_id"),
@@ -39,6 +40,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("get_listing", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get full details for a listing by ID — ChatGPT-compatible alias for listing_get",
     inputSchema: {
       listing_id: z.string().describe("The listing source_message_id"),
@@ -55,6 +57,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("listing_similar", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Find similar listings by location, BHK, or budget",
     inputSchema: {
       location: z.string().optional(),
@@ -70,6 +73,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("listing_history", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get the history of a listing — first seen, source, and metadata",
     inputSchema: {
       listing_id: z.string().describe("The listing ID"),
@@ -101,6 +105,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
   };
 
   server.registerTool("listing_contact_broker", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get the broker/contact info for a listing — name, phone, WhatsApp link",
     inputSchema: {
       listing_id: z.string().describe("The listing ID"),
@@ -108,11 +113,13 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
   }, async (input) => contactBroker(input, "listing_contact_broker"));
 
   server.registerTool("listing_contactBroker", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Deprecated 30-day alias for listing_contact_broker.",
     inputSchema: { listing_id: z.string().describe("The listing ID") },
   }, async (input) => contactBroker(input, "listing_contactBroker", true));
 
   server.registerTool("listing_timeline", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Get listing timeline — created date and metadata",
     inputSchema: {
       listing_id: z.string().describe("The listing ID"),
@@ -129,6 +136,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("verify_listing_availability", {
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     description: "Record a broker-approved availability status for one tenant-owned listing. This updates PropAI records only and never sends a message.",
     inputSchema: {
       listing_id: z.string().describe("Source listing id returned by market_search, for example 123:0"),
@@ -152,6 +160,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("stale_inventory", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "List tenant-owned inventory that has not been refreshed recently and may need availability verification.",
     inputSchema: {
       older_than_hours: z.number().int().min(1).max(2160).optional().default(72),

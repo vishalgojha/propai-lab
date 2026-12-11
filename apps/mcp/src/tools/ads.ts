@@ -54,6 +54,7 @@ const DRAFT_COLUMNS = "id,title,listing_ref,headline,primary_text,description,ca
 
 export function registerAdsTools(server: McpServer, context: ToolContext) {
   server.registerTool("ads_setup", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description:
       "Read-only: this workspace's saved Meta Ads setup (page, ad account, currency, timezone, default daily budget, connection status). No tokens are returned. Use it before drafting an ad.",
     inputSchema: {},
@@ -74,6 +75,7 @@ export function registerAdsTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("ad_my_listings", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description:
       "Read-only: the broker's OWN open listings (proved from their own WhatsApp messages), with campaign-safe facts. Contact names, phones and group names are never returned. Use source_schema and source_id with ad_listing_brief.",
     inputSchema: { limit: z.number().int().min(1).max(50).optional().default(20) },
@@ -86,6 +88,7 @@ export function registerAdsTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("ad_listing_brief", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description:
       "Read-only: campaign-safe facts for one of the broker's OWN listings (price, BHK, area, location, furnishing) so you can write ad copy. Refuses listings that are not the broker's own or are closed. Never returns contacts or group names.",
     inputSchema: {
@@ -105,6 +108,7 @@ export function registerAdsTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("ads_meta_read", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     description:
       "Read-only: use the broker's connected Meta Ads account to read campaigns and reports. Call with no 'tool' to list the read-only Meta tools available, then call again with tool and arguments. Only read-only Meta tools are allowed; creating, pausing, budget changes and publishing are not available here.",
     inputSchema: {
@@ -124,6 +128,7 @@ export function registerAdsTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("save_ad_draft", {
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     description:
       "Save an ad draft (copy and audience idea) in this workspace. DRAFT ONLY: nothing is sent to Meta, no campaign is created, no money is spent. Publishing is not available through this tool.",
     inputSchema: {
@@ -150,6 +155,7 @@ export function registerAdsTools(server: McpServer, context: ToolContext) {
   });
 
   server.registerTool("list_ad_drafts", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description: "Read-only: list this workspace's saved ad drafts, newest first.",
     inputSchema: { limit: z.number().int().min(1).max(50).optional().default(20) },
   }, async (input) => {

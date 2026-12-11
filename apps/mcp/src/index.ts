@@ -208,6 +208,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "extract_thread_actions",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       description:
         "Extract likely CRM actions from a stored WhatsApp thread: buyer requirements, listings, follow-ups, and unresolved questions.",
       inputSchema: {
@@ -265,6 +266,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "stale_lead_reactivation",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Find stale leads that are worth reactivating and draft a practical re-engagement opener for each one.",
       inputSchema: {
@@ -296,6 +298,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "pricing_negotiation_brief",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Build a pricing and negotiation brief using current asking price and live PropAI market comparables.",
       inputSchema: {
@@ -331,6 +334,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "save_thread_requirement",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Persist one extracted thread requirement candidate into the broker CRM.",
       inputSchema: {
@@ -367,6 +371,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "save_thread_listing",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Persist one extracted thread listing candidate into the broker CRM.",
       inputSchema: {
@@ -406,6 +411,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "create_thread_follow_up",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Create one follow-up task from an extracted thread action candidate.",
       inputSchema: {
@@ -432,6 +438,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "triage_hot_leads",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Rank the broker's hottest leads by urgency, follow-up pressure, and recent activity so they know what to handle first.",
       inputSchema: {
@@ -464,6 +471,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "create_requirement",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Create and store a buyer or tenant requirement in the broker's workspace CRM.",
       inputSchema: {
@@ -504,6 +512,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "match_requirement_to_broker",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Match a buyer or tenant requirement to brokers who have suitable listings in the PropAI broker network, workspace CRM, or both.",
       inputSchema: {
@@ -544,6 +553,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "draft_broadcast",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Draft a broadcast-ready WhatsApp listing message without sending it.",
       inputSchema: {
@@ -570,6 +580,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "listing_ad_pack",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Create a reviewable multi-channel ad pack for the broker's own listing. Returns WhatsApp, Instagram, and portal drafts plus missing facts. This tool never sends or publishes anything.",
       inputSchema: {
@@ -608,6 +619,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "price_estimate",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Estimate a property's price from live PropAI market comparables.",
       inputSchema: {
@@ -631,6 +643,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "qualify_lead",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Save lead qualification fields like budget, locality, timeline, and possession, and score urgency.",
       inputSchema: {
@@ -658,6 +671,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "save_listing",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Create and store a listing in the broker's workspace CRM.",
       inputSchema: {
@@ -699,6 +713,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "set_follow_up",
     {
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       description:
         "Schedule a callback, visit, or follow-up task for the broker.",
       inputSchema: {
@@ -725,6 +740,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "summarise_thread",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
       description:
         "Summarize a WhatsApp thread from stored workspace message history.",
       inputSchema: {
@@ -765,6 +781,7 @@ export function createMcpServer(context: ToolContext = {}) {
   server.registerTool(
     "building_intel",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Get market intelligence for a building — price per sqft benchmarks, locality supply snapshot, and configuration demand map. Use when a broker asks about rates in a specific building or wants to understand the market for a locality.",
       inputSchema: {
@@ -841,6 +858,7 @@ export function createMcpServer(context: ToolContext = {}) {
   // fetch(id: string) -> { id, title, text, url?, metadata? }
 
   server.registerTool("search", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description:
       "Search Mumbai real estate listings, requirements, brokers, buildings, and market intelligence using natural language. Returns results with routable IDs for use with fetch().",
     inputSchema: {
@@ -921,6 +939,7 @@ export function createMcpServer(context: ToolContext = {}) {
   });
 
   server.registerTool("fetch", {
+    annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     description:
       "Fetch full details for a result ID returned by search(). The ID format is type:value (e.g., listing:msg-123, requirement:msg-456, broker:broker-uuid, building:Building Name). Returns full human-readable content and optional metadata.",
     inputSchema: {

@@ -22,6 +22,7 @@ export function registerKnowledgeTool(server: McpServer): void {
   server.registerTool(
     "building_knowledge",
     {
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       description:
         "Read PropAI's public Mumbai building knowledge docs (identity, look-alikes, developer-stated amenities with source URLs). Call with no slug to get the index of buildings, then call again with a slug from the index. Public background facts only, no broker or client data. Amenities are developer marketing claims; a missing amenity section means nothing is recorded, not that the building has none.",
       inputSchema: {
