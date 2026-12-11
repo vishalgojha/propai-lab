@@ -262,7 +262,11 @@ guessing from `count`. Its order is `created_at` then `id`, so a row is not
 repeated or skipped across pages inside the window. A `search_timeout` from a
 listing search has no date window to shorten: retry with narrower filters (one
 locality, one `transaction_type`, a `bhk`, a `budget_max`, or a smaller
-`limit`). The same `has_more` and `next_offset` paging applies to
+`limit`). A locality name inside `q` is applied as the locality filter when it
+resolves to exactly one reference area, and is then removed from the literal
+text; `query.locality_from` reports `q_word`, `q_word_ambiguous` or `none`, and
+`query.text_terms` lists the words actually matched. An ambiguous or unknown
+word is never guessed and stays literal text; passing `locality` always wins. The same `has_more` and `next_offset` paging applies to
 `GET /requirements` and `GET /requirements/saved`.
 
 When a term fails with `search_timeout`, retry that one term with the window

@@ -196,6 +196,15 @@ that nothing else exists: narrow the filters instead of paging deeper.
 between pages inside the window. A `search_timeout` here has no date window to
 shorten: retry with narrower filters or a smaller `limit`, and never record it
 as zero listings.
+
+A locality name typed inside `q` is applied as the locality filter when it
+resolves to exactly one reference area, and is then taken out of the literal
+text; the response's `query.locality_from` says `q_word` when that happened,
+`q_word_ambiguous` when the word could mean more than one area, and `none` when
+no locality was recognised. `query.text_terms` lists the words actually matched
+as literal text, and `query.locality_word` names the word that was scoped. An
+ambiguous or unknown word is never guessed: it stays literal text and the note
+says so. Passing `locality` explicitly always wins.
 Report each result's actual locality, not only the requested parent label.
 
 Do not silently treat nearby areas as exact matches or loosen a requirement.

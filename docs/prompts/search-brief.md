@@ -26,7 +26,12 @@ Evidence rules:
   with `next_offset` while `has_more` is true instead of guessing from
   `count`; the order is newest first then id, so a row is not repeated or
   skipped between pages inside the window. A listing `search_timeout` has no
-  window to shorten: retry with narrower filters or a smaller `limit`.
+  window to shorten: retry with narrower filters or a smaller `limit`. A
+  locality name inside `q` is applied as the locality filter when it resolves
+  to one area; check `query.locality_from` (`q_word`, `q_word_ambiguous` or
+  `none`) and `query.text_terms` to see what was actually searched. When it is
+  `q_word_ambiguous` or `none`, pass `locality` explicitly instead of relying
+  on the word.
 - A failed call is never an empty result. If a term returns `search_timeout`,
   retry that same term with the window in `suggested_window_days` (7 days or
   less for a broad term) before moving on. If it still fails, or returns
