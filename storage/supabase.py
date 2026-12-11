@@ -8164,7 +8164,7 @@ class SupabaseStorage(SupabaseStorage):
                         query = query.or_(scope.postgrest_filter())
                     if assistant_search.get("bhk") is not None:
                         query = query.eq("bhk", assistant_search["bhk"])
-                query = query.order("created_at", desc=True).limit(1 if focus_table else fetch_limit)
+                query = query.order("created_at", desc=True).order("id", desc=True).limit(1 if focus_table else fetch_limit)
                 if focus_table:
                     query = query.eq("id", int(focus_id))
                 if effective_tenant_id:
@@ -8315,7 +8315,17 @@ class SupabaseStorage(SupabaseStorage):
                 except (TypeError, ValueError):
                     return False
             rows = [row for row in rows if within_budget(row)]
-        rows.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+        # Newest first, then highest id. The id tiebreaker is what keeps two
+        # rows created in the same second in one fixed order, so a caller
+        # paging with offset cannot see the same row twice or skip one.
+        def _page_order_key(row: dict) -> tuple[str, int]:
+            try:
+                ident = int(row.get("id") or 0)
+            except (TypeError, ValueError):
+                ident = 0
+            return (str(row.get("created_at") or ""), ident)
+
+        rows.sort(key=_page_order_key, reverse=True)
 
         # Tables have independent unique indexes. Remove exact source-item
         # duplicates first, then reposts from the same broker/property within

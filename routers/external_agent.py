@@ -38,7 +38,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-10.3"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-11.1"
 EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
 EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
@@ -410,7 +410,7 @@ async def external_agent_contract_manifest():
         "digest": f"sha256:{digest}",
         "contract_url": "https://api.propai.live/api/external/v1/contract",
         "prompts": _external_agent_prompt_index(),
-        "change_summary": "Honest listing paging: GET /listings/search reads a bounded candidate window (250 recent matching typed rows per table), so search_scope.exhaustive is false and count is the page, not the inventory; the contract, /docs and the search-brief prompt now say so, and a short page past the window is stated as the edge of the window rather than proof that nothing else exists. Earlier: search by words: GET /messages/search splits q into terms and requires every term to appear in the message, sender, phone or group name, so 'unfurnished bandra' and '2 bhk bandra west' match instead of returning zero; a double-quoted phrase stays an exact adjacency, and the response echoes query.terms and query.mode so a caller can see what was required. Earlier: typed errors - every failure on /api/external/v1 now carries code, retryable, next_step, retry_after_seconds and request_id beside the existing detail key, with a machine-readable catalogue at GET /errors; a search statement timeout is reported as search_timeout (retryable, with a suggested window) and never as an empty result, and no upstream URL or internal text reaches a client. Stable paging: GET /messages/search orders by timestamp desc, id desc and returns next_cursor beside next_offset, so a sweep can resume a term and never repeats or skips a row that shares a timestamp. /capabilities now publishes the rate buckets, the 90-day maximum and 7-day safe search window, and the paging rule. Earlier: workspace/attention carries setup_reminders (WhatsApp not connected or disconnected, no groups selected, groups not confirmed, sharing paused, groups not shared) for the assistant to relay to its own broker; PropAI sends nothing. Earlier: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
+        "change_summary": "Listings search says what actually failed: a statement timeout on GET /listings/search now returns search_timeout with a narrower-filters next step instead of a generic 503, so a slow listing query and a real outage are told apart; /listings/search also returns has_more and next_offset (beside the existing offset) so a sweep can tell a full page from the end of the bounded window, and its order is created_at then id so offset paging never repeats or skips a row. /requirements and /requirements/saved carry the same has_more and next_offset. /capabilities publishes the listing page size, the 250-row candidate window and the timeout rule. Earlier: Honest listing paging: GET /listings/search reads a bounded candidate window (250 recent matching typed rows per table), so search_scope.exhaustive is false and count is the page, not the inventory; the contract, /docs and the search-brief prompt now say so, and a short page past the window is stated as the edge of the window rather than proof that nothing else exists. Earlier: search by words: GET /messages/search splits q into terms and requires every term to appear in the message, sender, phone or group name, so 'unfurnished bandra' and '2 bhk bandra west' match instead of returning zero; a double-quoted phrase stays an exact adjacency, and the response echoes query.terms and query.mode so a caller can see what was required. Earlier: typed errors - every failure on /api/external/v1 now carries code, retryable, next_step, retry_after_seconds and request_id beside the existing detail key, with a machine-readable catalogue at GET /errors; a search statement timeout is reported as search_timeout (retryable, with a suggested window) and never as an empty result, and no upstream URL or internal text reaches a client. Stable paging: GET /messages/search orders by timestamp desc, id desc and returns next_cursor beside next_offset, so a sweep can resume a term and never repeats or skips a row that shares a timestamp. /capabilities now publishes the rate buckets, the 90-day maximum and 7-day safe search window, and the paging rule. Earlier: workspace/attention carries setup_reminders (WhatsApp not connected or disconnected, no groups selected, groups not confirmed, sharing paused, groups not shared) for the assistant to relay to its own broker; PropAI sends nothing. Earlier: ads drafting tools over MCP (ads_setup, ad_my_listings, ad_listing_brief, ads_meta_read, save_ad_draft, list_ad_drafts; draft and read only, own listings only, never publish) with a served ads-drafting prompt; standing rules restated (group messages only, extraction off unless the broker asks, assistant never sends). Earlier: versioned agent prompts served from the API (GET /contract/prompts index, GET /contract/prompts/{name}); the contract header revision is stamped from the serving revision so it cannot lag the manifest; rate-limit buckets documented in /docs. Earlier: transient group media. Images and documents on captured group messages are stored for 72 hours; GET /messages/{raw_message_id}/media mints a 5-minute signed URL, and POST /messages/{raw_message_id}/media-text saves agent-extracted text and deletes the stored object immediately. GET /messages/{raw_message_id} now returns a media block. Earlier: POST /messages/{raw_message_id}/whatsapp-link builds a one-tap WhatsApp link with the poster original message (quoted) and the supplied reply prefilled; nothing is sent until the person taps Send. Instinct uses the secure owner-approved workspace connection and stores the returned connection automatically; the REST transport is internal and should not be exposed as setup work to brokers. Optional separately consented source contacts with results; legacy grants stay masked. Individual flat entries, source-specific offers and optional Excel guidance.",
     }
 
 
@@ -564,6 +564,11 @@ async def external_agent_capabilities(key: dict = Depends(external_auth)):
             "raw_message_max_query_terms": RAW_MESSAGE_MAX_TERMS,
             "raw_message_query": "Every word must appear in the message; wrap an exact phrase in double quotes; a word that never appears returns zero rows",
             "raw_message_paging": "next_cursor is stable across equal timestamps; next_offset still works",
+            "listing_search_max_page_size": 50,
+            "listing_search_candidate_window": "250 recent matching typed rows per table",
+            "listing_search_exhaustive": False,
+            "listing_search_paging": "has_more and next_offset say whether another page exists inside that window; count is this page, not the inventory; order is created_at then id",
+            "listing_search_timeout": "a broad locality, q or budget can exceed the time limit; retry with narrower filters, never as zero inventory",
             "requests_per_minute_per_process": {
                 "general": _general_rate_limit(),
                 "search_and_market": _search_rate_limit(),
@@ -812,6 +817,48 @@ def _search_failure(exc: Exception, days: int) -> ApiError:
         "The search could not complete. This is not an empty result",
         retryable=True,
         next_step="Retry once. If it fails again, report the failure and this request_id to the broker instead of reporting no matches.",
+    )
+
+
+def _listing_search_failure(exc: Exception) -> ApiError:
+    """Turn a listings-search storage failure into the caller's next decision.
+
+    This endpoint has no date window, so "narrow the window" is not available
+    advice here. A statement timeout means the request asked for more than the
+    bounded candidate set can return in time: fewer filters or a smaller page.
+    An unavailable store means wait. Neither is an empty result, and the
+    assistant must not record zero listings for either.
+    """
+    cause = str(getattr(exc, "code", "") or "")
+    if cause in {"statement_timeout", "query_timeout"}:
+        return ApiError(
+            503,
+            "search_timeout",
+            "Listing search ran past its time limit and returned nothing; the request was too broad",
+            retryable=True,
+            next_step=(
+                "Retry once with a narrower request: one locality, a single transaction_type, "
+                "a BHK, a budget_max, or a smaller limit. This endpoint has no date window to "
+                "shorten. A timeout is not an empty result: never report it as no inventory."
+            ),
+        )
+    if cause in {"upstream_unavailable", "upstream_error"}:
+        return ApiError(
+            503,
+            "upstream_unavailable",
+            "PropAI's inventory store did not answer. This is a temporary failure, not an empty result",
+            retryable=True,
+            next_step="Wait a few seconds and retry the same request. Never present this as no inventory.",
+        )
+    return ApiError(
+        503,
+        "search_failed",
+        "The listing search could not complete. This is not an empty result",
+        retryable=True,
+        next_step=(
+            "Retry once. If it fails again, report the failure and this request_id to the broker "
+            "instead of reporting no inventory."
+        ),
     )
 
 
@@ -1506,26 +1553,48 @@ async def external_listing_search(
         except (AmbiguousLocality, ValueError) as exc:
             raise HTTPException(422, str(exc)) from exc
         except Exception as exc:
-            raise HTTPException(503, "Locality reference is temporarily unavailable") from exc
+            logger.warning(
+                "Locality reference unavailable for tenant %s: %s",
+                key.get("tenant_id"), type(exc).__name__,
+            )
+            raise ApiError(
+                503,
+                "upstream_unavailable",
+                "The locality reference is temporarily unavailable, so this search did not run",
+                retryable=True,
+                next_step=(
+                    "Wait a few seconds and retry. If it repeats, run the same search without the "
+                    "locality filter and tell the broker the locality was not applied."
+                ),
+            ) from exc
     try:
+        # One row beyond the page tells us whether another page exists inside
+        # the candidate window, without a second query. The extra row is
+        # dropped before the response, so count keeps its meaning.
         rows = await _tenant_parsed(
-            limit=limit, offset=offset, kind="listing", search=q,
+            limit=limit + 1, offset=offset, kind="listing", search=q,
             assistant_search={"tenant_id": str(key["tenant_id"]), "locality_scope": scope, "bhk": wanted_bhk,
                               "transaction_type": txn, "budget_max": budget_max},
         )
     except Exception as exc:
-        logger.warning("External listing search unavailable: %s", type(exc).__name__)
-        raise HTTPException(503, "Listing search is temporarily unavailable") from exc
-    rows = [_parsed_to_dict(row) for row in rows]
+        logger.warning(
+            "External listing search failed for tenant %s: %s (%s)",
+            key.get("tenant_id"), type(exc).__name__, getattr(exc, "code", "unknown"),
+        )
+        raise _listing_search_failure(exc) from exc
+    has_more = len(rows) > limit
+    rows = [_parsed_to_dict(row) for row in rows[:limit]]
     await asyncio.to_thread(_record_assistant_trial_start, str(key["tenant_id"]))
     return {
         "results": [_public_listing(row) for row in rows], "count": len(rows), "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + limit if has_more else None,
         "search_scope": {
             "locality": scope.as_dict() if scope else None,
             "candidate_scope": "bounded_recent_typed_rows_per_table",
             "max_candidates_per_table": 250,
             "exhaustive": False,
-            "note": "Locality and BHK apply before the candidate bound; text and normalized budget filter before final pagination. Count is this page, not all matching inventory.",
+            "note": "Locality and BHK apply before the candidate bound; text and normalized budget filter before final pagination. Count is this page, not all matching inventory. has_more and next_offset say whether another page exists inside that window; page with next_offset until has_more is false.",
         },
         "capture_status": _capture_status_field(str(key["tenant_id"])),
     }
@@ -1536,9 +1605,17 @@ async def external_listing_search(
 async def external_requirements(limit: int = Query(20, ge=1, le=50), offset: int = Query(0, ge=0), key: dict = Depends(external_auth), x_propai_initiator: str | None = Header(default=None, alias="X-PropAI-Initiator")):
     if "requirements:read" not in (key.get("scopes") or []):
         raise HTTPException(403, "Token does not have requirements:read scope")
-    rows = await _tenant_parsed(limit=limit, offset=offset, kind="requirement")
+    rows = await _tenant_parsed(limit=limit + 1, offset=offset, kind="requirement")
+    has_more = len(rows) > limit
+    rows = rows[:limit]
     await asyncio.to_thread(_record_assistant_trial_start, str(key["tenant_id"]))
-    return {"results": [_public_requirement(row) for row in rows], "count": len(rows), "offset": offset}
+    return {
+        "results": [_public_requirement(row) for row in rows],
+        "count": len(rows),
+        "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + limit if has_more else None,
+    }
 
 
 @router.get("/requirements/saved")
@@ -1561,11 +1638,13 @@ async def external_saved_requirements(
         .eq("tenant_id", tenant_id)
         .order("id", desc=True)
         .offset(offset)
-        .limit(limit)
+        .limit(limit + 1)
         .execute()
         .data
         or []
     )
+    has_more = len(rows) > limit
+    rows = rows[:limit]
     client_ids = sorted({row["client_id"] for row in rows if row.get("client_id")})
     names: dict = {}
     if client_ids:
@@ -1595,7 +1674,8 @@ async def external_saved_requirements(
         }
         for row in rows
     ]
-    return {"private": True, "results": results, "count": len(results), "offset": offset}
+    return {"private": True, "results": results, "count": len(results), "offset": offset,
+            "has_more": has_more, "next_offset": offset + limit if has_more else None}
 
 
 @router.get("/matches")

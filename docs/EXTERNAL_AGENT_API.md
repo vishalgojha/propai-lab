@@ -190,6 +190,12 @@ across all history. `search_scope` states that boundary and the locality labels
 included. `count` is the result count on this page, not total inventory.
 A short or empty page past that window is the edge of the window, not proof
 that nothing else exists: narrow the filters instead of paging deeper.
+`has_more` and `next_offset` are returned beside `offset`, so page with
+`next_offset` while `has_more` is true rather than inferring the end from
+`count`. Order is newest first then id, so a row is not repeated or skipped
+between pages inside the window. A `search_timeout` here has no date window to
+shorten: retry with narrower filters or a smaller `limit`, and never record it
+as zero listings.
 Report each result's actual locality, not only the requested parent label.
 
 Do not silently treat nearby areas as exact matches or loosen a requirement.

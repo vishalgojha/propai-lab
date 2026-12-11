@@ -49,9 +49,14 @@ class Query:
 class Client:
     def __init__(self):
         self.query = Query()
+        self.rpc_calls = []
 
     def table(self, _table):
         return self.query
+
+    def rpc(self, name, params=None):
+        self.rpc_calls.append((name, params or {}))
+        return []
 
 
 def test_dms_search_is_rejected_before_query(monkeypatch):
@@ -84,15 +89,17 @@ def test_group_search_remains_group_only(monkeypatch):
     client = Client()
     monkeypatch.setattr(external_agent, "storage", type("Storage", (), {"client": client})())
     monkeypatch.setattr(external_agent, "_record_assistant_trial_start", lambda _tenant_id: None)
-    async def no_thread(_func, *_args, **_kwargs):
-        return None
-    monkeypatch.setattr(external_agent.asyncio, "to_thread", no_thread)
     monkeypatch.setattr("usage_events.record_search_usage", lambda **_kwargs: None)
     asyncio.run(external_agent.external_raw_message_search.__wrapped__(
         scope="groups", limit=25, offset=0,
         key={"tenant_id": "tenant-1", "scopes": ["raw_messages:read"]},
     ))
-    assert ("is_group", True) in client.query.filters
+    # Group-only is enforced inside the SQL function the route calls; the route
+    # itself must never fall back to a table read that could carry a DM row.
+    search_calls = [params for name, params in client.rpc_calls if name == "external_raw_message_search"]
+    assert search_calls, client.rpc_calls
+    assert search_calls[0]["p_tenant_id"] == "tenant-1"
+    assert client.query.filters == []
 
 
 def test_dm_identity_search_is_rejected(monkeypatch):

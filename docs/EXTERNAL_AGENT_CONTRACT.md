@@ -229,7 +229,7 @@ contains an upstream URL, SQL, or internal exception text; quote the
 | `409` | `conflict` | Idempotency, state conflict, or missing broker confirmation | Re-read the referenced state before retrying |
 | `422` | `invalid_request`, `invalid_date`, `search_window_too_wide` | Invalid, incomplete or out-of-range input | Correct the input once; do not invent fields |
 | `429` | `rate_limited` | Request budget for this key is used | Wait `retry_after_seconds`, then resume from the same cursor |
-| `503` | `search_timeout` | The search ran past its time limit and returned nothing | Retry the same term with a shorter window; a timeout is never zero rows |
+| `503` | `search_timeout` | The search ran past its time limit and returned nothing | Retry with a shorter window (message search) or narrower filters (listing search); a timeout is never zero rows |
 | `503` | `upstream_unavailable`, `search_failed` | PropAI dependency did not answer | Report temporary unavailability; do not fabricate an empty result |
 | `503` | `market_not_enabled` | Property cross-search is switched off for this key | Do not retry and do not work around it |
 | `500` | `internal_error` | Unexpected server error | Retry once, then report the failure and `request_id` |
@@ -255,6 +255,15 @@ workspace's inventory. A short or empty page past that window is the edge of
 the window, not evidence that nothing else exists; narrow the filters
 (locality, bhk, transaction_type, budget) and search again rather than paging
 deeper. Message paging above is unaffected by this bound.
+
+`GET /listings/search` returns `has_more` and `next_offset` beside the existing
+`offset`, so page with `next_offset` while `has_more` is true instead of
+guessing from `count`. Its order is `created_at` then `id`, so a row is not
+repeated or skipped across pages inside the window. A `search_timeout` from a
+listing search has no date window to shorten: retry with narrower filters (one
+locality, one `transaction_type`, a `bhk`, a `budget_max`, or a smaller
+`limit`). The same `has_more` and `next_offset` paging applies to
+`GET /requirements` and `GET /requirements/saved`.
 
 When a term fails with `search_timeout`, retry that one term with the window
 suggested in `suggested_window_days` (7 days or less for a broad or common

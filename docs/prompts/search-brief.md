@@ -22,7 +22,11 @@ Evidence rules:
   is false and `count` is this page, not the broker's inventory. A page past
   that window can come back short or empty. That is the edge of the window,
   not proof there is nothing else: narrow the filters (locality, bhk,
-  transaction_type, budget) and search again instead of paging deeper.
+  transaction_type, budget) and search again instead of paging deeper. Page
+  with `next_offset` while `has_more` is true instead of guessing from
+  `count`; the order is newest first then id, so a row is not repeated or
+  skipped between pages inside the window. A listing `search_timeout` has no
+  window to shorten: retry with narrower filters or a smaller `limit`.
 - A failed call is never an empty result. If a term returns `search_timeout`,
   retry that same term with the window in `suggested_window_days` (7 days or
   less for a broad term) before moving on. If it still fails, or returns
