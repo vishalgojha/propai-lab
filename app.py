@@ -207,6 +207,12 @@ from services.api_errors import (
 )
 install_external_error_handlers(app)
 
+# One access-log line per external request with its duration. Uvicorn's access
+# log has no timing, so a slow endpoint and a fast one read the same there.
+from services.request_log import ExternalRequestLogMiddleware
+
+app.add_middleware(ExternalRequestLogMiddleware)
+
 _request_limiter = SlidingWindowLimiter()
 _GENERAL_RATE = max(1, int(os.getenv("PROPAI_RATE_LIMIT_PER_MINUTE", "240")))
 _SEARCH_RATE = max(1, int(os.getenv("PROPAI_SEARCH_RATE_LIMIT_PER_MINUTE", "60")))
