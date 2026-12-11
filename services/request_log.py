@@ -11,13 +11,12 @@ The query string is deliberately left out: it carries broker search terms.
 """
 from __future__ import annotations
 
-import logging
+import sys
 import time
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 EXTERNAL_PREFIX = "/api/external/"
-_logger = logging.getLogger("external_request")
 
 
 class ExternalRequestLogMiddleware:
@@ -59,11 +58,9 @@ class ExternalRequestLogMiddleware:
     def _log(scope: Scope, status: int, started: float, request_id: str) -> None:
         duration_ms = int((time.perf_counter() - started) * 1000)
         suffix = f" request_id={request_id}" if request_id else ""
-        _logger.info(
-            "[external] %s %s status=%s duration_ms=%s%s",
-            scope.get("method", "-"),
-            scope.get("path", "-"),
-            status,
-            duration_ms,
-            suffix,
+        print(
+            f"[external] {scope.get('method', '-')} {scope.get('path', '-')} "
+            f"status={status} duration_ms={duration_ms}{suffix}",
+            file=sys.stdout,
+            flush=True,
         )
