@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { INSTINCT_WHATSAPP_URL } from "@/lib/instinctHandoff";
+import { INSTINCT_APP_URL } from "@/lib/instinctHandoff";
 import { Check, ChevronRight, Loader2, MessageSquare, Network, Smartphone, Sparkles, X } from "lucide-react";
 import { fetchJSON, getMarketAccessStatus, type MarketAccessStatus } from "@/lib/api";
 import { useAuth } from "@/lib/AuthProvider";
 
 const DISMISS_KEY_PREFIX = "propai_setup_dismissed";
-const INSTINCT_WORKSPACE_URL = INSTINCT_WHATSAPP_URL;
+const INSTINCT_WORKSPACE_URL = INSTINCT_APP_URL;
 
 type StepState = "done" | "active" | "todo";
 
@@ -143,7 +143,7 @@ export default function SetupGuide({ variant = "page" }: { variant?: "page" | "c
     {
       id: "assistant",
       title: "Approve your assistant's access",
-      body: "Ask Instinct to connect to PropAI. It shows you an access request: sign in with your usual PropAI account, check what is being asked and approve. The PropAI connection is created and stored behind the scenes - you never handle it. Once approved, it shows here as available; the last step proves the connection with a real answer. WhatsApp works as usual outside India. Meta is restricting Instinct’s WhatsApp in India from 14 December. If it doesn’t open, tap Copy the message, connect Signal in your Instinct workspace, and send it there. You still link WhatsApp and choose groups yourself. Private messages are not ingested or available. You approve every connection.",
+      body: "Ask Instinct to connect to PropAI. It shows you an access request: sign in with your usual PropAI account, check what is being asked and approve. The PropAI connection is created and stored behind the scenes - you never handle it. Once approved, it shows here as available; the last step proves the connection with a real answer. Meta is restricting Instinct’s WhatsApp in India from 14 December. Use the Instinct app instead. WhatsApp keeps working as usual outside India. You still link WhatsApp and choose groups yourself. Private messages are not ingested or available. You approve every connection.",
       // assistantConnected === null means the key read failed, so the step
       // stays neutral instead of urging a connection that may already exist.
       state: stepState(assistantDone, statusKnown && whatsappConnected && assistantConnected !== null),
@@ -162,7 +162,7 @@ export default function SetupGuide({ variant = "page" }: { variant?: "page" | "c
       note: firstQuestionUnknown
         ? "Your workspace started before this tracker, so we can't tell whether you've already asked your first question. If you haven't, asking one now is still the best test."
         : undefined,
-      cta: { href: INSTINCT_WORKSPACE_URL, label: "Open Instinct in WhatsApp", external: true },
+      cta: { href: INSTINCT_WORKSPACE_URL, label: "Open Instinct app", external: true },
     },
   ];
 

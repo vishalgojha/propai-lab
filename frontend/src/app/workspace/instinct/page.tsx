@@ -1,6 +1,6 @@
 import Link from "next/link";
 import InstinctManualSetup from "@/components/InstinctManualSetup";
-import { INSTINCT_WHATSAPP_URL } from "@/lib/instinctHandoff";
+import InstinctAppHandoff from "@/components/InstinctAppHandoff";
 import { ArrowRight, ExternalLink, KeyRound, MessageCircle } from "lucide-react";
 
 export default function InstinctWorkspacePage() {
@@ -27,12 +27,11 @@ export default function InstinctWorkspacePage() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <h2 className="text-xl font-semibold text-white">2. Approve Instinct</h2>
+              <p className="mt-2 text-sm leading-6 text-zinc-400">Meta is restricting Instinct’s WhatsApp in India from 14 December. Use the Instinct app instead. WhatsApp keeps working as usual outside India.</p>
             </div>
             <ExternalLink className="mt-1 h-5 w-5 shrink-0 text-emerald-200" aria-hidden="true" />
           </div>
-          <a href={INSTINCT_WHATSAPP_URL} target="_blank" rel="noreferrer" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-emerald-300 px-4 py-2.5 text-sm font-semibold text-black hover:bg-emerald-200" style={{ color: "#052e24" }}>
-            Open Instinct <ExternalLink className="h-4 w-4" aria-hidden="true" />
-          </a>
+          <InstinctAppHandoff />
         </article>
       </div>
 

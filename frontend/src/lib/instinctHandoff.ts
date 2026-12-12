@@ -1,5 +1,10 @@
 export const INSTINCT_SETUP_MESSAGE = "Connect my PropAI workspace at https://app.propai.live. Start the secure workspace connection, send me the approval link, and save the connection automatically after I approve. Then confirm a read test works and call the trial-status endpoint so you can tell me exactly how many free days remain. Do not ask me to create, copy, or paste credentials. If I ask for a reminder, schedule reminders in your own system for 3 days and 1 day before trial_ends_at; PropAI does not send reminders.";
 
+// Instinct app page. The broker handoff points here while Meta restricts
+// Instinct's WhatsApp in India from 14 December; WhatsApp keeps working as
+// usual outside India.
+export const INSTINCT_APP_URL = "https://app.instinct.com/app";
+
 // Canonical WhatsApp handoff. This prefills a request, never grants access.
 export const INSTINCT_WHATSAPP_URL = "https://wa.me/16508702892?text=Connect+my+PropAI+workspace+at+https%3A%2F%2Fapp.propai.live.+Start+the+secure+workspace+connection%2C+send+me+the+approval+link%2C+and+save+the+connection+automatically+after+I+approve.+Then+confirm+a+read+test+works+and+call+the+trial-status+endpoint+so+you+can+tell+me+exactly+how+many+free+days+remain.+Do+not+ask+me+to+create%2C+copy%2C+or+paste+credentials.+If+I+ask+for+a+reminder%2C+schedule+reminders+in+your+own+system+for+3+days+and+1+day+before+trial_ends_at%3B+PropAI+does+not+send+reminders.";
 
