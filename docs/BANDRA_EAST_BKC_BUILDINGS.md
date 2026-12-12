@@ -8,7 +8,7 @@ Access per-building documents at /api/external/v1/knowledge/buildings/{slug} whe
 
 Buildings outside Bandra East/BKC are listed in the last section below. They are a starter set from public developer pages, not a ranking.
 
-Amenity sections (added 28 Nov 2026) cover Rustomjee Stella, Privé, The Panorama, Parishram, Cliff Tower, Rustomjee Crescent, Shapoorji Pallonji BKC 9, The Capital (BKC), Platina (BKC), One BKC, Rustomjee Paramount, Agami Eternity, Leo Eminence (unconfirmed project site), Rustomjee Erika, Rustomjee Seasons, Rustomjee Cleon, Ten BKC, Kalpataru Magnus, Kanakia Paris, Sunteck Signia Isles and Sunteck Signia Pearl, and since 9 Dec 2026 also Shapoorji Pallonji Nine Arcs and The Designate, and since 10 Dec 2026 also Shapoorji Pallonji BKC 28, The Odyssey, Adani Linkbay Residences, Birla Niyaara, Kalpataru Bliss and Kalpataru Imperia, and since 11 Dec 2026 also Raheja Vivarea, Wadhwa 25 South, Rustomjee Ocean Vista, Rustomjee Ashiana, Rustomjee Balmoral Golf Links, Rustomjee 180 Bayview and Rustomjee Vista Bay, and quote only what a page I opened states. Kalpataru Magnus and Rustomjee Cleon use project sites whose ownership I could not confirm, and are labelled that way. Buildings without an amenity section have none recorded yet; that does not mean they have none.
+Amenity sections (added 28 Nov 2026) cover Rustomjee Stella, Privé, The Panorama, Parishram, Cliff Tower, Rustomjee Crescent, Shapoorji Pallonji BKC 9, The Capital (BKC), Platina (BKC), One BKC, Rustomjee Paramount, Agami Eternity, Leo Eminence (unconfirmed project site), Rustomjee Erika, Rustomjee Seasons, Rustomjee Cleon, Ten BKC, Kalpataru Magnus, Kanakia Paris, Sunteck Signia Isles and Sunteck Signia Pearl, and since 9 Dec 2026 also Shapoorji Pallonji Nine Arcs and The Designate, and since 10 Dec 2026 also Shapoorji Pallonji BKC 28, The Odyssey, Adani Linkbay Residences, Birla Niyaara, Kalpataru Bliss and Kalpataru Imperia, and since 11 Dec 2026 also Raheja Vivarea, Wadhwa 25 South, Rustomjee Ocean Vista, Rustomjee Ashiana, Rustomjee Balmoral Golf Links, Rustomjee 180 Bayview and Rustomjee Vista Bay, and since 12 Dec 2026 also Godrej Horizon, Godrej Bandra Bay, Godrej Bayview (Worli) and Godrej Five Gardens, and quote only what a page I opened states. Kalpataru Magnus and Rustomjee Cleon use project sites whose ownership I could not confirm, and are labelled that way. Buildings without an amenity section have none recorded yet; that does not mean they have none.
 
 Facts were audited against the opened public source pages listed in each building document; unsupported sentences were removed.
 
@@ -65,7 +65,7 @@ Facts were audited against the opened public source pages listed in each buildin
 - Platina in East Avenue Road, Santacruz West: a different building from Platina in G Block BKC (see platina-bkc). Do not merge or exclude by name.
 - "Naman centre" at Prabhadevi: a different building from BKC Naman Centre (Plot C-31). Do not merge.
 
-## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (28)
+## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (32)
 - [Rustomjee Crown](buildings/rustomjee-crown), Prabhadevi, residential
 - [Adani Western Heights](buildings/adani-western-heights), Andheri West, residential and commercial
 - [Adani Linkbay Residences](buildings/adani-linkbay-residences), Andheri West, residential, under construction
@@ -94,5 +94,9 @@ Facts were audited against the opened public source pages listed in each buildin
 - [Rustomjee Balmoral Golf Links](buildings/rustomjee-balmoral-golf-links), Chembur, residential, newly launched
 - [Rustomjee 180 Bayview](buildings/rustomjee-180-bayview), Matunga West, residential, under construction
 - [Rustomjee Vista Bay](buildings/rustomjee-vista-bay), Parel Extension, residential, newly launched
+- [Godrej Horizon](buildings/godrej-horizon), Wadala-Dadar, residential
+- [Godrej Bandra Bay](buildings/godrej-bandra-bay), Bandra West (Reclamation), residential, amenities not recorded
+- [Godrej Bayview (Worli)](buildings/godrej-bayview-worli), Worli, residential
+- [Godrej Five Gardens](buildings/godrej-five-gardens), Matunga, residential
 
 Note: some names that recur in PropAI data are single generic words that can match many buildings. Do not treat a bare name as one building without confirming locality and developer.
