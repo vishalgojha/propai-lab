@@ -4921,9 +4921,13 @@ class SupabaseStorage(Storage):
         return [dict_to_dataclass(RawMessage, d) for d in res.data]
 
     def get_unprocessed_raw_messages(self, limit: int = 100) -> list[RawMessage]:
+        # Groups only. Direct messages are refused at ingestion, but rows
+        # captured before that guard still exist; extraction must never turn
+        # private chats into listings.
         res = self.client.table("raw_messages").select(self.RAW_MESSAGE_SELECT_COLUMNS)\
             .eq("processed", False)\
             .eq("extraction_suppressed", False)\
+            .eq("is_group", True)\
             .order("id", desc=False).limit(limit).execute()
         return [dict_to_dataclass(RawMessage, d) for d in res.data]
 
@@ -4946,6 +4950,7 @@ class SupabaseStorage(Storage):
             # heap I/O before it knows which 25 rows survive the filters.
             keys = self.client.table("raw_messages").select("id,timestamp") \
                 .eq("processed", False) \
+                .eq("is_group", True) \
                 .gte("timestamp", cutoff)
             if not include_suppressed:
                 keys = keys.eq("extraction_suppressed", False)
@@ -4974,6 +4979,7 @@ class SupabaseStorage(Storage):
         def fetch_one(tenant_id: str | None = None) -> list[dict]:
             keys = self.client.table("raw_messages").select("id,timestamp") \
                 .eq("processed", False) \
+                .eq("is_group", True) \
                 .or_(f"timestamp.lt.{cutoff},timestamp.is.null")
             if not include_suppressed:
                 keys = keys.eq("extraction_suppressed", False)
@@ -5157,7 +5163,8 @@ class SupabaseStorage(Storage):
 
     def count_unprocessed_raw(self) -> int:
         res = self.client.table("raw_messages").select("id", count="exact")\
-            .eq("processed", False).execute()
+            .eq("processed", False)\
+            .eq("is_group", True).execute()
         return res.count if hasattr(res, "count") else 0
 
     def has_unprocessed_raw(self) -> bool:
@@ -5170,6 +5177,7 @@ class SupabaseStorage(Storage):
         res = self.client.table("raw_messages").select("id") \
             .eq("processed", False) \
             .eq("extraction_suppressed", False) \
+            .eq("is_group", True) \
             .limit(1).execute()
         return bool(res.data)
 
