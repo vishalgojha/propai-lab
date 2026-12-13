@@ -5,7 +5,7 @@ name: Sunteck Signia Isles
 area_side: BKC
 use: residential
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-13
 ---
 # Sunteck Signia Isles
 
@@ -27,4 +27,4 @@ last_refreshed: 2026-11-28
 
 ## Sources
 - https://www.sunteckindia.com/signia-isles (page opened)
-- https://www.sunteckindia.com/signia-isles (page re-opened 28 Nov 2026 for amenities)
+- https://www.sunteckindia.com/signia-isles (page re-opened 28 Nov 2026 for amenities; re-opened 13 Dec 2026, amenity text unchanged: indoor swimming pool, deck per apartment, OC received)
