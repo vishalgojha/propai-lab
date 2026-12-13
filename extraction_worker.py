@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from threading import Lock
 
 from extraction import get_storage, process_raw_message
-from extraction_controls import extraction_allowed
+from extraction_controls import extraction_allowed, source_context
 from extraction_dedup import _cache_hash, should_skip
 from extraction_scope import market_scope_skip_reason
 from message_identity import is_protocol_event
@@ -293,6 +293,39 @@ def recent_cutoff(now=None) -> str:
     return (current - timedelta(hours=RECENT_WINDOW_HOURS)).isoformat()
 
 
+# Rows that cannot be routed stay queued: a connection that is switched off
+# today may be switched on tomorrow, and only Vishal decides that. They must not
+# hold the front of the lane, so once a cycle meets them the lane resumes after
+# the newest arrival it looked at. Two safeguards keep that honest:
+#   - the position never moves past anything younger than the floor below, so a
+#     message that arrives late (created_at can go slightly backwards when two
+#     inserts commit out of order) surfaces within half an hour;
+#   - the position never moves at all in a cycle where the connection table
+#     could not be read, because a read failure is not a routing verdict.
+_LANE_CURSOR = {"after": None, "after_id": None}
+_LANE_CURSOR_FLOOR = timedelta(minutes=30)
+
+
+def _advance_lane_cursor(lane_stats, now=None) -> None:
+    """Move the lane past rows it looked at but could not route."""
+    if not any(item.get("held", 0) for item in lane_stats):
+        return
+    if any(item.get("storage_error") for item in lane_stats):
+        return
+    newest = max(
+        ((str(item.get("max_created_at") or ""), int(item.get("max_id") or 0))
+         for item in lane_stats),
+        default=("", 0),
+    )
+    if not newest[0]:
+        return
+    floor = ((now or datetime.now(timezone.utc)) - _LANE_CURSOR_FLOOR).isoformat()
+    position = newest if newest[0] <= floor else (floor, 0)
+    current = (str(_LANE_CURSOR.get("after") or ""), int(_LANE_CURSOR.get("after_id") or 0))
+    if position > current:
+        _LANE_CURSOR["after"], _LANE_CURSOR["after_id"] = position
+
+
 def next_fast_batch(storage, cutoff: str, limit: int = BATCH_SIZE, tenant_ids=None):
     """Fetch one FIFO batch from the recent lane."""
     # Consent is applied after the indexed queue read because it depends on
@@ -300,12 +333,20 @@ def next_fast_batch(storage, cutoff: str, limit: int = BATCH_SIZE, tenant_ids=No
     # run of queued, unselected chats cannot consume the entire fresh lane
     # and leave eligible messages waiting behind it.
     scan_limit = min(100, max(limit, limit * 10)) if getattr(storage, "client", None) is not None else limit
+    after = _LANE_CURSOR.get("after")
+    after_id = _LANE_CURSOR.get("after_id")
     try:
         return storage.get_unprocessed_raw_messages_since(
-            cutoff, limit=scan_limit, tenant_ids=tenant_ids, include_suppressed=DRAIN_SUPPRESSED
+            cutoff, limit=scan_limit, tenant_ids=tenant_ids,
+            include_suppressed=DRAIN_SUPPRESSED, after_created_at=after, after_id=after_id,
         )
     except TypeError:
-        return storage.get_unprocessed_raw_messages_since(cutoff, limit=scan_limit)
+        try:
+            return storage.get_unprocessed_raw_messages_since(
+                cutoff, limit=scan_limit, after_created_at=after, after_id=after_id
+            )
+        except TypeError:
+            return storage.get_unprocessed_raw_messages_since(cutoff, limit=scan_limit)
 
 
 def next_backlog_batch(storage, cutoff: str, limit: int = BATCH_SIZE, tenant_ids=None):
@@ -638,6 +679,34 @@ def _flush_skip_batches(storage, stats, protocol_ids, pre_llm_skips, market_scop
         _run(ids, reason, "mark_raw_market_scope_skips", _quarantine_market_scope_skip, reason)
 
 
+def _sender_age_skip_reason(row) -> str | None:
+    """A post already older than the retry window when it reached us.
+
+    The retry window has always refused rows that are stale by arrival. Now that
+    the lane walks arrival order, the age that matters is when the listing was
+    posted, so the same 168-hour policy is measured from the sender's own clock.
+    A week of skew is far beyond any real clock error, so this catches broken
+    senders and backfilled history, not legitimate traffic. The label exists so
+    the count can be reported and any row can be found and reconsidered later.
+    """
+    sent = str(row_value(row, "timestamp") or "")
+    arrived = str(row_value(row, "created_at") or "")
+    if not sent or not arrived:
+        return None
+    try:
+        sent_at = datetime.fromisoformat(sent.replace("Z", "+00:00"))
+        arrived_at = datetime.fromisoformat(arrived.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if sent_at.tzinfo is None:
+        sent_at = sent_at.replace(tzinfo=timezone.utc)
+    if arrived_at.tzinfo is None:
+        arrived_at = arrived_at.replace(tzinfo=timezone.utc)
+    if (arrived_at - sent_at) > timedelta(hours=min(EXTRACTION_RETRY_WINDOW_HOURS, 168)):
+        return "sender_time_older_than_retry_window"
+    return None
+
+
 def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
     """Run the existing per-message pipeline for one reserved lane."""
     stats = {
@@ -651,6 +720,10 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
         "skip_reasons": {},
         "latency_seconds": 0.0,
         "max_latency_seconds": 0.0,
+        "held": 0,
+        "max_created_at": None,
+        "max_id": None,
+        "storage_error": False,
     }
     extractable = []
     protocol_ids = []
@@ -659,6 +732,11 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
 
     for row in rows:
         raw_id = row_value(row, "id")
+        row_created_at = str(row_value(row, "created_at") or "")
+        row_position = (row_created_at, int(raw_id or 0))
+        if row_position > (str(stats["max_created_at"] or ""), int(stats["max_id"] or 0)):
+            stats["max_created_at"] = row_created_at
+            stats["max_id"] = int(raw_id or 0)
         if _row_is_protocol_event(row):
             protocol_ids.append(int(raw_id))
             continue
@@ -671,6 +749,10 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
         skip_reason = should_skip(str(row_value(row, "message") or ""))
         if skip_reason:
             pre_llm_skips.setdefault(skip_reason, []).append(int(raw_id))
+            continue
+        stale_reason = _sender_age_skip_reason(row)
+        if stale_reason:
+            pre_llm_skips.setdefault(stale_reason, []).append(int(raw_id))
             continue
         scope_reason = market_scope_skip_reason(
             str(row_value(row, "message") or ""),
@@ -709,8 +791,34 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
             try:
                 ctx = context_from_raw(row)
                 if not extraction_allowed(storage, ctx.get("tenant_id"), ctx):
+                    # A row with no broker and no instance has nothing to route
+                    # on, so no future connection can claim it: write the
+                    # verdict and take it out of the queue. Every other denial
+                    # stays queued, because the connection behind it may be
+                    # switched on later, and the lane advances past it instead.
+                    routing = source_context(ctx)
+                    unroutable = not (routing.get("broker_id") or routing.get("instance"))
+                    if unroutable:
+                        marker = getattr(storage, "mark_raw_unroutable", None)
+                        if callable(marker):
+                            try:
+                                marker(int(raw_id), "no_source_identity")
+                            except Exception:
+                                print(f"[worker] could not mark unroutable raw row id={raw_id}", flush=True)
+                                traceback.print_exc()
+                                with lock:
+                                    stats["storage_error"] = True
                     with lock:
                         stats["skipped"] += 1
+                        if unroutable:
+                            stats["skip_reasons"]["unroutable:no_source_identity"] = (
+                                stats["skip_reasons"].get("unroutable:no_source_identity", 0) + 1
+                            )
+                        else:
+                            stats["held"] += 1
+                            stats["skip_reasons"]["held:awaiting_source_routing"] = (
+                                stats["skip_reasons"].get("held:awaiting_source_routing", 0) + 1
+                            )
                     return
                 begin_attempt = getattr(storage, "begin_raw_extraction_attempt", None)
                 if begin_attempt:
@@ -820,6 +928,18 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
         f"avg_latency_ms={avg_ms:.1f} max_latency_ms={stats['max_latency_seconds'] * 1000:.1f}",
         flush=True,
     )
+    if stats["held"]:
+        # Held rows are denials, and a denial can also be a read that failed and
+        # failed closed. Ask the connection table once for this lane, not once
+        # per row: if it cannot be read, the cursor must not move this cycle.
+        probe = getattr(storage, "extraction_control_plane_ok", None)
+        if callable(probe):
+            try:
+                if not probe():
+                    stats["storage_error"] = True
+            except Exception:
+                stats["storage_error"] = True
+
     return stats
 
 
@@ -957,6 +1077,7 @@ def run_cycle(storage, retry_counts: dict):
         ]
         lane_stats = [future.result() for future in futures]
 
+    _advance_lane_cursor(lane_stats)
     attempted = sum(item["attempted"] for item in lane_stats)
     processed = sum(item["processed"] for item in lane_stats)
     failed = sum(item["failed"] for item in lane_stats)

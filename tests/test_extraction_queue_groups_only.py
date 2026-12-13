@@ -11,22 +11,26 @@ from storage.supabase import SupabaseStorage
 
 GROUP_ROWS = [
     {"id": 10, "is_group": True, "processed": False, "extraction_suppressed": False,
-     "timestamp": "2026-12-13T05:00:00+00:00", "tenant_id": "t1",
+     "timestamp": "2026-12-13T05:00:00+00:00",
+     "created_at": "2026-12-13T05:00:00+00:00", "tenant_id": "t1",
      "message": "3 BHK for sale in Bandra West, carpet 900 sqft, Rs 4 Cr"},
     {"id": 11, "is_group": True, "processed": False, "extraction_suppressed": False,
-     "timestamp": "2026-11-01T05:00:00+00:00", "tenant_id": "t1",
+     "timestamp": "2026-11-01T05:00:00+00:00",
+     "created_at": "2026-11-01T05:00:00+00:00", "tenant_id": "t1",
      "message": "2 BHK for rent in Khar West, carpet 700 sqft, Rs 1.2 lakh"},
     {"id": 12, "is_group": True, "processed": False, "extraction_suppressed": False,
-     "timestamp": None, "tenant_id": "t2",
+     "timestamp": None, "created_at": "2026-11-01T05:00:00+00:00", "tenant_id": "t2",
      "message": "Shop for sale in Bandra West, carpet 400 sqft, Rs 2 Cr"},
 ]
 
 DIRECT_ROWS = [
     {"id": 20, "is_group": False, "processed": False, "extraction_suppressed": False,
-     "timestamp": "2026-12-13T05:00:00+00:00", "tenant_id": "t1",
+     "timestamp": "2026-12-13T05:00:00+00:00",
+     "created_at": "2026-12-13T05:00:00+00:00", "tenant_id": "t1",
      "message": "private chat: send me your bank details"},
     {"id": 21, "is_group": False, "processed": False, "extraction_suppressed": False,
-     "timestamp": "2026-11-01T05:00:00+00:00", "tenant_id": "t2",
+     "timestamp": "2026-11-01T05:00:00+00:00",
+     "created_at": "2026-11-01T05:00:00+00:00", "tenant_id": "t2",
      "message": "private chat: 3 BHK Bandra 5 Cr"},
 ]
 

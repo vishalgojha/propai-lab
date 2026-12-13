@@ -4230,6 +4230,20 @@ class SupabaseStorage(Storage):
         except Exception:
             return False
 
+    def extraction_control_plane_ok(self) -> bool:
+        """Say whether the connection table could be read at all.
+
+        ``is_extraction_allowed_for_source`` fails closed and returns False for
+        both "not allowed" and "could not read". The worker needs the
+        difference, because a read failure is not a routing verdict and must
+        never move the lane cursor past real rows.
+        """
+        try:
+            self.client.table("org_whatsapp_connections").select("id").limit(1).execute()
+            return True
+        except Exception:
+            return False
+
     def is_extraction_allowed_for_source(self, tenant_id, *, broker_id=None, instance=None) -> bool:
         """Require an unambiguous source connection in this tenant to be running.
 
@@ -4931,13 +4945,23 @@ class SupabaseStorage(Storage):
             .order("id", desc=False).limit(limit).execute()
         return [dict_to_dataclass(RawMessage, d) for d in res.data]
 
-    def get_unprocessed_raw_messages_since(self, cutoff: str, limit: int = 100, tenant_ids: list[str] | None = None, include_suppressed: bool = False) -> list[RawMessage]:
-        """Return the unprocessed recent lane in message-time FIFO order.
+    def get_unprocessed_raw_messages_since(self, cutoff: str, limit: int = 100, tenant_ids: list[str] | None = None, include_suppressed: bool = False, after_created_at: str | None = None, after_id: int | None = None) -> list[RawMessage]:
+        """Return the unprocessed recent lane in arrival order.
 
-        Keep the ordering aligned with the partial timestamp index.  Ordering
-        by id here made PostgREST scan the entire pending FIFO index while
-        filtering out old backlog rows, which could time out as a 500 response
-        once the queue became large.
+        The lane walks ``created_at``, which the database sets at insert, not
+        ``timestamp``, which is the sender's own send time and can arrive in any
+        order. A queue needs arrival order: a message that reaches us late is
+        still work, and ordering by the sender's clock hides it behind rows that
+        arrived earlier.
+
+        The read is served by the existing partial indexes on
+        (created_at, id) for pending group rows:
+        ``idx_raw_messages_expiry_queue_created_at_id``, filtered on
+        ``processed = false AND is_group = true``, and
+        ``idx_raw_messages_expiry_eligible_created_at_id``, which adds
+        ``coalesce(extraction_outcome, '') <> 'running'``. The pair index is not
+        a covering index for this query and does not include tenant_id, so a
+        per-tenant fetch still walks it and filters tenant by row.
         """
         # A combined IN (...) query has to satisfy one global timestamp
         # ordering across tenants. Postgres then prefers the older global
@@ -4948,15 +4972,26 @@ class SupabaseStorage(Storage):
             # Probe the FIFO using narrow index-friendly rows first. Reading
             # raw_payload during the ordered scan makes Postgres perform wide
             # heap I/O before it knows which 25 rows survive the filters.
-            keys = self.client.table("raw_messages").select("id,timestamp") \
+            keys = self.client.table("raw_messages").select("id,created_at") \
                 .eq("processed", False) \
                 .eq("is_group", True) \
-                .gte("timestamp", cutoff)
+                .gte("created_at", cutoff)
             if not include_suppressed:
                 keys = keys.eq("extraction_suppressed", False)
             if tenant_id is not None:
                 keys = keys.eq("tenant_id", tenant_id)
-            key_rows = keys.order("timestamp", desc=False).order("id", desc=False).limit(limit).execute().data or []
+            if after_created_at:
+                # Resume past rows this process has already looked at. The
+                # position is the pair of arrival time and id, so a batch that
+                # ends inside one arrival timestamp does not drop the rest.
+                if after_id is None:
+                    keys = keys.gt("created_at", after_created_at)
+                else:
+                    keys = keys.or_(
+                        f"created_at.gt.{after_created_at},"
+                        f"and(created_at.eq.{after_created_at},id.gt.{int(after_id)})"
+                    )
+            key_rows = keys.order("created_at", desc=False).order("id", desc=False).limit(limit).execute().data or []
             ids = [int(item["id"]) for item in key_rows if item.get("id") is not None]
             if not ids:
                 return []
@@ -4966,26 +5001,28 @@ class SupabaseStorage(Storage):
 
         if tenant_ids is not None:
             rows = [item for tenant_id in tenant_ids for item in fetch_one(tenant_id)]
-            rows.sort(key=lambda item: (item.get("timestamp") or "", int(item.get("id") or 0)))
+            rows.sort(key=lambda item: (item.get("created_at") or "", int(item.get("id") or 0)))
             return [dict_to_dataclass(RawMessage, d) for d in rows[:limit]]
         return [dict_to_dataclass(RawMessage, d) for d in fetch_one()]
 
     def get_unprocessed_raw_messages_before(self, cutoff: str, limit: int = 100, tenant_ids: list[str] | None = None, include_suppressed: bool = False) -> list[RawMessage]:
-        """Return the unprocessed historical lane in message-time FIFO order.
+        """Return the unprocessed historical lane in arrival order.
 
-        Legacy rows with a null timestamp are included in the backlog so they
-        cannot be stranded by the two-lane cutoff.
+        Both lanes read the same clock, ``created_at``, which the database sets
+        at insert, so the two lanes partition the queue by arrival and their
+        union is the whole of it. ``created_at`` is NOT NULL, so the backlog
+        needs no null branch: every row that arrived before the cutoff is here.
         """
         def fetch_one(tenant_id: str | None = None) -> list[dict]:
-            keys = self.client.table("raw_messages").select("id,timestamp") \
+            keys = self.client.table("raw_messages").select("id,created_at") \
                 .eq("processed", False) \
                 .eq("is_group", True) \
-                .or_(f"timestamp.lt.{cutoff},timestamp.is.null")
+                .lt("created_at", cutoff)
             if not include_suppressed:
                 keys = keys.eq("extraction_suppressed", False)
             if tenant_id is not None:
                 keys = keys.eq("tenant_id", tenant_id)
-            key_rows = keys.order("id", desc=False).limit(limit).execute().data or []
+            key_rows = keys.order("created_at", desc=False).order("id", desc=False).limit(limit).execute().data or []
             ids = [int(item["id"]) for item in key_rows if item.get("id") is not None]
             if not ids:
                 return []
@@ -4995,7 +5032,7 @@ class SupabaseStorage(Storage):
 
         if tenant_ids is not None:
             rows = [item for tenant_id in tenant_ids for item in fetch_one(tenant_id)]
-            rows.sort(key=lambda item: int(item.get("id") or 0))
+            rows.sort(key=lambda item: (item.get("created_at") or "", int(item.get("id") or 0)))
             return [dict_to_dataclass(RawMessage, d) for d in rows[:limit]]
         return [dict_to_dataclass(RawMessage, d) for d in fetch_one()]
 
@@ -5061,8 +5098,20 @@ class SupabaseStorage(Storage):
         query = self.client.table("raw_messages").update(dict(payload)).in_("id", ids)
         if require_unprocessed:
             query = query.eq("processed", False)
-        query.execute()
-        return len(ids)
+        # Ask for the updated rows so the caller reports what changed, not what
+        # was requested. Clients that answer without a body fall back to the
+        # count the write reported, and never to zero, because the stall alert
+        # reads this number.
+        response = query.select("id").execute()
+        body = getattr(response, "data", None)
+        if body:
+            return len(body)
+        matched = getattr(response, "count", None)
+        if matched is not None:
+            return int(matched)
+        if body is None:
+            return len(ids)
+        return 0
 
     def mark_raw_protocol_events(self, raw_ids) -> int:
         """Quarantine a batch of transport/control events without deleting them."""
@@ -5082,6 +5131,23 @@ class SupabaseStorage(Storage):
             "extraction_suppressed": True,
             "extraction_outcome": f"pre_llm:{safe_reason}",
         })
+
+    def mark_raw_unroutable(self, raw_id: int, reason: str) -> None:
+        """Record a source with nothing to route on and take the row out of the queue.
+
+        Only used for rows with no source identity at all: no broker and no
+        instance, so there is nothing a connection could later be matched
+        against. The row is retained as raw evidence and suppressed, so nothing
+        about it can ever reach a listing.
+        """
+        safe_reason = str(reason or "unknown")[:80]
+        self.client.table("raw_messages").update({
+            "processed": True,
+            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "extraction_suppressed": True,
+            "extraction_outcome": f"unroutable:{safe_reason}",
+            "extraction_last_error": "Raw retained; this source carries no broker or instance to route on"[:500],
+        }).eq("id", int(raw_id)).eq("processed", False).execute()
 
     def mark_raw_market_scope_skips(self, raw_ids, reason: str) -> int:
         """Keep a batch of out-of-scope rows while making them ineligible."""
