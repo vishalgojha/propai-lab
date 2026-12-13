@@ -1,6 +1,7 @@
 """Direct extraction calls must skip empty input before parser/model work."""
 
 from extraction import process_raw_message
+import extraction_controls
 
 
 class _Storage:
@@ -10,8 +11,14 @@ class _Storage:
     def mark_raw_pre_llm_skip(self, raw_id, reason):
         self.skips.append((raw_id, reason))
 
+    def mark_raw_pre_llm_skips(self, raw_ids, reason):
+        for raw_id in raw_ids:
+            self.skips.append((raw_id, reason))
+        return len(raw_ids)
 
-def test_direct_empty_call_is_skipped_before_pipeline():
+
+def test_direct_empty_call_is_skipped_before_pipeline(monkeypatch):
+    monkeypatch.setattr(extraction_controls, "extraction_allowed", lambda *a, **k: True)
     storage = _Storage()
     context = {
         "tenant_id": "tenant-1",

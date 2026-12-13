@@ -31,6 +31,31 @@ from pathlib import Path
 
 _logger = logging.getLogger(__name__)
 
+
+def _held_without_model_result(raw_id) -> dict:
+    """Verdict for a row the free parser cannot handle while the model is off."""
+    return {
+        "raw_id": raw_id,
+        "parsed_ids": [],
+        "listing_ids": [],
+        "requirement_ids": [],
+        "storage_status": "held",
+        "extraction_source": "held:ai_not_approved",
+    }
+
+
+def ai_extraction_enabled() -> bool:
+    """Whether this deployment may call a paid extraction model.
+
+    The 6 December decision was a free deterministic extractor with the model
+    reserved for posts the parser cannot handle. The worker had drifted to
+    calling the model first, at a measured cost per row, so the model is off
+    unless someone turns it on deliberately. Read at call time, not import
+    time, so a test or an operator can change it without a redeploy.
+    """
+    return os.getenv("EXTRACTION_AI_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+
+
 from message_identity import is_protocol_event
 from extraction_dedup import should_skip
 from extraction_scope import market_scope_skip_reason
@@ -4577,6 +4602,21 @@ def _process_raw_message(raw_id: int, ctx: dict, storage=None):
                         "extraction_source": "hash_duplicate",
                     }
 
+
+    if not parsed_listings and not ai_extraction_enabled():
+        # No paid model is approved, and the deterministic parser found nothing
+        # to store. Leave the row queued rather than spending on it or marking
+        # it consumed: a later parser, or an approved model run, can still take
+        # it. The label is countable so the hold is visible in the table.
+        try:
+            get_bus().publish("extraction.held", {
+                "raw_id": raw_id,
+                "reason": "ai_not_approved",
+                "message": msg_text[:200],
+            })
+        except Exception:
+            pass
+        return _held_without_model_result(raw_id)
 
     if not parsed_listings:
         # AI receives one independent source unit: either the original message

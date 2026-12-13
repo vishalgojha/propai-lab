@@ -812,6 +812,21 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
                 result = process_raw_message(raw_id, ctx, storage=storage)
                 if isinstance(result, dict) and result.get("storage_status") == "failed":
                     raise RuntimeError("extraction completed without a successful parsed-row write")
+                if isinstance(result, dict) and result.get("storage_status") == "held":
+                    # The row needs a parser or a model this deployment is not
+                    # allowed to run. It stays queued and is counted as held,
+                    # never as processed, so nothing is silently consumed.
+                    finish_attempt = getattr(storage, "finish_raw_extraction_attempt", None)
+                    if finish_attempt and attempt_id:
+                        finish_attempt(attempt_id, "skipped", reason="ai_not_approved")
+                    with lock:
+                        stats["skipped"] += 1
+                        stats["held"] += 1
+                        stats["skip_reasons"]["held:ai_not_approved"] = (
+                            stats["skip_reasons"].get("held:ai_not_approved", 0) + 1
+                        )
+                        retry_counts.pop(raw_id, None)
+                    return
                 finish_attempt = getattr(storage, "finish_raw_extraction_attempt", None)
                 if finish_attempt and attempt_id:
                     storage_status = result.get("storage_status") if isinstance(result, dict) else "stored"
