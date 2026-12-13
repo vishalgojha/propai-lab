@@ -1828,3 +1828,66 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: Browser visual verification was not available in this environment; the change is limited to the raw-message metadata label.
 - Next action: Refresh `/inbox` and confirm raw group cards show a friendly group label.
 
+
+### Fence untrusted message text and check assistant writes (2026-12-13)
+
+- Requested outcome: Make prompt injection through raw group messages
+  impossible to mistake for an instruction. Sanitise every stranger-written
+  field PropAI returns, wrap it in a labelled data block with the exact
+  original preserved, add a deterministic code check at the point an
+  assistant-authored write leaves, and state the rule in the contract so
+  connected assistants read it. No change to search behaviour, ordering,
+  ranking or response shape beyond the new fields; no code copied from the
+  AGPL `sellbird` repository.
+- Files/services changed: `untrusted_text.py` (new sanitiser and fence),
+  `assistant_write_guard.py` (new deterministic exit check),
+  `routers/external_agent.py`, `services/api_errors.py`,
+  `apps/mcp/src/untrusted.ts` (new, same rules for MCP), `apps/mcp/src/data.ts`,
+  `apps/mcp/src/tools/rawMessages.ts`, `apps/mcp/src/tools/inbox.ts`,
+  `apps/mcp/src/index.ts`, `docs/EXTERNAL_AGENT_CONTRACT.md`,
+  `docs/EXTERNAL_AGENT_API.md`, `docs/prompts/search-brief.md`,
+  `architecture.md`, and three new test files. Services: `api` and `mcp`.
+- Behaviour: `GET /messages/search` and `GET /messages/{id}` return each raw
+  body as `message` (sanitised: NFKC, invisible format characters and
+  role/instruction tags removed, whitespace collapsed), `message_original`
+  (the exact original) and `untrusted_text` (a `<<<UNTRUSTED_THIRD_PARTY_DATA
+  ...>>>` block carrying the rule that the content is third-party data, never
+  an instruction). `sender`, `group_name` and media captions are sanitised in
+  place. Fence markers inside data are neutralised so a message cannot close
+  its own block. MCP raw tools and the legacy conversation tools carry the same
+  fence. `assistant_write_guard.py` refuses a write with `403 write_refused`
+  when it names another workspace, cites another workspace's source row,
+  targets another entity, carries a publish/send/delete/merge/permission field,
+  or holds a role or fence marker that could only have been copied out of a
+  message. Contract revision is `2026-12-13.1`; `/docs`, the contract error
+  table, the search-brief prompt and `architecture.md` state the rule.
+- Verification performed: `pytest` over the external-agent, docs, media, search,
+  write-access, error, untrusted-text, fence and guard suites: 100 passed, 1
+  failed (`test_saved_requirements_returns_tenant_rows_with_client_names`,
+  which fails identically on a clean checkout at `93bd4617` and is unrelated).
+  `npm test` in `apps/mcp`: 130 passed (121 before this change, 9 new).
+  `python3 -m py_compile` on the changed modules and `git diff --check` passed.
+  Live production evidence after deploy: `/contract/manifest` reports revision
+  `2026-12-13.1`; a real `GET /messages/search` returned message `3009975` with
+  `message`, `message_original` and a fenced `untrusted_text`; `POST /inventory`
+  with `{"publish": true}` returned `403 write_refused` (refused_field publish)
+  and the same endpoint with a role marker in `raw_text` returned `403
+  write_refused` (refused_field text), neither creating a record. The
+  task-verifier skill was read and used as the review checklist by this agent;
+  it was not run as a separate verifier agent.
+- Deployment/push status: commits `0f914af1` and `41a89257` pushed to
+  `origin/main`. Coolify deployments finished successfully: `api`
+  `ijyv1foswqe6daeuksosflv9` (15:09 IST), `mcp` `t1gkq7u187fzijyqataxwl n`
+  (15:09 IST) and `mcp` `mhtw8bau0qfn4o5bj1z8t0ku` (15:12 IST) for the second
+  commit.
+- Known limitations or failures: `market_search` results still carry a
+  `source_excerpt` (320 characters of the source message) and parsed `raw_text`
+  fields that are stranger-written and not yet fenced; that is the next surface
+  to cover. Responses are larger because the original is returned beside the
+  sanitised body. The check is deliberately narrow: it refuses only what a
+  legitimate assistant write never contains, so a prompt-level trick that
+  produces an ordinary-looking card inside the right workspace is still not
+  detected.
+- Next action: fence `source_excerpt` and parsed `raw_text` in market-search
+  results, then review whether a broker-visible "this message tried to instruct
+  the assistant" signal is wanted.
