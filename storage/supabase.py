@@ -103,6 +103,11 @@ from services.indexnow import notify_public_listing
 from market.retrieval import sort_retrieval_results
 
 
+# The provider's own instance name. Every raw row carries it, and it names the
+# provider's session, not a broker, so it can never identify a connection.
+PROVIDER_INSTANCE_NAME = "propai-whatsmeow"
+
+
 _EMOJI_ICON_RE = re.compile(
     "["
     "\U0001F1E0-\U0001F1FF"
@@ -4247,6 +4252,17 @@ class SupabaseStorage(Storage):
     def is_extraction_allowed_for_source(self, tenant_id, *, broker_id=None, instance=None) -> bool:
         """Require an unambiguous source connection in this tenant to be running.
 
+        The broker decides routing. Raw rows carry the WhatsApp instance string
+        (``propai-whatsmeow``), which names the provider's instance, not a
+        broker, so it can never equal a connection's instance_name; requiring
+        both to match denied every row in the queue, running connections
+        included. A broker that matches exactly one connection therefore decides
+        on its own, the instance is consulted only when the row carries no
+        broker at all, and two possible connections is still a refusal. A row
+        that names an instance other than the provider's own must agree with the
+        connection its broker points at: a row naming a different phone is a
+        conflict, not a match.
+
         Never substitute another phone, including retired broker aliases.
         Unknown historical sources stay queued until their routing is known.
         """
@@ -4256,9 +4272,26 @@ class SupabaseStorage(Storage):
             rows = self.client.table("org_whatsapp_connections").select(
                 "id,broker_id,instance_name,is_active,extraction_status"
             ).eq("organization_id", str(tenant_id)).execute().data or []
-            matches = [row for row in rows
-                       if (not broker_id or str(row.get("broker_id") or "") == str(broker_id))
-                       and (not instance or str(row.get("instance_name") or "") == str(instance))]
+            if broker_id:
+                # The broker decides. A broker that matches nothing is a
+                # refusal, never a reason to fall back to another phone. When
+                # the row also names an instance, it must be the provider's own
+                # shared string or the connection's instance_name; anything else
+                # names a different phone and is a conflict.
+                matches = [
+                    row for row in rows
+                    if str(row.get("broker_id") or "") == str(broker_id)
+                    and (
+                        not instance
+                        or str(instance) == PROVIDER_INSTANCE_NAME
+                        or str(row.get("instance_name") or "") == str(instance)
+                    )
+                ]
+            elif instance:
+                matches = [row for row in rows
+                           if str(row.get("instance_name") or "") == str(instance)]
+            else:
+                matches = []
             return (len(matches) == 1
                     and matches[0].get("is_active") is True
                     and matches[0].get("extraction_status") == "running")

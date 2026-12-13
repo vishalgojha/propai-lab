@@ -230,13 +230,14 @@ def _deny(monkeypatch):
     monkeypatch.setattr(extraction_worker, "context_from_raw", lambda row: dict(row))
 
 
-def test_row_with_no_source_identity_is_marked(monkeypatch):
+def test_row_with_no_source_identity_is_held_not_marked(monkeypatch):
+    """Missing identity is not proof a row can never be routed, so it waits."""
     _deny(monkeypatch)
     storage = _WorkerStorage()
     stats = _process_lane(storage, [_row(51)], "fast", 8, {})
-    assert storage.marked == [(51, "no_source_identity")]
-    assert stats["skip_reasons"]["unroutable:no_source_identity"] == 1
-    assert stats["held"] == 0
+    assert storage.marked == []
+    assert stats["held"] == 1
+    assert stats["skip_reasons"]["held:awaiting_source_routing"] == 1
 
 
 def test_routable_but_denied_row_is_held_not_marked(monkeypatch):
@@ -281,19 +282,6 @@ def test_probe_runs_once_per_lane_not_once_per_row(monkeypatch):
     rows = [_row(60 + i, {"broker_id": "phone-x"}) for i in range(6)]
     _process_lane(_Counting(), rows, "fast", 8, {})
     assert len(calls) == 1
-
-
-def test_mark_failure_sets_the_storage_error_flag(monkeypatch):
-    """An intermittent write failure must not let the cursor move past real rows."""
-    _deny(monkeypatch)
-
-    class _Failing(_WorkerStorage):
-        def mark_raw_unroutable(self, raw_id, reason):
-            raise RuntimeError("timeout")
-
-    storage = _Failing()
-    stats = _process_lane(storage, [_row(54)], "fast", 8, {})
-    assert stats["storage_error"] is True
 
 # --- sender-age guard --------------------------------------------------------
 

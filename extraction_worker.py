@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from threading import Lock
 
 from extraction import get_storage, process_raw_message
-from extraction_controls import extraction_allowed, source_context
+from extraction_controls import extraction_allowed
 from extraction_dedup import _cache_hash, should_skip
 from extraction_scope import market_scope_skip_reason
 from message_identity import is_protocol_event
@@ -791,34 +791,17 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
             try:
                 ctx = context_from_raw(row)
                 if not extraction_allowed(storage, ctx.get("tenant_id"), ctx):
-                    # A row with no broker and no instance has nothing to route
-                    # on, so no future connection can claim it: write the
-                    # verdict and take it out of the queue. Every other denial
-                    # stays queued, because the connection behind it may be
-                    # switched on later, and the lane advances past it instead.
-                    routing = source_context(ctx)
-                    unroutable = not (routing.get("broker_id") or routing.get("instance"))
-                    if unroutable:
-                        marker = getattr(storage, "mark_raw_unroutable", None)
-                        if callable(marker):
-                            try:
-                                marker(int(raw_id), "no_source_identity")
-                            except Exception:
-                                print(f"[worker] could not mark unroutable raw row id={raw_id}", flush=True)
-                                traceback.print_exc()
-                                with lock:
-                                    stats["storage_error"] = True
+                    # Nothing here is proven unroutable. A row with no broker and
+                    # no instance is missing identity, not impossible to route:
+                    # something could attribute it later, and the payload shape
+                    # has not been measured. So every denial stays queued and the
+                    # lane walks past it on arrival order instead.
                     with lock:
                         stats["skipped"] += 1
-                        if unroutable:
-                            stats["skip_reasons"]["unroutable:no_source_identity"] = (
-                                stats["skip_reasons"].get("unroutable:no_source_identity", 0) + 1
-                            )
-                        else:
-                            stats["held"] += 1
-                            stats["skip_reasons"]["held:awaiting_source_routing"] = (
-                                stats["skip_reasons"].get("held:awaiting_source_routing", 0) + 1
-                            )
+                        stats["held"] += 1
+                        stats["skip_reasons"]["held:awaiting_source_routing"] = (
+                            stats["skip_reasons"].get("held:awaiting_source_routing", 0) + 1
+                        )
                     return
                 begin_attempt = getattr(storage, "begin_raw_extraction_attempt", None)
                 if begin_attempt:
