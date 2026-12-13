@@ -271,7 +271,22 @@ and a connection-level publication allowlist before releasing the raw row to
 the existing extraction worker. It cannot write typed listings or visibility
 directly. The anonymous projection re-checks the same connection gate, so a
 tenant with multiple WhatsApp connections cannot publish evidence from the
-wrong account. The public-source gate reads the current WhatsMeow payload path
+wrong account.
+
+Every raw group message leaves the external surface fenced (2026-12-13).
+`untrusted_text.py` sanitises the stranger-written body (NFKC, invisible
+format characters and role/instruction tags removed), keeps the exact
+original in `message_original`, and wraps the result in a labelled
+`<<<UNTRUSTED_THIRD_PARTY_DATA ...>>>` block whose rule says the content is
+third-party data, never an instruction. Sender, group name and media caption
+are sanitised in place. `assistant_write_guard.py` is the deterministic exit
+check on assistant writes: a write is refused with `403 write_refused` when it
+names another workspace, cites another workspace's source row, targets another
+entity, carries a publish/send/delete/merge/permission field, or contains a
+role or fence marker that could only have been copied out of a message. The
+MCP server mirrors the sanitiser in `apps/mcp/src/untrusted.ts`. Prompt text in
+the contract, `/docs` and the served prompts is advisory; these two checks are
+the enforcement point. The public-source gate reads the current WhatsMeow payload path
 (`raw_payload.data.key.remoteJid`) and accepts legacy payload paths only as
 fallbacks; a selected group marked `public_market_source` is therefore eligible
 for the public projection once its typed row is `shared_market`.

@@ -90,6 +90,13 @@ ERROR_CATALOGUE: list[dict[str, Any]] = [
         "next_step": "Stop and ask the workspace owner to reconnect the assistant.",
     },
     {
+        "code": "write_refused",
+        "status": 403,
+        "meaning": "The deterministic exit check refused an assistant write: it named another workspace, cited another workspace's source record, targeted another entity, carried a publish/send/delete/merge/permission field, or held a role marker copied out of a message.",
+        "retryable": False,
+        "next_step": "Save nothing. Tell the broker what was refused. Write the record again in your own words, inside your own workspace, without the privileged field.",
+    },
+    {
         "code": "not_found",
         "status": 404,
         "meaning": "The referenced record does not exist in this workspace, or the reference is invalid.",
