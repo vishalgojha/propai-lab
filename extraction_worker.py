@@ -587,6 +587,57 @@ def _remove_unselected_rows(storage, lane_rows):
     return filtered, suppressed
 
 
+def _flush_skip_batches(storage, stats, protocol_ids, pre_llm_skips, market_scope_skips):
+    """Write each gate rejection once per reason instead of once per row.
+
+    A cycle used to spend one Supabase round-trip per row on marking skips, and
+    in a batch where every row is rejected before the model that was the whole
+    cost of the cycle. The decisions do not change: the same rows are rejected
+    for the same reason and marked with the same columns. Only the number of
+    writes changes, and the per-row path stays as the fallback for storage that
+    has no bulk method.
+    """
+
+    def _count(reason, count):
+        stats["skipped"] += count
+        stats["skip_reasons"][reason] = stats["skip_reasons"].get(reason, 0) + count
+
+    def _run(ids, reason, bulk_name, single, label):
+        if not ids:
+            return
+        bulk = getattr(storage, bulk_name, None)
+        if callable(bulk):
+            try:
+                if label is None:
+                    bulk(ids)
+                else:
+                    bulk(ids, label)
+                _count(reason, len(ids))
+                return
+            except Exception:
+                print(f"[worker] bulk {bulk_name} failed for {len(ids)} rows; using per-row marks",
+                      flush=True)
+                traceback.print_exc()
+        for raw_id in ids:
+            try:
+                if label is None:
+                    single(storage, raw_id)
+                else:
+                    single(storage, raw_id, label)
+                _count(reason, 1)
+            except Exception:
+                print(f"[worker] could not quarantine raw row id={raw_id}", flush=True)
+                traceback.print_exc()
+                stats["failed"] += 1
+
+    _run(protocol_ids, "protocol_event", "mark_raw_protocol_events",
+         _quarantine_protocol_event, None)
+    for reason, ids in pre_llm_skips.items():
+        _run(ids, reason, "mark_raw_pre_llm_skips", _quarantine_pre_llm_skip, reason)
+    for reason, ids in market_scope_skips.items():
+        _run(ids, reason, "mark_raw_market_scope_skips", _quarantine_market_scope_skip, reason)
+
+
 def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
     """Run the existing per-message pipeline for one reserved lane."""
     stats = {
@@ -602,62 +653,31 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
         "max_latency_seconds": 0.0,
     }
     extractable = []
+    protocol_ids = []
+    pre_llm_skips = {}
+    market_scope_skips = {}
 
     for row in rows:
         raw_id = row_value(row, "id")
         if _row_is_protocol_event(row):
-            try:
-                _quarantine_protocol_event(storage, int(raw_id))
-                stats["skipped"] += 1
-                stats["skip_reasons"]["protocol_event"] = (
-                    stats["skip_reasons"].get("protocol_event", 0) + 1
-                )
-            except Exception:
-                print(f"[worker] could not quarantine protocol raw row id={raw_id}", flush=True)
-                traceback.print_exc()
-                stats["failed"] += 1
+            protocol_ids.append(int(raw_id))
             continue
         # Outgoing messages include PropAI's own self-chat/assistant replies.
         # They remain raw evidence but must never be reinterpreted as a new
         # listing or requirement. Incoming 1:1 DMs are intentionally eligible.
         if _raw_message_from_me(row):
-            try:
-                _quarantine_pre_llm_skip(storage, int(raw_id), "outgoing_message")
-                stats["skipped"] += 1
-                stats["skip_reasons"]["outgoing_message"] = (
-                    stats["skip_reasons"].get("outgoing_message", 0) + 1
-                )
-            except Exception:
-                print(f"[worker] could not quarantine outgoing raw row id={raw_id}", flush=True)
-                traceback.print_exc()
-                stats["failed"] += 1
+            pre_llm_skips.setdefault("outgoing_message", []).append(int(raw_id))
             continue
         skip_reason = should_skip(str(row_value(row, "message") or ""))
         if skip_reason:
-            try:
-                _quarantine_pre_llm_skip(storage, int(raw_id), skip_reason)
-                stats["skipped"] += 1
-                stats["skip_reasons"][skip_reason] = (
-                    stats["skip_reasons"].get(skip_reason, 0) + 1
-                )
-            except Exception:
-                print(f"[worker] could not mark pre-LLM skip raw row id={raw_id}", flush=True)
-                traceback.print_exc()
-                stats["failed"] += 1
+            pre_llm_skips.setdefault(skip_reason, []).append(int(raw_id))
             continue
         scope_reason = market_scope_skip_reason(
             str(row_value(row, "message") or ""),
             storage.get_workspace_market_preferences(row_value(row, "tenant_id")),
         ) if hasattr(storage, "get_workspace_market_preferences") else None
         if scope_reason:
-            try:
-                _quarantine_market_scope_skip(storage, int(raw_id), scope_reason)
-                stats["skipped"] += 1
-                stats["skip_reasons"][scope_reason] = stats["skip_reasons"].get(scope_reason, 0) + 1
-            except Exception:
-                print(f"[worker] could not mark market-scope raw row id={raw_id}", flush=True)
-                traceback.print_exc()
-                stats["failed"] += 1
+            market_scope_skips.setdefault(scope_reason, []).append(int(raw_id))
             continue
         attempts = int(row_value(row, "extraction_attempts", retry_counts.get(raw_id, 0)) or 0)
 
@@ -674,6 +694,8 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
             continue
 
         extractable.append(row)
+
+    _flush_skip_batches(storage, stats, protocol_ids, pre_llm_skips, market_scope_skips)
 
     if extractable and slots > 0:
         lock = Lock()
@@ -1037,6 +1059,11 @@ def main():
                     f"remaining=not_counted cleared={cleared}",
                     flush=True,
                 )
+                # A cycle that cleared rows means more work is probably queued.
+                # Go straight into the next fetch instead of paying the poll
+                # interval with a full queue behind us. The poll interval still
+                # waits whenever a cycle found nothing to do.
+                continue
         except Exception as exc:
             last_error = str(exc)[:500]
             print("[worker] Cycle error:", flush=True)

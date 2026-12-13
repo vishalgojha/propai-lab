@@ -5048,6 +5048,52 @@ class SupabaseStorage(Storage):
             "extraction_last_error": "Raw retained; locality is outside the selected extraction market"[:500],
         }).eq("id", int(raw_id)).eq("processed", False).execute()
 
+    def _mark_raw_many(self, raw_ids, payload: dict, *, require_unprocessed: bool = False) -> int:
+        """Mark many raw rows in one update. Returns how many ids were written."""
+        ids = []
+        for raw_id in raw_ids or []:
+            try:
+                ids.append(int(raw_id))
+            except (TypeError, ValueError):
+                continue
+        if not ids:
+            return 0
+        query = self.client.table("raw_messages").update(dict(payload)).in_("id", ids)
+        if require_unprocessed:
+            query = query.eq("processed", False)
+        query.execute()
+        return len(ids)
+
+    def mark_raw_protocol_events(self, raw_ids) -> int:
+        """Quarantine a batch of transport/control events without deleting them."""
+        return self._mark_raw_many(raw_ids, {
+            "processed": True,
+            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "extraction_suppressed": True,
+            "extraction_outcome": "protocol_event",
+        })
+
+    def mark_raw_pre_llm_skips(self, raw_ids, reason: str) -> int:
+        """Record one deterministic pre-LLM skip reason for a batch of rows."""
+        safe_reason = str(reason or "unknown")[:80]
+        return self._mark_raw_many(raw_ids, {
+            "processed": True,
+            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "extraction_suppressed": True,
+            "extraction_outcome": f"pre_llm:{safe_reason}",
+        })
+
+    def mark_raw_market_scope_skips(self, raw_ids, reason: str) -> int:
+        """Keep a batch of out-of-scope rows while making them ineligible."""
+        safe_reason = str(reason or "outside_market_scope")[:80]
+        return self._mark_raw_many(raw_ids, {
+            "processed": True,
+            "processed_at": datetime.now(timezone.utc).isoformat(),
+            "extraction_suppressed": True,
+            "extraction_outcome": f"market_scope:{safe_reason}",
+            "extraction_last_error": "Raw retained; locality is outside the selected extraction market"[:500],
+        }, require_unprocessed=True)
+
     def retry_raw_extraction(self, raw_id: int, tenant_id: str) -> dict | None:
         """Release one tenant-owned raw row back to the extraction worker."""
         if not raw_id or not tenant_id:
