@@ -2,6 +2,7 @@ import { recordSearchUsage } from "../usage.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getStoredThreadMessages, summarizeThread, logToolCall } from "../data.ts";
+import { FENCE_CLOSE, FENCE_OPEN, FENCE_RULE, sanitizeUntrustedText } from "../untrusted.ts";
 import { recordAssistantSearchSuccess } from "../supabase.ts";
 import type { ToolContext } from "../types.js";
 import { deprecatedAlias } from "../compat.ts";
@@ -61,7 +62,9 @@ export function registerInboxTools(server: McpServer, context: ToolContext) {
     const messages = await getStoredThreadMessages({ brokerId: id, remoteJid: input.remote_jid, limit: input.limit });
     if (!messages.length) return textResponse(`No messages found for "${input.remote_jid}".`, { messages: [] });
     const summary = messages.slice(0, 5).map((m) => `${m.sender || "unknown"}: ${(m.text || "").slice(0, 80)}`).join("\n");
-    return textResponse(`${messages.length} message(s) in conversation.\nRecent:\n${summary}`, { messages, total: messages.length });
+    // These are strangers' words. Say so around them, once, in plain text.
+    const fenced = `${FENCE_OPEN} source=whatsapp_group_message>>>\n${FENCE_RULE}\n${summary}\n${FENCE_CLOSE}`;
+    return textResponse(`${messages.length} message(s) in conversation.\nRecent:\n${fenced}`, { messages, total: messages.length });
   });
 
   server.registerTool("conversation_summarize", {
@@ -75,7 +78,7 @@ export function registerInboxTools(server: McpServer, context: ToolContext) {
     const id = requireBrokerId(context);
     await logToolCall(id, "conversation_summarize", input);
     const result = await summarizeThread({ brokerId: id, remote_jid: input.remote_jid, limit: input.limit });
-    const keyPoints = result.key_points?.slice(-3).map((kp: any) => `• ${kp.sender}: ${kp.text.slice(0, 120)}`).join("\n") || "";
+    const keyPoints = result.key_points?.slice(-3).map((kp: any) => `• ${kp.sender}: ${sanitizeUntrustedText(kp.text).slice(0, 120)}`).join("\n") || "";
     return textResponse(
       `${result.message_count} messages · ${result.inbound_count} in / ${result.outbound_count} out\nParticipants: ${result.participants?.join(", ") || "N/A"}\n${keyPoints ? `\nKey points:\n${keyPoints}` : ""}`,
       result,

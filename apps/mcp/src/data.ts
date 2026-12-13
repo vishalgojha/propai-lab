@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { sanitizeUntrustedText } from "./untrusted.ts";
 import { supabase } from "./supabase.ts";
 import { semanticSearch } from "./embedding.ts";
 import { formatBudgetRange, formatCurrencyCr, formatDate, formatPerSqft, listingLabel, toNumber, formatSqft } from "./format.ts";
@@ -2282,13 +2283,16 @@ export async function getStoredThreadMessages(input: {
   if (error) throw new Error(error.message);
   return (data || []).map((row: any) => ({
     remote_jid: row.sender_jid || row.group_name || "",
-    text: row.message || null,
-    sender: row.sender || null,
+    // Stranger-written: sanitised in place, exact original kept beside it.
+    text: row.message ? sanitizeUntrustedText(row.message) : null,
+    text_original: row.message || null,
+    sender: row.sender ? sanitizeUntrustedText(row.sender) : null,
     timestamp: row.timestamp || null,
     created_at: row.created_at || null,
   })) as Array<{
     remote_jid: string;
     text: string | null;
+    text_original: string | null;
     sender: string | null;
     timestamp: string | null;
     created_at: string | null;
