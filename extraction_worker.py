@@ -30,10 +30,14 @@ POLL_INTERVAL = int(os.getenv("EXTRACTION_WORKER_POLL_SECONDS", "5"))
 _configured_batch_size = int(os.getenv("EXTRACTION_WORKER_BATCH_SIZE", "50"))
 BATCH_SIZE = max(1, min(100, _configured_batch_size))
 MAX_RETRIES = int(os.getenv("EXTRACTION_WORKER_MAX_RETRIES", "5"))
-# A raw message gets one wall-clock day to be parsed. This is durable in
-# Supabase rather than an in-memory retry counter, so restarts do not reopen
-# an unlimited retry loop.
-EXTRACTION_RETRY_WINDOW_HOURS = 24
+# A raw message gets one wall-clock day to be parsed by default. This is durable
+# in Supabase rather than an in-memory retry counter, so restarts do not reopen
+# an unlimited retry loop. The window is configurable because the fast lane
+# clears a bounded number of rows per hour: when more rows are queued inside the
+# window than the lane can reach, a fixed 24 hours expires messages that were
+# never attempted (1,000 rows were skipped this way on 2026-12-13).
+_configured_retry_window = int(os.getenv("EXTRACTION_RETRY_WINDOW_HOURS", "24"))
+EXTRACTION_RETRY_WINDOW_HOURS = max(1, min(720, _configured_retry_window))
 EXPIRY_CLEANUP_INTERVAL_SECONDS = max(
     60.0, float(os.getenv("EXTRACTION_EXPIRY_CLEANUP_INTERVAL_SECONDS", "300"))
 )
@@ -826,7 +830,8 @@ def run_cycle(storage, retry_counts: dict):
             expired = int(expire(age_hours=EXTRACTION_RETRY_WINDOW_HOURS, limit=max(500, BATCH_SIZE)) or 0)
             if expired:
                 print(
-                    f"[worker] skipped {expired} messages whose 24-hour extraction window expired",
+                    f"[worker] skipped {expired} messages whose "
+                    f"{EXTRACTION_RETRY_WINDOW_HOURS}-hour extraction window expired",
                     flush=True,
                 )
         except Exception:
