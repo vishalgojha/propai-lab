@@ -587,40 +587,7 @@ def _remove_unselected_rows(storage, lane_rows):
     return filtered, suppressed
 
 
-class _CyclePreferenceCache:
-    """One workspace-market read per tenant per cycle.
-
-    The market-scope gate asks for a tenant's preferences on every row, and in a
-    cycle where most rows are skipped before any provider call that read is the
-    per-row cost. Inside one cycle the answer cannot change, so it is read once
-    per tenant. The cache is created at the start of a cycle and never outlives
-    it, and it is keyed by tenant id so one tenant's preferences can never answer
-    for another. A failed read is not cached: the next row tries again, so the
-    gate decides exactly what it decided before.
-    """
-
-    def __init__(self, loader):
-        self._loader = loader
-        self._values: dict[str, object] = {}
-        self._lock = Lock()
-
-    def get(self, tenant_id):
-        key = str(tenant_id or "")
-        with self._lock:
-            if key in self._values:
-                return self._values[key]
-        try:
-            value = self._loader(tenant_id)
-        except Exception:
-            print(f"[worker] workspace preferences read failed for tenant {key}", flush=True)
-            traceback.print_exc()
-            return None
-        with self._lock:
-            self._values.setdefault(key, value)
-            return self._values[key]
-
-
-def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict, preferences=None):
+def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict):
     """Run the existing per-message pipeline for one reserved lane."""
     stats = {
         "lane": lane,
@@ -678,15 +645,9 @@ def _process_lane(storage, rows, lane: str, slots: int, retry_counts: dict, pref
                 traceback.print_exc()
                 stats["failed"] += 1
             continue
-        if preferences is not None:
-            tenant_preferences = preferences.get(row_value(row, "tenant_id"))
-        else:
-            tenant_preferences = storage.get_workspace_market_preferences(
-                row_value(row, "tenant_id")
-            )
         scope_reason = market_scope_skip_reason(
             str(row_value(row, "message") or ""),
-            tenant_preferences,
+            storage.get_workspace_market_preferences(row_value(row, "tenant_id")),
         ) if hasattr(storage, "get_workspace_market_preferences") else None
         if scope_reason:
             try:
@@ -966,12 +927,9 @@ def run_cycle(storage, retry_counts: dict):
     # The lane executors reserve disjoint slot pools, so both lanes can make
     # progress at once while their combined extraction calls remain bounded
     # by CONCURRENCY.
-    preferences = None
-    if hasattr(storage, "get_workspace_market_preferences"):
-        preferences = _CyclePreferenceCache(storage.get_workspace_market_preferences)
     with ThreadPoolExecutor(max_workers=2) as lane_pool:
         futures = [
-            lane_pool.submit(_process_lane, storage, rows, lane, slots, retry_counts, preferences)
+            lane_pool.submit(_process_lane, storage, rows, lane, slots, retry_counts)
             for lane, slots, rows in lane_rows
             if slots > 0
         ]
