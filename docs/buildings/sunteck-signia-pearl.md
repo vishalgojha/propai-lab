@@ -5,7 +5,7 @@ name: Sunteck Signia Pearl
 area_side: BKC
 use: residential
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-14
 ---
 # Sunteck Signia Pearl
 
@@ -28,4 +28,4 @@ last_refreshed: 2026-11-28
 
 ## Sources
 - https://www.sunteckindia.com/signia-pearl (page opened)
-- https://www.sunteckindia.com/signia-pearl (page re-opened 28 Nov 2026 for amenities)
+- https://www.sunteckindia.com/signia-pearl (page re-opened 28 Nov 2026 for amenities; re-opened 14 Dec 2026, amenity text unchanged: indoor pool, indoor games zone, children's play area, grand entrance lobby, landscaped gardens; OC received)
