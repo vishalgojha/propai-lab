@@ -5,7 +5,7 @@ name: Ten BKC (Adani Ten BKC)
 area_side: BKC / Bandra East
 use: residential
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-15
 ---
 # Ten BKC (Adani Ten BKC)
 
@@ -35,4 +35,4 @@ last_refreshed: 2026-11-28
 ## Sources
 - https://www.squareyards.com/mumbai-residential-property/adani-ten-bkc/13655/project/rera/p51800004889 (page opened)
 - https://www.livemint.com/companies/news/real-estate-db-realty-valor-estate-adani-goodhomes-bkc-project-ten-bkc-redevelopment-projects-11736923924590.html (page opened)
-- https://www.adanirealty.com/residential-projects/mumbai/ten-bkc (page opened 28 Nov 2026; amenities, area)
+- https://www.adanirealty.com/residential-projects/mumbai/ten-bkc (page opened 28 Nov 2026; amenities, area; re-opened 15 Dec 2026, still lists reflexology path, senior citizens area, 2.9 acres open spaces, imposing lobby; page also shows "Under Construction" beside a possession line of 06/2024, which contradicts itself)
