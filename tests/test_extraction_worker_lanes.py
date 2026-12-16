@@ -211,6 +211,7 @@ def test_failed_fast_lane_does_not_block_backlog(monkeypatch):
 
     monkeypatch.setattr(extraction_worker, "FAST_LANE_SLOTS", 1)
     monkeypatch.setattr(extraction_worker, "BACKLOG_LANE_SLOTS", 1)
+    monkeypatch.setattr(extraction_worker, "LIVE_ONLY", False)
     monkeypatch.setattr(extraction_worker, "BATCH_SIZE", 7)
     monkeypatch.setattr(
         extraction_worker,

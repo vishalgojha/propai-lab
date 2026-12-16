@@ -78,6 +78,20 @@ existing source-selection, tenant, dedupe, and publication gates. Queued raw
 rows remain available for an explicit resume, but the worker's bounded retry
 window and expiry cleanup can make older rows ineligible before resume.
 
+## External reasoning boundary (2026-12-16)
+
+PropAI is the ingestion and domain-knowledge layer, not a competing general
+purpose assistant. WhatsApp capture and source-grounded live extraction remain
+available so the workspace can maintain a useful typed knowledge base. Raw
+evidence and typed records are exposed through authenticated REST/MCP contracts
+for external assistants such as ChatGPT or Claude to reason over.
+
+Historical extraction draining, repair inference, building enrichment, and
+semantic indexing are maintenance or retrieval optimizations rather than
+ingestion requirements. They are disabled by default and require explicit
+operator enablement, preventing idle PropAI deployments from continuously
+spending on model/provider work while preserving raw source evidence.
+
 ## Brokerage workspace and shared-market boundary
 
 PropAI is the brokerage workspace over a controlled multi-tenant market, not

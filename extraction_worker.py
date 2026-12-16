@@ -57,7 +57,7 @@ CONCURRENCY = max(1, min(100, _configured_concurrency))
 # Keep fresh WhatsApp messages moving while the historical queue drains. The
 # total remains CONCURRENCY; these knobs only divide the existing pool.
 RECENT_WINDOW_HOURS = float(os.getenv("EXTRACTION_WORKER_RECENT_WINDOW_HOURS", "24"))
-LIVE_ONLY = os.getenv("EXTRACTION_WORKER_LIVE_ONLY", "false").strip().lower() in {
+LIVE_ONLY = os.getenv("EXTRACTION_WORKER_LIVE_ONLY", "true").strip().lower() in {
     "1", "true", "yes", "on"
 }
 # Reply context is carried on each raw row, so extraction calls do not depend
@@ -101,7 +101,7 @@ DRAIN_TENANT_ID = os.getenv("EXTRACTION_WORKER_DRAIN_TENANT_ID", "").strip() or 
 # both lane values explicitly for a deliberate freshness priority.
 _default_fast_slots = max(1, CONCURRENCY // 2) if CONCURRENCY > 1 else 1
 _requested_fast_slots = int(os.getenv("EXTRACTION_WORKER_FAST_LANE_SLOTS", str(_default_fast_slots)))
-_requested_backlog_raw = os.getenv("EXTRACTION_WORKER_BACKLOG_LANE_SLOTS", "").strip()
+_requested_backlog_raw = os.getenv("EXTRACTION_WORKER_BACKLOG_LANE_SLOTS", "0").strip()
 if _requested_backlog_raw:
     # If both lane knobs are supplied, keep their sum within the existing
     # provider ceiling; explicit lane settings also raise the effective pool

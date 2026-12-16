@@ -45,12 +45,32 @@ def main() -> None:
     )
 
     storage = get_storage()
+    enabled = os.getenv("BUILDING_ENRICHMENT_ENABLED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
     batch_size = int(os.getenv("BUILDING_ENRICHMENT_WORKER_BATCH_SIZE", "10"))
     concurrency = max(1, min(10, int(os.getenv("BUILDING_ENRICHMENT_WORKER_CONCURRENCY", "4"))))
     poll_interval = max(15, int(os.getenv("BUILDING_ENRICHMENT_WORKER_POLL_SECONDS", "30")))
     confidence_threshold = float(os.getenv("BUILDING_ENRICHMENT_CONFIDENCE_THRESHOLD", "0.7"))
     max_retries = int(os.getenv("BUILDING_ENRICHMENT_MAX_RETRIES", "3"))
     preferred_provider = "google_places"
+
+    worker_config = {
+        "enabled": enabled,
+        "batch_size": batch_size,
+        "concurrency": concurrency,
+        "poll_interval": poll_interval,
+        "confidence_threshold": confidence_threshold,
+        "max_retries": max_retries,
+        "provider": preferred_provider,
+    }
+    if not enabled:
+        try:
+            write_heartbeat(storage, status="stopped", config=worker_config)
+        except Exception:
+            logging.getLogger(__name__).exception("Unable to write disabled building worker heartbeat")
+        print("Building enrichment worker disabled; external enrichment requires explicit enablement", flush=True)
+        return
 
     worker = BuildingEnrichmentWorker(
         storage,
@@ -65,14 +85,6 @@ def main() -> None:
     )
     worker.start()
 
-    worker_config = {
-        "batch_size": batch_size,
-        "concurrency": concurrency,
-        "poll_interval": poll_interval,
-        "confidence_threshold": confidence_threshold,
-        "max_retries": max_retries,
-        "provider": preferred_provider,
-    }
     activity = {
         "started_at": datetime.now(timezone.utc).isoformat(),
         "last_cycle_at": None,

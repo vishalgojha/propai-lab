@@ -12,6 +12,9 @@ from extraction import get_storage
 
 POLL = max(15.0, float(os.getenv("EXTRACTION_REPAIR_WORKER_POLL_SECONDS", "30")))
 BATCH = max(1, min(10, int(os.getenv("EXTRACTION_REPAIR_WORKER_BATCH_SIZE", "2"))))
+ENABLED = os.getenv("EXTRACTION_REPAIR_WORKER_ENABLED", "false").strip().lower() in {
+    "1", "true", "yes", "on"
+}
 
 
 def _heartbeat(storage, *, status: str, metrics: dict, last_error: str | None = None) -> None:
@@ -90,6 +93,10 @@ run_once.last_stats = {"attempted": 0, "succeeded": 0, "failed": 0, "no_split": 
 def main() -> None:
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
     storage = get_storage()
+    if not ENABLED:
+        _heartbeat(storage, status="stopped", metrics={"enabled": False, "poll_seconds": POLL, "batch_size": BATCH})
+        print("[repair-worker] disabled; historical repair inference requires explicit enablement", flush=True)
+        return
     print(f"[repair-worker] started batch={BATCH} poll={POLL}s", flush=True)
     started_at = datetime.now(timezone.utc).isoformat()
     metrics = {
