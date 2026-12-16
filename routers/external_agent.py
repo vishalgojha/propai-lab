@@ -689,9 +689,28 @@ def _guard_assistant_write(**kwargs) -> None:
         ) from exc
 
 
-def _raw_message_window(since: str, until: str) -> tuple[str, str]:
+def _raw_message_window(since: str, until: str, window_days: int | None = None) -> tuple[str, str]:
     """Return one bounded, timezone-aware window for raw evidence reads."""
     now = datetime.now(timezone.utc)
+
+    if window_days is not None:
+        if window_days < 1 or window_days > RAW_MESSAGE_MAX_WINDOW_DAYS:
+            raise ApiError(
+                422,
+                "invalid_window",
+                f"window_days must be between 1 and {RAW_MESSAGE_MAX_WINDOW_DAYS}",
+                next_step=f"Send window_days between 1 and {RAW_MESSAGE_MAX_WINDOW_DAYS}, or use since and until.",
+                extra={"parameter": "window_days", "max_window_days": RAW_MESSAGE_MAX_WINDOW_DAYS},
+            )
+        if since.strip() or until.strip():
+            raise ApiError(
+                422,
+                "window_conflict",
+                "Send window_days or since/until, not both",
+                next_step="Use window_days=7 for a recent bounded search, or send explicit since and until dates.",
+            )
+        until = now.isoformat()
+        since = (now - timedelta(days=window_days)).isoformat()
 
     def parse(value: str, label: str) -> datetime | None:
         if not value.strip():
@@ -1117,6 +1136,7 @@ async def external_raw_message_search(
     scope: str = Query("groups", pattern="^groups$"),
     since: str = "",
     until: str = "",
+    window_days: int | None = Query(default=None, ge=1, le=RAW_MESSAGE_MAX_WINDOW_DAYS),
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0),
     cursor: str = "",
@@ -1126,7 +1146,7 @@ async def external_raw_message_search(
     _require_scope(key, "raw_messages:read")
     if scope != "groups":
         raise ApiError(422, "invalid_request", "Only scope=groups is supported; private messages are unavailable")
-    since_value, until_value = _raw_message_window(since, until)
+    since_value, until_value = _raw_message_window(since, until, window_days)
     days = max(1, (datetime.fromisoformat(until_value) - datetime.fromisoformat(since_value)).days)
     terms = _message_query_terms(q)
     after_at: str | None = None

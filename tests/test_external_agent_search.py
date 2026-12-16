@@ -161,6 +161,16 @@ def test_raw_message_window_rejects_invalid_or_reversed_dates():
         external_agent._raw_message_window("2026-11-10T00:00:00Z", "2026-11-09T00:00:00Z")
 
 
+def test_raw_message_window_accepts_window_days_for_external_clients():
+    start, end = external_agent._raw_message_window("", "", window_days=7)
+    parsed_start = external_agent.datetime.fromisoformat(start)
+    parsed_end = external_agent.datetime.fromisoformat(end)
+    assert (parsed_end.date() - parsed_start.date()).days == 7
+
+    with pytest.raises(HTTPException, match="window_days or since/until"):
+        external_agent._raw_message_window("2026-12-01T00:00:00Z", "", window_days=7)
+
+
 def test_public_agent_guide_is_fetchable_without_a_key():
     response = asyncio.run(external_agent.external_agent_docs())
     guide = response.body.decode("utf-8")

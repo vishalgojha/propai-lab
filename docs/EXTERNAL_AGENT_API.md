@@ -134,7 +134,7 @@ Read endpoints:
 | `GET /automatch/{requirement_id}` | Read existing explainable match suggestions | `limit` |
 | `GET /workspace/attention` | Summarise open follow-ups and standing searches | None |
 | `GET /followups` | List private follow-ups | None |
-| `GET /messages/search` | Search captured WhatsApp source messages | `q`, `scope`, `since`, `until`, `limit`, `offset` |
+| `GET /messages/search` | Search captured WhatsApp source messages | `q`, `scope`, `window_days` or `since`/`until`, `limit`, `offset` |
 | `GET /messages/{raw_message_id}` | Fetch one full source message, including a transient `media` block | `raw_message_id` from search results |
 | `GET /messages/{raw_message_id}/conversation` | Legacy route; private-message context is retired and it always returns 403 | None |
 | `GET /messages/{raw_message_id}/media` | Mint a 5-minute signed URL for the message's transient media (images/documents only; 410 once deleted or expired) | None |
@@ -280,8 +280,10 @@ The default and only message-search scope is `groups`. Private messages are
 rejected before persistence and are unavailable to external agents.
 
 If `since` and `until` are omitted, the API searches the most recent 30 days.
-An explicit window may not exceed 90 calendar days; invalid or reversed
-timestamps return `422` rather than widening the search.
+Clients may instead send `window_days=7` (1–90) for a bounded recent search;
+`window_days` cannot be combined with `since` or `until`. An explicit window
+may not exceed 90 calendar days; invalid or reversed timestamps return `422`
+rather than widening the search.
 
 Example group-message search:
 

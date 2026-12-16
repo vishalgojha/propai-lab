@@ -1934,3 +1934,14 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Next action: Repair or remove the unrelated untracked MCP client compile errors, run the full MCP test suite, push the two changed files, redeploy `mcp`, then repeat the same 1-day, 3-day, and 30-day Instinct searches with one narrow and one multi-criteria query.
 
 - Deployment update: API deployment `8gz6dwhlqwmymkfkij1undfv` finished successfully on commit `7b6ce8e2`, which is the route used by Instinct. MCP deployment `5w2dxsgodo1sktyx44zi2ltp` also finished, but Coolify pulled commit `2014cf4b` from its configured source; that commit is not descended from `7b6ce8e2` and does not contain these MCP source changes. The MCP deployment is therefore recorded as successful infrastructure activity, not as proof that this fix is live in MCP. No further redeploy was attempted because Instinct uses the API route.
+- Live verification update: The broker's 13:14–13:31 IST response captures confirmed that `GET /listings/search` returned structured rows, while `GET /messages/search` returned `search_timeout` for the default 30-day window. The API logs also showed authenticated `/api/external/v1/workspace/attention` traffic, so the external credential was valid. The failure was isolated to raw-message search behavior.
+
+### Add bounded window support to external raw-message search (2026-12-16)
+
+- Requested outcome: Make Instinct's `GET /api/external/v1/messages/search` honor `window_days=7` instead of silently falling back to the 30-day default.
+- Files/services changed: `routers/external_agent.py`, `tests/test_external_agent_search.py`, `docs/EXTERNAL_AGENT_API.md`, and this report. No data or schema changed.
+- Behavior: `window_days` is now accepted from 1–90, applied to the actual query window, and rejected clearly when combined with `since`/`until`. The response continues to echo the actual window used.
+- Verification performed: New/related window tests passed (`3 passed`); `py_compile` and `git diff --check` passed. The broader external-agent test invocation was stopped after an existing slow/failing test; its complete result was not used as a pass claim.
+- Deployment/push status: Pending commit and API redeployment.
+- Known limitations: This fixes the ignored parameter and should make 7-day calls materially narrower, but a live authenticated raw-message call still needs to be repeated after deployment. The API may still return `search_timeout` for unusually broad terms even inside seven days, correctly rather than as empty results.
+- Next action: Push and redeploy `api`, then repeat the same `window_days=7` and default-window calls from Instinct and inspect the response's `window.days`.
