@@ -33,6 +33,12 @@ type MarketSearchResult = {
   results: unknown[];
   totalResults: number;
   suggestedFollowUps: string[];
+  search_scope?: {
+    returned: number;
+    requested_limit: number;
+    exhaustive: false;
+    note: string;
+  };
 };
 
 const LOCALITY_PATTERN = /(?:in|at|near|around)\s+([A-Za-z][A-Za-z\s]*?)(?=\s+(?:between|from|under|below|upto|up\s+to|above|over|within|for\s+(?:sale|rent|lease)|(?:sale|rent|lease)\b)|\s*(?:,|\||$|\d|bhd|bhk))/i;
@@ -48,6 +54,10 @@ const FRESH_PATTERN = /\b(new|fresh|latest|recent|today|this\s*week|just\s*poste
 const BUILDING_PATTERN = /\b(in|at|for)\s+([A-Z][A-Za-z\s]+?)\s+(?:building|tower|complex|heights|park|residency|chambers)\b/i;
 
 const CITIES = new Set(["mumbai", "pune", "thane", "navi mumbai", "delhi", "bangalore", "hyderabad", "chennai", "kolkata", "ahmedabad", "surat", "jaipur", "lucknow", "noida", "gurgaon", "goa"]);
+
+function normalizedText(value: unknown) {
+  return String(value || "").toLowerCase().replace(/\s+/g, " ").trim();
+}
 
 function toCr(amount: number, unit?: string): number {
   const u = (unit || "cr").toLowerCase();
@@ -266,11 +276,24 @@ function semanticRows(rows: SemanticResult[]) {
 }
 
 function filteredSemanticRows(rows: SemanticResult[], params: ExtractedParams) {
+  const locality = normalizedText(params.locality || "");
   return rows.filter((row) => {
     const metadata = row.metadata || {};
     const transaction = String(metadata.transaction_type || "").toLowerCase();
     if (params.propertyType && params.propertyType !== "all" && transaction && transaction !== params.propertyType) return false;
-    if (params.bhk != null && metadata.bhk != null && Number(metadata.bhk) !== params.bhk) return false;
+    if (params.propertyType && params.propertyType !== "all" && !transaction) return false;
+    if (params.bhk != null && Number(metadata.bhk) !== params.bhk) return false;
+    if (locality) {
+      const haystack = normalizedText([
+        metadata.locality,
+        metadata.micro_market,
+        metadata.location,
+        metadata.building_name,
+        metadata.summary_title,
+        row.content,
+      ].filter(Boolean).join(" "));
+      if (!haystack.includes(locality)) return false;
+    }
     const amount = Number(metadata.total_asking_price || metadata.monthly_rent || metadata.budget_max || metadata.budget_min || 0);
     if (params.minPriceCr != null && (!amount || amount < params.minPriceCr * 10_000_000)) return false;
     if (params.maxPriceCr != null && (!amount || amount > params.maxPriceCr * 10_000_000)) return false;
@@ -323,6 +346,12 @@ export async function executeMarketSearch(input: MarketSearchInput): Promise<Mar
         explanation: buildExplanation(intent, { ...extracted, locality, city }, combined.length),
         results: combined,
         totalResults: combined.length,
+        search_scope: {
+          returned: combined.length,
+          requested_limit: limit,
+          exhaustive: false,
+          note: "This is a bounded, source-backed result page, not a count of every matching WhatsApp message or property. Use offset or a narrower query for another page.",
+        },
         suggestedFollowUps: buildFollowUps(intent, { ...extracted, locality, city }),
       };
     }

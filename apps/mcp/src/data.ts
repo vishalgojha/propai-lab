@@ -728,6 +728,10 @@ export async function searchPublicListings(input: {
     deal_type: input.deal_type,
     min_last_seen: input.min_last_seen,
     sort: input.sort,
+    // Fetch enough source candidates to survive parsing/filtering, but keep
+    // the raw scan bounded by the requested page instead of reading 2,000
+    // wide rows for every market search.
+    limit: Math.min(Math.max(limit * 10, 100), 1000),
   });
   const merged = [...typed, ...sourceRows];
   return normalizePublicListings(merged).slice(input.offset || 0, (input.offset || 0) + limit);
@@ -812,7 +816,10 @@ export async function searchSourceBackedListings(input: {
   const since = input.since ? new Date(input.since) : new Date(until.getTime() - 90 * 86400000);
   let query = supabase
     .from("raw_messages")
-    .select("id, group_name, sender, timestamp, message, is_group, raw_payload")
+    // Keep this scan narrow. The raw payload is large and is not needed to
+    // parse/filter a source-backed listing; selecting it made wide-window
+    // searches move JSON before filtering.
+    .select("id, group_name, sender, timestamp, message, is_group")
     .eq("tenant_id", input.tenantId)
     .gte("timestamp", since.toISOString())
     .lte("timestamp", until.toISOString())
@@ -825,9 +832,7 @@ export async function searchSourceBackedListings(input: {
   const parsed = (data || []).flatMap((row: any) => {
     const text = String(row.message || "");
     if (queryTerms.length && !queryTerms.every((term) => text.toLowerCase().includes(term))) return [];
-    const payload = parseMaybeJson(row.raw_payload);
-    const senderPhone = typeof payload.sender_phone === "string" ? payload.sender_phone : null;
-    return parseRawMessageListing({ rawId: row.id, group: row.group_name, timestamp: row.timestamp, sender: row.sender, phone: senderPhone, text });
+    return parseRawMessageListing({ rawId: row.id, group: row.group_name, timestamp: row.timestamp, sender: row.sender, phone: null, text });
   });
   const filtered = filterNormalizedListings(clusterNormalizedListings(parsed), {
     locality: input.locality,
@@ -2385,8 +2390,16 @@ export async function searchRawMessages(input: RawMessageSearchInput) {
 
   // Keep each PostgREST full-text query bounded. This preserves the public
   // 30-day search contract while avoiding one large tenant scan timing out.
-  const fetchLimit = Math.min(normalized.offset + normalized.limit + 1, 501);
-  const windowResults = await Promise.all(windows.map(async ([windowSince, windowUntil]) => {
+  // Do not fan out every seven-day window at once. A 90-day request can create
+  // thirteen concurrent scans against the same raw-message table, which makes
+  // an otherwise valid search hit the database statement timeout. Windows are
+  // newest-first and we stop as soon as the requested page plus one extra row
+  // is available; the remaining window is represented by has_more.
+  const fetchLimit = Math.min(normalized.offset + normalized.limit + 1, 101);
+  const windowResults: Array<{ rows: RawMessageSearchResult[]; hasMore: boolean }> = [];
+  let rowsCollected = 0;
+  let stoppedEarly = false;
+  for (const [windowSince, windowUntil] of windows) {
     let query = supabase
       .from("raw_messages")
       .select(RAW_MESSAGE_SEARCH_COLUMNS)
@@ -2409,8 +2422,14 @@ export async function searchRawMessages(input: RawMessageSearchInput) {
       ...row,
       chat_jid: row.chat_jid || (row.is_group ? row.group_name : null),
     }));
-    return { rows, hasMore: rows.length === fetchLimit };
-  }));
+    const hasMore = rows.length === fetchLimit;
+    windowResults.push({ rows, hasMore });
+    rowsCollected += rows.length;
+    if (rowsCollected >= normalized.offset + normalized.limit + 1) {
+      stoppedEarly = true;
+      break;
+    }
+  }
 
   const byId = new Map<number, RawMessageSearchResult>();
   for (const result of windowResults) {
@@ -2418,11 +2437,12 @@ export async function searchRawMessages(input: RawMessageSearchInput) {
   }
   const rows = sortRawMessageResults([...byId.values()]);
   const items = rows.slice(normalized.offset, normalized.offset + normalized.limit);
+  const hasMore = stoppedEarly || windowResults.some((result) => result.hasMore) || rows.length > normalized.offset + normalized.limit;
   return {
     ...normalized,
     items,
-    has_more: windowResults.some((result) => result.hasMore) || rows.length > normalized.offset + normalized.limit,
-    next_cursor: windowResults.some((result) => result.hasMore) || rows.length > normalized.offset + normalized.limit
+    has_more: hasMore,
+    next_cursor: hasMore
       ? String(normalized.offset + normalized.limit)
       : null,
   };
