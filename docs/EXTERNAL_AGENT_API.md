@@ -279,7 +279,7 @@ at `GET /approvals`. Approve or reject one with
 The default and only message-search scope is `groups`. Private messages are
 rejected before persistence and are unavailable to external agents.
 
-If `since` and `until` are omitted, the API searches the most recent 30 days.
+If `since` and `until` are omitted, the API searches the most recent 7 days.
 Clients may instead send `window_days=7` (1–90) for a bounded recent search;
 `window_days` cannot be combined with `since` or `until`. An explicit window
 may not exceed 90 calendar days; invalid or reversed timestamps return `422`
@@ -425,7 +425,7 @@ West, up to Rs 3 lakh"):
    `3bhk bandra`, and each nearby pocket the brief covers (`Khar`, `Pali
    Hill`). Quote a building or a project name when you need it exactly
    (`"gokul residency"`). Keep `limit` at 100 and set `since` to the window you
-   actually want. If `since` is omitted the API uses the last 30 days; an
+   actually want. If `since` is omitted the API uses the last 7 days; an
    explicit window may not exceed 90 days.
 2. Filter and rank the returned rows yourself against the full requirement:
    configuration, rent versus sale, locality, budget, furnishing and any

@@ -1945,3 +1945,14 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Deployment/push status: Pending commit and API redeployment.
 - Known limitations: This fixes the ignored parameter and should make 7-day calls materially narrower, but a live authenticated raw-message call still needs to be repeated after deployment. The API may still return `search_timeout` for unusually broad terms even inside seven days, correctly rather than as empty results.
 - Next action: Push and redeploy `api`, then repeat the same `window_days=7` and default-window calls from Instinct and inspect the response's `window.days`.
+- Deployment update: API deployment `timpxzfqvsx8qtwpkhpserl1` finished successfully on commit `7e4017fe`. The route now honors `window_days`; the follow-up change below is pending deployment.
+
+### Make raw-message search safe by default (2026-12-16)
+
+- Requested outcome: Ensure Instinct can call `GET /api/external/v1/messages/search` without timing out when it omits a window parameter.
+- Files/services changed: `routers/external_agent.py`, `tests/test_external_agent_search.py`, `docs/EXTERNAL_AGENT_API.md`, and this report. No data or schema changed.
+- Behavior: The default raw-message search window is now 7 days, chosen to stay within the measured live search limit. Explicit `window_days=30` or `since`/`until` remains available for deliberate wider searches.
+- Verification performed: Window tests passed (`3 passed`); Python compilation and `git diff --check` passed.
+- Deployment/push status: Pending commit and API redeployment.
+- Known limitations: Explicit broad windows can still return a truthful `search_timeout` when the search term is too common; this is no longer silently treated as an empty result.
+- Next action: Push and redeploy API, then retest Instinct with no window, `window_days=7`, and explicit `window_days=30`.

@@ -730,13 +730,13 @@ def _raw_message_window(since: str, until: str, window_days: int | None = None) 
         return parsed.astimezone(timezone.utc)
 
     end = parse(until, "until") or now
-    start = parse(since, "since") or (end - timedelta(days=30))
+    start = parse(since, "since") or (end - timedelta(days=RAW_MESSAGE_DEFAULT_WINDOW_DAYS))
     if start > end:
         raise ApiError(
             422,
             "invalid_request",
             "since must be earlier than until",
-            next_step="Send since earlier than until, or omit both to use the default 30-day window.",
+            next_step="Send since earlier than until, or omit both to use the default 7-day window.",
         )
     if (end.date() - start.date()).days > 90:
         raise ApiError(
@@ -753,7 +753,7 @@ def _raw_message_window(since: str, until: str, window_days: int | None = None) 
 
 
 RAW_MESSAGE_MAX_WINDOW_DAYS = 90
-RAW_MESSAGE_DEFAULT_WINDOW_DAYS = 30
+RAW_MESSAGE_DEFAULT_WINDOW_DAYS = 7
 #: Window that a broad term is known to finish inside, used in retry guidance.
 RAW_MESSAGE_SAFE_WINDOW_DAYS = 7
 #: More terms than this makes a literal search slower without helping recall.

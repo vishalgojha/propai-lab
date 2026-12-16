@@ -144,11 +144,11 @@ def test_search_rejects_unknown_scope(monkeypatch):
     assert scope_parameter["schema"]["pattern"] == "^groups$"
 
 
-def test_raw_message_window_defaults_to_recent_30_days_and_caps_history():
+def test_raw_message_window_defaults_to_recent_7_days_and_caps_history():
     start, end = external_agent._raw_message_window("", "")
     parsed_start = external_agent.datetime.fromisoformat(start)
     parsed_end = external_agent.datetime.fromisoformat(end)
-    assert (parsed_end.date() - parsed_start.date()).days == 30
+    assert (parsed_end.date() - parsed_start.date()).days == 7
 
     with pytest.raises(HTTPException, match="90-day window"):
         external_agent._raw_message_window("2026-01-01T00:00:00Z", "2026-04-02T00:00:00Z")
