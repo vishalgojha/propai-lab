@@ -1909,3 +1909,5 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Deployment/push status: Push and Coolify redeployment are pending at report creation. No database schema or data mutation was made.
 - Known limitations or failures: Live Supabase compute/billing metrics were not available through the current connection, so the audit is code/config based. Existing Coolify environment overrides can intentionally supersede these safer defaults.
 - Next action: Push the change, redeploy the worker-bearing Coolify project, then confirm deployment commits and inspect Supabase CPU/query metrics after one normal operating window.
+
+- Deployment update: Commit `6b40c2e7` was pushed to `origin/main`. Coolify deployments completed for `api` (`svtirt1lyljyhsvukfzisefg`) and `extraction-worker` (`mws5onck2v57do9gh7mecfna`; Coolify reported an older source SHA in its final record), plus `tenant-boundary-repair-worker` (`86gv1tzqhlhnrdg4s0hig1nm`). `semantic-embedding-worker` (`hdbjebsxv4xkmju7rbfoawmv`) was still `in_progress` at the last check, so the independent verdict remains **PARTIAL** until it finishes and its live environment is confirmed.
