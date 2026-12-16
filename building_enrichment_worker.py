@@ -46,8 +46,8 @@ def main() -> None:
 
     storage = get_storage()
     batch_size = int(os.getenv("BUILDING_ENRICHMENT_WORKER_BATCH_SIZE", "10"))
-    concurrency = int(os.getenv("BUILDING_ENRICHMENT_WORKER_CONCURRENCY", "10"))
-    poll_interval = int(os.getenv("BUILDING_ENRICHMENT_WORKER_POLL_SECONDS", "30"))
+    concurrency = max(1, min(10, int(os.getenv("BUILDING_ENRICHMENT_WORKER_CONCURRENCY", "4"))))
+    poll_interval = max(15, int(os.getenv("BUILDING_ENRICHMENT_WORKER_POLL_SECONDS", "30")))
     confidence_threshold = float(os.getenv("BUILDING_ENRICHMENT_CONFIDENCE_THRESHOLD", "0.7"))
     max_retries = int(os.getenv("BUILDING_ENRICHMENT_MAX_RETRIES", "3"))
     preferred_provider = "google_places"

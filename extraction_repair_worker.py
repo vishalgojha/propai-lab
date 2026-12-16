@@ -10,7 +10,7 @@ from extraction import _materialize_split_raw_messages, preview_source_boundarie
 from extraction_worker import context_from_raw
 from extraction import get_storage
 
-POLL = float(os.getenv("EXTRACTION_REPAIR_WORKER_POLL_SECONDS", "5"))
+POLL = max(15.0, float(os.getenv("EXTRACTION_REPAIR_WORKER_POLL_SECONDS", "30")))
 BATCH = max(1, min(10, int(os.getenv("EXTRACTION_REPAIR_WORKER_BATCH_SIZE", "2"))))
 
 

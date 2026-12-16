@@ -1899,3 +1899,13 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Deployment/push status: Commit `1bc2bf0f` pushed to `origin/main` after rebasing onto remote commit `9158c27c`. Relevant services after push: `api`, `propai-lab:main-app`, and `mcp`; no redeployment was performed.
 - Known limitations or failures: Existing untracked worktree artifacts make a local full MCP test invocation fail, although a tracked-tree MCP build passes. Existing frontend build/type failures remain outside this change. Existing credentials retain their stored scopes; owners should review or revoke keys created under the previous scope bug.
 - Next action: Redeploy `api`, `propai-lab:main-app`, and `mcp`, then run a real Instinct approval → token collection → authenticated health/capabilities/read test and a Claude `/mcp` handshake.
+
+### Reduce Supabase compute pressure (2026-12-16)
+
+- Requested outcome: Reduce avoidable Supabase compute and query volume without changing inventory or tenant behavior.
+- Files/services changed: `extraction_worker.py`, `extraction_repair_worker.py`, `tenant_boundary_repair_worker.py`, `building_enrichment_worker.py`, `semantic_embedding_worker.py`, `storage/supabase.py`, `deploy/coolify/docker-compose.yml`, and this report. Affected services: `api`, extraction/repair workers, enrichment worker, semantic embedding worker, and `propai-lab:main-app` only indirectly through admin observability.
+- Behavior: Idle worker polling now defaults to 30 seconds with minimum guards; extraction concurrency defaults to 8; building enrichment concurrency defaults to 4; semantic embeddings fail closed when the enable flag is absent; expensive Supabase observability snapshots are cached for five minutes per API process.
+- Verification performed: Independent task-verifier second pass: **PARTIAL** pending production deployment verification. Focused worker/MCP regression suite: 27 passed, 1 JWT warning; changed Python modules compiled; default extraction poll/concurrency and semantic-disabled behavior were asserted; `git diff --check` passed.
+- Deployment/push status: Push and Coolify redeployment are pending at report creation. No database schema or data mutation was made.
+- Known limitations or failures: Live Supabase compute/billing metrics were not available through the current connection, so the audit is code/config based. Existing Coolify environment overrides can intentionally supersede these safer defaults.
+- Next action: Push the change, redeploy the worker-bearing Coolify project, then confirm deployment commits and inspect Supabase CPU/query metrics after one normal operating window.

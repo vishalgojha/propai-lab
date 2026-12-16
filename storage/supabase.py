@@ -14416,7 +14416,12 @@ class SupabaseStorage(SupabaseStorage):
     # ── Extraction backlog progress (super-admin) ──────────────────
 
     def get_supabase_observability(self) -> dict:
-        """Return a fresh, service-role-only catalog and health snapshot."""
+        """Return a bounded, service-role-only catalog and health snapshot."""
+        cached = self._observability_cache
+        if cached and time.monotonic() - cached[0] < 300:
+            snapshot = dict(cached[1])
+            snapshot["cached"] = True
+            return snapshot
         try:
             # This snapshot runs several catalog and evidence checks. The
             # wrapper raises PostgREST's local statement budget while keeping

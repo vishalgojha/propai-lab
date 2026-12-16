@@ -12,7 +12,10 @@ from semantic_embeddings import EmbeddingClient, SemanticIndexWorker
 
 
 def _worker_enabled() -> bool:
-    value = os.getenv("SEMANTIC_WORKER_ENABLED", "true").strip().lower()
+    # Embeddings are an explicitly enabled, potentially billable workload.
+    # Keep the standalone entrypoint fail-closed when deployment configuration
+    # is missing; Compose also defaults this flag to false.
+    value = os.getenv("SEMANTIC_WORKER_ENABLED", "false").strip().lower()
     return value in {"1", "true", "yes", "on"}
 
 

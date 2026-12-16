@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 from extraction import get_storage
 
-POLL = float(os.getenv("TENANT_BOUNDARY_REPAIR_POLL_SECONDS", "15"))
+POLL = max(15.0, float(os.getenv("TENANT_BOUNDARY_REPAIR_POLL_SECONDS", "30")))
 BATCH = max(1, min(100, int(os.getenv("TENANT_BOUNDARY_REPAIR_BATCH_SIZE", "25"))))
 TABLES = {
     "residential_sale_requirements",

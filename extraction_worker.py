@@ -24,7 +24,7 @@ from extraction_dedup import _cache_hash, should_skip
 from extraction_scope import market_scope_skip_reason
 from message_identity import is_protocol_event
 
-POLL_INTERVAL = int(os.getenv("EXTRACTION_WORKER_POLL_SECONDS", "5"))
+POLL_INTERVAL = max(15, int(os.getenv("EXTRACTION_WORKER_POLL_SECONDS", "30")))
 # Queue reads carry large raw_payload values and compete with extraction
 # writes for the same database I/O budget. Bound deployment overrides too.
 _configured_batch_size = int(os.getenv("EXTRACTION_WORKER_BATCH_SIZE", "50"))
@@ -51,7 +51,7 @@ _last_expiry_cleanup_monotonic = 0.0
 # explicit deployment setting below it. The previous 24-slot clamp silently
 # ignored Coolify values such as concurrency=50, making the runtime config
 # misleading. Provider 429/cooldown handling remains the operational guard.
-_configured_concurrency = int(os.getenv("EXTRACTION_WORKER_CONCURRENCY", "24"))
+_configured_concurrency = int(os.getenv("EXTRACTION_WORKER_CONCURRENCY", "8"))
 CONCURRENCY = max(1, min(100, _configured_concurrency))
 
 # Keep fresh WhatsApp messages moving while the historical queue drains. The
