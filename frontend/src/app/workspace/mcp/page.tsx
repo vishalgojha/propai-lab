@@ -7,13 +7,13 @@ import { INSTINCT_APP_URL } from "@/lib/instinctHandoff";
 import ContactSourceConsent from "@/components/ContactSourceConsent";
 import { fetchJSON } from "@/lib/api";
 
-const MCP_ENDPOINT = "https://mcp.propai.live/raw-mcp";
+const MCP_ENDPOINT = "https://mcp.propai.live/mcp";
 const INSTINCT_WORKSPACE_URL = INSTINCT_APP_URL;
 
 type AgentStatus = {
   browser?: { ok?: boolean; error?: string; version?: string };
-  instinct?: { configured?: boolean };
-  mcp?: { configured?: boolean; oauth?: boolean };
+  instinct?: { configured?: boolean; connection_verified?: boolean };
+  mcp?: { configured?: boolean; oauth?: boolean; connection_verified?: boolean };
 };
 
 type ExternalAgentKey = {
@@ -40,7 +40,7 @@ export default function McpWorkspacePage() {
   const [externalToken, setExternalToken] = useState<string | null>(null);
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyMessage, setKeyMessage] = useState("");
-  const [writeAccess, setWriteAccess] = useState(true);
+  const [writeAccess, setWriteAccess] = useState(false);
   const [keysLoading, setKeysLoading] = useState(true);
   const [keysError, setKeysError] = useState(false);
   const [externalKeys, setExternalKeys] = useState<ExternalAgentKey[]>([]);
@@ -80,7 +80,7 @@ export default function McpWorkspacePage() {
         status: string;
         handoff?: string;
         instinct_token?: string;
-        browser?: { status?: string; summary?: string; error?: string };
+        browser?: { status?: string; summary?: string; message?: string; error?: string };
       }>("/integrations/agent/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -342,8 +342,8 @@ export default function McpWorkspacePage() {
           ))}
         </div>
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-[11px] uppercase tracking-[0.12em] text-zinc-500">
-          <span>Instinct {agentStatus?.instinct?.configured ? "ready" : "not configured"}</span>
-          <span>MCP {agentStatus?.mcp?.configured ? "available" : "unavailable"}</span>
+          <span>Instinct {agentStatus?.instinct?.connection_verified ? "verified" : agentStatus?.instinct?.configured ? "key exists · verify read" : "not configured"}</span>
+          <span>MCP {agentStatus?.mcp?.connection_verified ? "verified" : agentStatus?.mcp?.configured ? "available · handshake required" : "unavailable"}</span>
           <span>Browser {agentStatus?.browser?.ok ? "ready" : "needs deployment"}</span>
         </div>
         {agentMessage && <p className="mt-4 rounded-lg border border-white/10 bg-black/20 p-3 text-xs leading-5 text-zinc-300">{agentMessage}</p>}

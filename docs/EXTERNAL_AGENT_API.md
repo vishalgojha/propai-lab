@@ -596,14 +596,17 @@ the same API-key scope. It is a separate optional connection, not an automatic
 upgrade to an existing `mcp.propai.live` OAuth connection. Do not ask an existing
 reader to reconfigure unless that separate route is deliberately chosen.
 
-Existing signed-in broker `/raw-mcp` connections can receive property tools
-without a new connection URL after the owner explicitly enables their own
-MCP property cross-search reader permission in Account > Integrations.
-Refresh that connection's tool list. This reader grant is separate from the
-REST key toggle, source-group sharing confirmation and existing private tools.
-Anonymous public MCP is never upgraded by either switch. Existing legacy
-`/mcp` is not the broker raw endpoint; both REST and authenticated MCP use the
-same group-only raw evidence boundary.
+The canonical authenticated PropAI MCP endpoint is
+`https://mcp.propai.live/mcp`. It exposes tenant-scoped broker tools,
+including structured inventory and raw group-evidence tools. The separate
+`/raw-mcp` endpoint is deliberately raw-evidence-only and exposes no property
+cross-search or structured inventory tools; use it only when a client
+specifically needs that narrow surface.
+
+Property cross-search is a separate REST-backed `/market/mcp` adapter and is
+not automatically added to either MCP endpoint. Its reader grant, source-group
+sharing consent and REST key scope remain separate permissions. Anonymous
+public MCP is never upgraded by those switches.
 
 
 ## Connection verification (local candidate, not yet released)

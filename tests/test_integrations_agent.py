@@ -9,7 +9,7 @@ def test_integration_agent_task_is_bounded_to_supported_providers():
 
 
 def test_browser_checks_use_only_propai_owned_endpoints():
-    assert _check_url("instinct") == f"{API_BASE_URL}/api/external/v1/health"
+    assert _check_url("instinct") == f"{API_BASE_URL}/api/external/v1/contract"
     assert _check_url("claude") == "https://mcp.propai.live/"
     assert _check_url("gemini") == "https://mcp.propai.live/"
     assert MCP_ENDPOINT == "https://mcp.propai.live/mcp"

@@ -1828,7 +1828,6 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Known limitations or failures: Browser visual verification was not available in this environment; the change is limited to the raw-message metadata label.
 - Next action: Refresh `/inbox` and confirm raw group cards show a friendly group label.
 
-
 ### Fence untrusted message text and check assistant writes (2026-12-13)
 
 - Requested outcome: Make prompt injection through raw group messages
@@ -1891,3 +1890,12 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Next action: fence `source_excerpt` and parsed `raw_text` in market-search
   results, then review whether a broker-visible "this message tried to instruct
   the assistant" signal is wanted.
+### Harden MCP and Instinct connection paths (2026-12-16)
+
+- Requested outcome: Implement the remediation order from the PropAI MCP/Instinct audit: enforce real read-only scopes, clarify canonical endpoints, remove the stale raw-MCP property-tool promise, make connection status truthful, and add regression coverage.
+- Files/services changed: `routers/external_agent.py`, `routers/integrations_agent.py`, `frontend/src/app/workspace/mcp/page.tsx`, `docs/EXTERNAL_AGENT_API.md`, `docs/EXTERNAL_AGENT_CONTRACT.md`, `docs/AGENT_READ_ONLY_RAW_DATA_ACCESS.md`, `tests/test_integrations_agent.py`, `tests/test_external_agent_scopes.py`, and this report. No database schema or production data was changed.
+- Behavior: New external-agent and connect-session credentials are read-only by default; write scopes are added only when explicitly requested. The canonical broker MCP URL is now `/mcp`; `/raw-mcp` is documented as raw-evidence-only. The setup browser check uses the public contract endpoint because it has no external-agent credential. Status responses now distinguish configured/key-present from verified client access.
+- Verification performed: Independent task-verifier second pass: **PARTIAL**. Scope proof passed; 38 targeted Python tests passed; the Instinct frontend setup test passed; tracked MCP TypeScript build passed; Python compilation and `git diff --check` passed. Frontend production build remains blocked by pre-existing Turbopack sandbox process-binding failure and existing unrelated TypeScript errors. Live MCP OAuth and Instinct approval/token-storage/read verification were not available.
+- Deployment/push status: Pending commit and push. Relevant services after push: `api` and `propai-lab:main-app`; the MCP service also needs redeployment if its deployment consumes the updated contract/API configuration. No redeployment was performed.
+- Known limitations or failures: Existing untracked worktree artifacts make a local full MCP test invocation fail, although a tracked-tree MCP build passes. Existing frontend build/type failures remain outside this change. Existing credentials retain their stored scopes; owners should review or revoke keys created under the previous scope bug.
+- Next action: Commit only the task hunks, push to the configured remote, redeploy `api`, `propai-lab:main-app`, and `mcp`, then run a real Instinct approval → token collection → authenticated health/capabilities/read test and a Claude `/mcp` handshake.

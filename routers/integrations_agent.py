@@ -18,19 +18,21 @@ from pydantic import BaseModel
 
 from browser_runtime import _RUNTIME, run_browser_command
 from routers.common import _resolve_active_organization_id, require_user, storage, get_tenant_context
-from routers.external_agent import DEFAULT_READ_SCOPES, _digest, KEY_PREFIX
+from routers.external_agent import _digest, KEY_PREFIX, _new_key_scopes
 from storage import AgentAuditLog, AgentBrowserSession, AgentBrowserStep
 
 
 router = APIRouter(prefix="/api/integrations/agent", tags=["integration_agent"])
 logger = logging.getLogger(__name__)
-MCP_ENDPOINT = "https://mcp.propai.live/raw-mcp"
+MCP_ENDPOINT = "https://mcp.propai.live/mcp"
 API_BASE_URL = "https://api.propai.live"
 ALLOWED_TASKS = {"instinct", "claude", "gemini", "verify"}
 
 
 def _check_url(task: str) -> str:
-    return f"{API_BASE_URL}/api/external/v1/health" if task == "instinct" else "https://mcp.propai.live/"
+    # This check has no external-agent credential. Authenticated health is
+    # tested only after the assistant securely collects its API key.
+    return f"{API_BASE_URL}/api/external/v1/contract" if task == "instinct" else "https://mcp.propai.live/"
 
 
 class IntegrationAgentTask(BaseModel):
@@ -47,7 +49,7 @@ def _issue_instinct_token(tenant_id: str, user_id: str) -> tuple[str, dict]:
         "label": "Instinct",
         "key_prefix": token[:13],
         "key_hash": _digest(token),
-        "scopes": sorted(DEFAULT_READ_SCOPES),
+        "scopes": _new_key_scopes(False),
     }
     result = storage.client.table("external_agent_api_keys").insert(payload).execute()
     created = (result.data or [None])[0] if result else None
@@ -138,8 +140,18 @@ async def integration_agent_status(
     return {
         "mcp_endpoint": MCP_ENDPOINT,
         "api_base_url": API_BASE_URL,
-        "instinct": {"configured": any(not row.get("revoked_at") for row in keys), "keys": keys},
-        "mcp": {"configured": True, "oauth": True},
+        "instinct": {
+            "configured": any(not row.get("revoked_at") for row in keys),
+            "connection_verified": False,
+            "verification_note": "A key proves only that a credential exists; run an authenticated read test from the assistant.",
+            "keys": keys,
+        },
+        "mcp": {
+            "configured": True,
+            "oauth": True,
+            "connection_verified": False,
+            "verification_note": "MCP availability is not proof that a client completed an authenticated handshake.",
+        },
         "browser": browser_health,
         "supported_tasks": sorted(ALLOWED_TASKS),
     }

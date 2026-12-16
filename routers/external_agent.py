@@ -40,7 +40,7 @@ EXTERNAL_AGENT_CONTRACT = Path(__file__).resolve().parents[1] / "docs" / "EXTERN
 BROKER_AGENT_KNOWLEDGE = Path(__file__).resolve().parents[1] / "docs" / "BROKER_AGENT_KNOWLEDGE.md"
 EXTERNAL_AGENT_CONTRACT_NAME = "propai.external-agent"
 EXTERNAL_AGENT_CONTRACT_VERSION = "1.0"
-EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-13.1"
+EXTERNAL_AGENT_CONTRACT_REVISION = "2026-12-16.1"
 EXTERNAL_AGENT_PROMPTS_DIR = Path(__file__).resolve().parents[1] / "docs" / "prompts"
 EXTERNAL_AGENT_PROMPT_NAME = re.compile(r"^[a-z][a-z0-9-]{0,60}$")
 EXTERNAL_AGENT_CONTRACT_MIN_CLIENT_REVISION = "1"
@@ -59,9 +59,6 @@ DEFAULT_READ_SCOPES = {
     # default. Existing keys keep their minted scopes untouched; owners remove
     # the scope per key at any time (Account -> Integrations).
     "broker_market:read",
-    # Saving the broker's own inventory and its photos is on by default too
-    # (own workspace only, create only). Owner decision 2 Dec 2026.
-    "inventory:write", "photos:write", "requirements:write", "standing_searches:write",
     *TOOL_READ_SCOPES,
 }
 SENSITIVE_INVENTORY_FIELDS = {"contact_number", "owner_name", "contact_name"}
@@ -223,9 +220,9 @@ def _mask_dm_response_row(row: dict, tenant_id: str, name_cache: dict, device_ca
 
 class ApiKeyCreate(BaseModel):
     label: str = "Instinct"
-    # Owner-driven key creation defaults to writes on as well; the MCP page
-    # checkbox is pre-checked so the grant stays visible before creating.
-    write_access: bool = True
+    # New credentials are read-only unless the owner explicitly enables the
+    # private CRM write bundle.
+    write_access: bool = False
 
 
 class ApiKeyWriteAccessUpdate(BaseModel):
@@ -2869,9 +2866,9 @@ def _prune_connect_sessions() -> None:
 
 class ConnectSessionCreate(BaseModel):
     label: str = "Instinct"
-    # New connections default to CRM writes on (product direction 2026-11-25);
-    # the broker sees the write disclosure on the approval page before deciding.
-    write_access: bool = True
+    # New connections default to read-only. Write access must be requested by
+    # the assistant and shown to the owner on the approval page.
+    write_access: bool = False
 
 
 def _generate_user_code() -> str:

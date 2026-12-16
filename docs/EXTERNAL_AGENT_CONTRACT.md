@@ -2,7 +2,7 @@
 
 Contract name: `propai.external-agent`
 Contract version: `1.0`
-Contract revision: `2026-12-13.1`
+Contract revision: `2026-12-16.1`
 Published: `2026-11-23T00:00:00Z`
 Minimum client revision: `1`
 Schema revision: `external-v1`
@@ -59,10 +59,14 @@ its own; clients decide when to use it.
 The contract is public. Capabilities are authenticated and return the scopes
 actually granted to the current workspace key.
 
-MCP clients connect to:
+Authenticated MCP clients connect to:
 
 ```text
 https://mcp.propai.live/mcp
+
+The narrower `https://mcp.propai.live/raw-mcp` endpoint is an optional
+authenticated raw-evidence-only surface. It does not expose structured
+inventory or property cross-search tools.
 ```
 
 Authenticated MCP clients can also read the full contract as the
@@ -186,12 +190,12 @@ rows per page. Use the returned cursor/offset; never fabricate a second page.
 
 ## Shared write operations
 
-External AI writes are broker CRM writes only. New connections grant the
-private write scopes by default; the broker sees and approves that grant on
-the connection page before any key is created. Workspace owners may also grant
-only a subset of the write bundle to a key (for example inventory writes
-without standing-search or follow-up writes); the granted subset is visible in
-`GET /capabilities`. Agents should read
+External AI writes are broker CRM writes only. New connections are read-only by
+default. An assistant may request the private write bundle, but the broker
+sees and approves that grant on the connection page before any key is created.
+Workspace owners may also grant only a subset of the write bundle to a key (for
+example inventory writes without standing-search or follow-up writes); the
+granted subset is visible in `GET /capabilities`. Agents should read
 `GET /capabilities` for the scopes actually granted to the current key and
 treat missing write operations as not permitted:
 
