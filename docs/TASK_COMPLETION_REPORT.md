@@ -1956,3 +1956,5 @@ Live v20-controlled navigation now hydrates in about one second with required sc
 - Deployment/push status: Pending commit and API redeployment.
 - Known limitations: Explicit broad windows can still return a truthful `search_timeout` when the search term is too common; this is no longer silently treated as an empty result.
 - Next action: Push and redeploy API, then retest Instinct with no window, `window_days=7`, and explicit `window_days=30`.
+
+- Deployment update: Commit `144ae554` was pushed to `origin/main`. API deployment `ffh7fbfxu9otuqxqbfeih4hj` finished successfully on that commit. Instinct can now retry without changing its request; the server defaults to the safe 7-day window and returns the actual window in the response.
