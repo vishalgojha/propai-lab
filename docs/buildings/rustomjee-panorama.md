@@ -5,7 +5,7 @@ name: The Panorama by Rustomjee
 area_side: Nargis Dutt Road, Pali Hill, Bandra West
 use: residential
 confidence: identity and amenities from the developer's own opened page; not checked on site
-last_refreshed: 2026-11-30
+last_refreshed: 2026-12-17
 ---
 # The Panorama by Rustomjee
 
@@ -24,4 +24,4 @@ last_refreshed: 2026-11-30
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.rustomjee.com/projects/residential/rustomjee-panorama/ (page opened 30 Nov 2026; amenities, RERA, configuration)
+- https://www.rustomjee.com/projects/residential/rustomjee-panorama/ (page opened 30 Nov 2026; re-opened 17 Dec 2026, amenity text unchanged; amenities, RERA, configuration)
