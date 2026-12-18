@@ -5,7 +5,7 @@ name: Kalpataru Magnus
 area_side: Kalanagar / Gandhi Nagar, Bandra East (off BKC)
 use: residential
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-18
 ---
 # Kalpataru Magnus
 
@@ -26,7 +26,7 @@ last_refreshed: 2026-11-28
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://kalpatarumagnus.in/ (page opened)
+- https://kalpatarumagnus.in/ (page opened; project site, ownership unconfirmed)
 - https://homespro.in/property/kalpataru-magnus-bandra-east-mumbai (search excerpt only)
 - https://kalpatarumagnus.in/category/amenities/ (page opened 28 Nov 2026; undated project-site list)
-- https://www.kalpataru.com/mumbai/kalpataru-magnus (developer's official page opened 28 Nov 2026; RERA number, OC status, clubhouse mentioned)
+- https://www.kalpataru.com/mumbai/kalpataru-magnus (developer's official page opened 28 Nov 2026; re-opened 18 Dec 2026, still names only a clubhouse and landscaped retreats, no itemised list)

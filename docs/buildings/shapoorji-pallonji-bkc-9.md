@@ -5,7 +5,7 @@ name: Shapoorji Pallonji BKC 9
 area_side: Kherwadi, Bandra East
 use: residential
 confidence: identity and amenities from the developer's own opened page; not checked on site
-last_refreshed: 2026-11-29
+last_refreshed: 2026-12-18
 ---
 # Shapoorji Pallonji BKC 9
 
@@ -26,5 +26,5 @@ last_refreshed: 2026-11-29
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://shapoorjirealestate.com/residential/bkc-9 (page opened 29 Nov 2026; amenities, RERA, floors)
+- https://shapoorjirealestate.com/residential/bkc-9 (page opened 29 Nov 2026; amenities, RERA, floors; re-opened 18 Dec 2026, amenity text unchanged (plunge pool, jacuzzi, gym, kids area))
 - https://www.shapoorjiipallonji.com/bkc-9-bandra-east/ (page opened 29 Nov 2026; unconfirmed site, used only for the floor-count conflict)

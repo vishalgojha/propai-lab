@@ -5,7 +5,7 @@ name: Piramal Mahalaxmi
 area_side: Mahalaxmi, South Mumbai
 use: residential
 confidence: identity and amenities from the developer's own opened pages; not checked on site
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-18
 ---
 # Piramal Mahalaxmi
 
@@ -29,4 +29,4 @@ last_refreshed: 2026-11-28
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.piramalrealty.com/project-mahalaxmi (page opened 28 Nov 2026; MahaRERA numbers were not readable in the fetched text)
+- https://www.piramalrealty.com/project-mahalaxmi (page opened 28 Nov 2026; MahaRERA numbers were not readable in the fetched text; re-opened 18 Dec 2026, amenity text unchanged (36+ amenities across podium, clubhouse and tower))

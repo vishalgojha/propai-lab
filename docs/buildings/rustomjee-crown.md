@@ -5,7 +5,7 @@ name: Rustomjee Crown
 area_side: Prabhadevi, South Mumbai
 use: residential
 confidence: identity and amenities from the developer's own opened pages; not checked on site
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-18
 ---
 # Rustomjee Crown
 
@@ -28,5 +28,5 @@ last_refreshed: 2026-11-28
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.rustomjee.com/projects/residential/rustomjee-crown-prabhadevi/ (page opened 28 Nov 2026)
+- https://www.rustomjee.com/projects/residential/rustomjee-crown-prabhadevi/ (page opened 28 Nov 2026; re-opened 18 Dec 2026, FAQ still says over 60 lifestyle amenities with the same named list)
 - https://www.rustomjee.com/projects/residential/rustomjee-crown-prabhadevi/amenities/ (page opened 28 Nov 2026)

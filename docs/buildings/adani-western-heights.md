@@ -5,7 +5,7 @@ name: Adani Western Heights
 area_side: Andheri West
 use: residential and commercial
 confidence: identity and amenities from the developer's own opened pages; not checked on site
-last_refreshed: 2026-11-28
+last_refreshed: 2026-12-18
 ---
 # Adani Western Heights
 
@@ -26,4 +26,4 @@ last_refreshed: 2026-11-28
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.adanirealty.com/residential-projects/mumbai/western-heights (page opened 28 Nov 2026)
+- https://www.adanirealty.com/residential-projects/mumbai/western-heights (page opened 28 Nov 2026; re-opened 18 Dec 2026, amenity text unchanged)
