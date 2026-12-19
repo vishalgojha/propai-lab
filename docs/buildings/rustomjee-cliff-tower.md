@@ -5,7 +5,7 @@ name: Rustomjee Cliff Tower
 area_side: Mount Mary, Bandra West
 use: residential
 confidence: identity and amenities from the developer's own opened page; not checked on site
-last_refreshed: 2026-11-30
+last_refreshed: 2026-12-19
 ---
 # Rustomjee Cliff Tower
 
@@ -24,4 +24,4 @@ last_refreshed: 2026-11-30
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.rustomjee.com/projects/residential/rustomjee-cliff-tower/ (page opened 30 Nov 2026; amenities, RERA, configuration)
+- https://www.rustomjee.com/projects/residential/rustomjee-cliff-tower/ (page opened 30 Nov 2026; amenities, RERA, configuration; re-opened 19 Dec 2026, FAQ amenity list unchanged (rooftop infinity pool, poolside bar and lounge, club lounge, alfresco lounge, fitness atelier))

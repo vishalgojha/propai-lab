@@ -5,7 +5,7 @@ name: The Capital (BKC)
 area_side: BKC (G Block area)
 use: commercial
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-29
+last_refreshed: 2026-12-19
 ---
 # The Capital (BKC)
 
@@ -23,4 +23,4 @@ last_refreshed: 2026-11-29
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.thewadhwagroup.com/commercial/the-capital/ (page opened)
+- https://www.thewadhwagroup.com/commercial/the-capital/ (page opened; re-opened 19 Dec 2026, overview still names automated parking, grand-arrival lobby, sky lobby with cafes, intelligent elevators and surveillance)

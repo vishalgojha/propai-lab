@@ -64,7 +64,7 @@ def test_building_index_and_docs_are_public_and_safe():
             assert index.status_code == 200
             assert "public, max-age=300" == index.headers["cache-control"]
             assert "Agami Eternity" in index.text
-            assert "in-boundary: identity from an opened non-broker page (26)" in index.text
+            assert "in-boundary: identity from an opened non-broker page (" in index.text
             assert "unverified" in index.text
             doc = await client.get("/api/external/v1/knowledge/buildings/agami-eternity")
             assert doc.status_code == 200

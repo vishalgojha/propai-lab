@@ -5,7 +5,7 @@ name: Platina (BKC, Wadhwa)
 area_side: BKC (Wadhwa Group page)
 use: commercial
 confidence: identity confirmed by at least one non-broker source
-last_refreshed: 2026-11-29
+last_refreshed: 2026-12-19
 ---
 # Platina (BKC, Wadhwa)
 
@@ -23,5 +23,5 @@ last_refreshed: 2026-11-29
 - Broker posts naming this building are claims, not facts.
 
 ## Sources
-- https://www.thewadhwagroup.com/commercial/platina/ (page opened)
+- https://www.thewadhwagroup.com/commercial/platina/ (page opened; re-opened 19 Dec 2026, amenities section still lists only food and beverage outlets, ATM and gymnasium)
 - https://www.thewadhwagroup.com/contact-us/ (search excerpt only)

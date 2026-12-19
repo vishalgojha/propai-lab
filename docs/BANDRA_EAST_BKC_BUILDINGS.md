@@ -12,9 +12,10 @@ Amenity sections (added 28 Nov 2026) cover Rustomjee Stella, Privé, The Panoram
 
 Facts were audited against the opened public source pages listed in each building document; unsupported sentences were removed.
 
-## in-boundary: identity from an opened non-broker page (26)
+## in-boundary: identity from an opened non-broker page (27)
 - [Agami Eternity](buildings/agami-eternity), residential
 - [Antariksh Ace (Pittie Antariksh)](buildings/antariksh-ace), residential
+- [Bharat Diamond Bourse](buildings/bharat-diamond-bourse), commercial (diamond bourse, members only)
 - [Forum Serendipity](buildings/forum-serendipity), residential
 - [INS Tower(s)](buildings/ins-tower), commercial
 - [Kalpataru Magnus](buildings/kalpataru-magnus), residential
