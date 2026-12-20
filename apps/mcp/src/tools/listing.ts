@@ -3,6 +3,7 @@ import { z } from "zod";
 import { fetchListingById, getStaleInventory, logToolCall, normalizeAvailabilityStatus, verifyListingAvailability } from "../data.ts";
 import type { ToolContext } from "../types.js";
 import { deprecatedAlias } from "../compat.ts";
+import { formatCurrencyCr } from "../format.ts";
 
 function textResponse(text: string, structured?: unknown) {
   return {
@@ -34,7 +35,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
     const listing = await fetchListingById(input.listing_id, requireTenantId(context));
     if (!listing) return textResponse(`Listing "${input.listing_id}" not found.`, { listing: null });
     return textResponse(
-      `${listing.title || "Listing"} — ₹${listing.price || "N/A"} Cr · ${listing.bhk || "?"} BHK · ${listing.sub_area || listing.area || listing.location || ""}${listing.primary_contact_name ? ` · ${listing.primary_contact_name}` : ""} · posted ${listing.first_seen || listing.created_at || "date unavailable"} · last seen ${listing.last_seen || "date unavailable"}`,
+      `${listing.title || "Listing"} — ${formatCurrencyCr(listing.price)} · ${listing.bhk || "?"} BHK · ${listing.sub_area || listing.area || listing.location || ""}${listing.primary_contact_name ? ` · ${listing.primary_contact_name}` : ""} · posted ${listing.first_seen || listing.created_at || "date unavailable"} · last seen ${listing.last_seen || "date unavailable"}`,
       listing,
     );
   });
@@ -51,7 +52,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
     const listing = await fetchListingById(input.listing_id, requireTenantId(context));
     if (!listing) return textResponse(`Listing "${input.listing_id}" not found.`, { listing: null });
     return textResponse(
-      `${listing.title || "Listing"} — ₹${listing.price || "N/A"} Cr · ${listing.bhk || "?"} BHK · ${listing.sub_area || listing.area || listing.location || ""}${listing.primary_contact_name ? ` · ${listing.primary_contact_name}` : ""}`,
+      `${listing.title || "Listing"} — ${formatCurrencyCr(listing.price)} · ${listing.bhk || "?"} BHK · ${listing.sub_area || listing.area || listing.location || ""}${listing.primary_contact_name ? ` · ${listing.primary_contact_name}` : ""}`,
       deprecatedAlias(listing, "listing_get"),
     );
   });
@@ -130,7 +131,7 @@ export function registerListingTools(server: McpServer, context: ToolContext) {
     const listing = await fetchListingById(input.listing_id, requireTenantId(context));
     if (!listing) return textResponse(`Listing "${input.listing_id}" not found.`, { listing: null });
     return textResponse(
-      `Listing ${input.listing_id}: posted ${listing.first_seen || listing.created_at || "date unavailable"}, last seen ${listing.last_seen || "date unavailable"}, price ₹${listing.price || "N/A"} Cr`,
+      `Listing ${input.listing_id}: posted ${listing.first_seen || listing.created_at || "date unavailable"}, last seen ${listing.last_seen || "date unavailable"}, price ${formatCurrencyCr(listing.price)}`,
       { listing },
     );
   });
