@@ -8,15 +8,16 @@ Access per-building documents at /api/external/v1/knowledge/buildings/{slug} whe
 
 Buildings outside Bandra East/BKC are listed in the last section below. They are a starter set from public developer pages, not a ranking.
 
-Amenity sections (added 28 Nov 2026) cover Rustomjee Stella, Privé, The Panorama, Parishram, Cliff Tower, Rustomjee Crescent, Shapoorji Pallonji BKC 9, The Capital (BKC), Platina (BKC), One BKC, Rustomjee Paramount, Agami Eternity, Leo Eminence (unconfirmed project site), Rustomjee Erika, Rustomjee Seasons, Rustomjee Cleon, Ten BKC, Kalpataru Magnus, Kanakia Paris, Sunteck Signia Isles and Sunteck Signia Pearl, and since 9 Dec 2026 also Shapoorji Pallonji Nine Arcs and The Designate, and since 10 Dec 2026 also Shapoorji Pallonji BKC 28, The Odyssey, Adani Linkbay Residences, Birla Niyaara, Kalpataru Bliss and Kalpataru Imperia, and since 11 Dec 2026 also Raheja Vivarea, Wadhwa 25 South, Rustomjee Ocean Vista, Rustomjee Ashiana, Rustomjee Balmoral Golf Links, Rustomjee 180 Bayview and Rustomjee Vista Bay, and since 12 Dec 2026 also Godrej Horizon, Godrej Bandra Bay, Godrej Bayview (Worli) and Godrej Five Gardens, and since 13 Dec 2026 also Ruparel Ariana, L&T Realty Crescent Bay and Mahindra BeaconHill, and since 14 Dec 2026 also Ruparel Iris, Ruparel Jewel, Ruparel Luminare and Ruparel Nova, and since 15 Dec 2026 also Ruparel Panache, Ruparel Millennia, Ruparel Palacio and Ruparel Crest, and since 16 Dec 2026 also Ruparel Elara, The Nest (Wadhwa) and Shapoorji Pallonji Heartland, and since 21 Dec 2026 also Bharat Diamond Bourse, Piramal Aranya (amenity claim only, no itemised list) and Joy Legend, and quote only what a page I opened states. Kalpataru Magnus, Rustomjee Cleon and Joy Legend use project sites whose ownership I could not confirm, and are labelled that way. Buildings without an amenity section have none recorded yet; that does not mean they have none.
+Amenity sections (added 28 Nov 2026) cover Rustomjee Stella, Privé, The Panorama, Parishram, Cliff Tower, Rustomjee Crescent, Shapoorji Pallonji BKC 9, The Capital (BKC), Platina (BKC), One BKC, Rustomjee Paramount, Agami Eternity, Leo Eminence (unconfirmed project site), Rustomjee Erika, Rustomjee Seasons, Rustomjee Cleon, Ten BKC, Kalpataru Magnus, Kanakia Paris, Sunteck Signia Isles and Sunteck Signia Pearl, and since 9 Dec 2026 also Shapoorji Pallonji Nine Arcs and The Designate, and since 10 Dec 2026 also Shapoorji Pallonji BKC 28, The Odyssey, Adani Linkbay Residences, Birla Niyaara, Kalpataru Bliss and Kalpataru Imperia, and since 11 Dec 2026 also Raheja Vivarea, Wadhwa 25 South, Rustomjee Ocean Vista, Rustomjee Ashiana, Rustomjee Balmoral Golf Links, Rustomjee 180 Bayview and Rustomjee Vista Bay, and since 12 Dec 2026 also Godrej Horizon, Godrej Bandra Bay, Godrej Bayview (Worli) and Godrej Five Gardens, and since 13 Dec 2026 also Ruparel Ariana, L&T Realty Crescent Bay and Mahindra BeaconHill, and since 14 Dec 2026 also Ruparel Iris, Ruparel Jewel, Ruparel Luminare and Ruparel Nova, and since 15 Dec 2026 also Ruparel Panache, Ruparel Millennia, Ruparel Palacio and Ruparel Crest, and since 16 Dec 2026 also Ruparel Elara, The Nest (Wadhwa) and Shapoorji Pallonji Heartland, and since 21 Dec 2026 also Bharat Diamond Bourse, Piramal Aranya (amenity claim only, no itemised list) and Joy Legend, and since 22 Dec 2026 also Gulmohar Avenue (Bandra North, Shivalik Ventures) and Prabhat Darshan (Shivalik Ventures), and quote only what a page I opened states. Kalpataru Magnus, Rustomjee Cleon and Joy Legend use project sites whose ownership I could not confirm, and are labelled that way. Buildings without an amenity section have none recorded yet; that does not mean they have none.
 
 Facts were audited against the opened public source pages listed in each building document; unsupported sentences were removed.
 
-## in-boundary: identity from an opened non-broker page (27)
+## in-boundary: identity from an opened non-broker page (28)
 - [Agami Eternity](buildings/agami-eternity), residential
 - [Antariksh Ace (Pittie Antariksh)](buildings/antariksh-ace), residential
 - [Bharat Diamond Bourse](buildings/bharat-diamond-bourse), commercial (diamond bourse, members only)
 - [Forum Serendipity](buildings/forum-serendipity), residential
+- [Gulmohar Avenue (Bandra North, Shivalik Ventures)](buildings/shivalik-gulmohar-avenue), residential
 - [INS Tower(s)](buildings/ins-tower), commercial
 - [Kalpataru Magnus](buildings/kalpataru-magnus), residential
 - [Kanakia Paris](buildings/kanakia-paris), residential
@@ -66,7 +67,7 @@ Facts were audited against the opened public source pages listed in each buildin
 - Platina in East Avenue Road, Santacruz West: a different building from Platina in G Block BKC (see platina-bkc). Do not merge or exclude by name.
 - "Naman centre" at Prabhadevi: a different building from BKC Naman Centre (Plot C-31). Do not merge.
 
-## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (50)
+## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (51)
 - [Rustomjee Crown](buildings/rustomjee-crown), Prabhadevi, residential
 - [Adani Western Heights](buildings/adani-western-heights), Andheri West, residential and commercial
 - [Adani Linkbay Residences](buildings/adani-linkbay-residences), Andheri West, residential, under construction
@@ -117,5 +118,6 @@ Facts were audited against the opened public source pages listed in each buildin
 - [Rustomjee La Solita](buildings/rustomjee-la-solita), Bandra West, residential, amenities not named
 - [Piramal Aranya](buildings/piramal-aranya), Byculla, residential, amenity list not itemised on the page
 - [Joy Legend](buildings/joy-legend), Khar West (foothills of Pali Hill), residential, unconfirmed project site
+- [Prabhat Darshan (Shivalik Ventures)](buildings/shivalik-prabhat-darshan), Khar East, residential, developer says completed 2022
 
 Note: some names that recur in PropAI data are single generic words that can match many buildings. Do not treat a bare name as one building without confirming locality and developer.
