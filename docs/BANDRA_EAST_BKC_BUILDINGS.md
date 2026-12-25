@@ -70,7 +70,7 @@ Facts were audited against the opened public source pages listed in each buildin
 - Platina in East Avenue Road, Santacruz West: a different building from Platina in G Block BKC (see platina-bkc). Do not merge or exclude by name.
 - "Naman centre" at Prabhadevi: a different building from BKC Naman Centre (Plot C-31). Do not merge.
 
-## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (51)
+## Other Mumbai buildings: identity and developer-stated amenities from opened developer pages (53)
 - [Rustomjee Crown](buildings/rustomjee-crown), Prabhadevi, residential
 - [Adani Western Heights](buildings/adani-western-heights), Andheri West, residential and commercial
 - [Adani Linkbay Residences](buildings/adani-linkbay-residences), Andheri West, residential, under construction
@@ -122,5 +122,7 @@ Facts were audited against the opened public source pages listed in each buildin
 - [Piramal Aranya](buildings/piramal-aranya), Byculla, residential, amenity list not itemised on the page
 - [Joy Legend](buildings/joy-legend), Khar West (foothills of Pali Hill), residential, unconfirmed project site
 - [Prabhat Darshan (Shivalik Ventures)](buildings/shivalik-prabhat-darshan), Khar East, residential, developer says completed 2022
+- [Rustomjee Buena Vista](buildings/rustomjee-buena-vista), Bandra West, residential, no amenity list published
+- [Rustomjee Orva Residency](buildings/rustomjee-orva-residency), Bandra West, residential, no amenity list published
 
 Note: some names that recur in PropAI data are single generic words that can match many buildings. Do not treat a bare name as one building without confirming locality and developer.
